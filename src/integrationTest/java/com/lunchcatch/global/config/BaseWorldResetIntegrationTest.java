@@ -146,12 +146,12 @@ class BaseWorldResetIntegrationTest extends IntegrationTestSupport {
                 BAND_STORE, BAND_STORE)).isEqualTo(1);
         /*
          * 기본 세계는 새 기준일로 다시 들어갔다.
-         * 오늘 후보는 역 캠페인 210개와 오늘 끝나는 역 밖 캠페인 341 이다.
+         * 당일 광고 후보는 역 캠페인 210개와 오늘 끝나는 역 밖 캠페인 341 이다.
          */
         assertThat(count("SELECT COUNT(*) FROM ad_candidate WHERE business_date = '2026-10-28' AND campaign_id BETWEEN 10000001 AND 19999999"))
                 .isEqualTo(211);
         /*
-         * 예전 기준일(10-20)의 오늘 후보는 남지 않는다.
+         * 예전 기준일(10-20)의 당일 광고 후보는 남지 않는다.
          * 캠페인 1 의 D-8 후보(ADS.CANDIDATE_OLD)는 새 기준일에서도 10-20 이다.
          */
         assertThat(count("SELECT COUNT(*) FROM ad_candidate WHERE business_date = '2026-10-20' AND campaign_id <> 10000001")).isZero();

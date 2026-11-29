@@ -247,7 +247,7 @@ class WishlistServiceTest {
         verify(exclusionRepository).add(BUSINESS_DATE, MEMBER_ID, 101L, CLOCK.instant());
     }
 
-    // 어제 찜하고 오늘 후보에서 빠진 캠페인도 찜 여부와 관계없이 거절한다(#420)
+    // 어제 찜하고 당일 광고 후보에 없는 캠페인도 찜 여부와 관계없이 거절한다(#420)
     @Test
     void 당일_광고_후보가_아니면_CAMPAIGN_NOT_SERVING_이고_찜도_당일_이력도_쓰지_않는다() {
         when(adCandidateRepository.findByIdBusinessDateAndIdCampaignId(BUSINESS_DATE, 999L)).thenReturn(Optional.empty());

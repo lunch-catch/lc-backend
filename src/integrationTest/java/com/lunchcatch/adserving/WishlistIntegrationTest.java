@@ -47,8 +47,8 @@ class WishlistIntegrationTest extends AbstractAdservingIntegrationTest {
         candidate(TODAY, 101, 55, "점심식당", "https://cdn.example.com/stores/55/logo.jpg", "MENU", "AMOUNT", 3000, "갈비살 정식");
         candidate(TODAY, 102, 56, "저녁식당", null, "ALL", "PERCENT", 20, null);
         /*
-         * 103 은 어제만 후보였다.
-         * 오늘은 노출 후보가 아니다.
+         * 103 은 어제만 당일 광고 후보였다.
+         * 오늘은 당일 광고 후보에 없다.
          */
         candidate(TODAY.minusDays(1), 103, 57, "어제식당", null, "ALL", "PERCENT", 10, null);
     }
@@ -122,7 +122,7 @@ class WishlistIntegrationTest extends AbstractAdservingIntegrationTest {
     }
 
     @Test
-    void 오늘_노출_후보가_아닌_캠페인은_표시_값이_null_이다() throws Exception {
+    void 당일_광고_후보에_없는_캠페인은_표시_값이_null_이다() throws Exception {
         wish(MEMBER_ID, 103, 57, LocalDateTime.of(2026, 9, 30, 11, 0));
 
         perform(get("/v1/wishlist"), Role.MEMBER)
@@ -214,9 +214,9 @@ class WishlistIntegrationTest extends AbstractAdservingIntegrationTest {
         assertThat(wishCount()).isEqualTo(1);
     }
 
-    // 어제 찜했어도 오늘 후보가 아니면 거절한다(#420)
+    // 어제 찜했어도 당일 광고 후보에 없으면 거절한다(#420)
     @Test
-    void 오늘_노출_후보가_아니면_404_ADSERVING_004_이고_찜이_늘지_않는다() throws Exception {
+    void 당일_광고_후보에_없으면_404_ADSERVING_004_이고_찜이_늘지_않는다() throws Exception {
         wish(MEMBER_ID, 103, 57, LocalDateTime.of(2026, 9, 30, 11, 0));
 
         wish("{\"campaignId\": 103}", Role.MEMBER)

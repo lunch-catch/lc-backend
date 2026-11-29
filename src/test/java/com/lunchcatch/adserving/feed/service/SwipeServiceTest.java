@@ -146,7 +146,7 @@ class SwipeServiceTest {
     }
 
     @Test
-    void 오늘_후보에_없는_캠페인이면_ADSERVING_004_이고_아무것도_남기지_않는다() {
+    void 당일_광고_후보에_없는_캠페인이면_ADSERVING_004_이고_아무것도_남기지_않는다() {
         when(adCandidateRepository.findByIdBusinessDateAndIdCampaignId(TODAY, 101L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.swipe(MEMBER_ID, request(SwipeAction.WISH)))

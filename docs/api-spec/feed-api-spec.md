@@ -326,9 +326,9 @@ Retry-After: 37
 | `wishlist` | array | 아니오 | 찜 목록. 찜한 시각 내림차순. 0건이면 빈 배열 |
 | `wishlist[].campaignId` | integer | 아니오 | 캠페인 ID |
 | `wishlist[].storeId` | integer | 아니오 | 가게 ID |
-| `wishlist[].storeName` | string | 가능 | 상호. 오늘 노출 후보가 아닌 캠페인이면 `null` |
-| `wishlist[].storeImageUrl` | string | 가능 | 가게 대표 이미지 주소. 오늘 노출 후보가 아니거나 가게가 대표 이미지를 올리지 않았으면 `null`. 가게가 이미지를 바꾸면 다음 날부터 반영된다 |
-| `wishlist[].discount` | object | 가능 | 할인 내용. 오늘 노출 후보가 아닌 캠페인이면 `null` |
+| `wishlist[].storeName` | string | 가능 | 상호. 당일 광고 후보(그날 00:00 에 적재한 서빙 대상)에 없는 캠페인이면 `null` |
+| `wishlist[].storeImageUrl` | string | 가능 | 가게 대표 이미지 주소. 당일 광고 후보에 없거나 가게가 대표 이미지를 올리지 않았으면 `null`. 가게가 이미지를 바꾸면 다음 날부터 반영된다 |
+| `wishlist[].discount` | object | 가능 | 할인 내용. 당일 광고 후보에 없는 캠페인이면 `null` |
 | `wishlist[].discount.target` | string | 아니오 | `ALL`, `MENU` |
 | `wishlist[].discount.type` | string | 아니오 | `PERCENT`, `AMOUNT` |
 | `wishlist[].discount.value` | integer | 아니오 | `PERCENT` 면 1 ~ 100(%), `AMOUNT` 면 원 |
