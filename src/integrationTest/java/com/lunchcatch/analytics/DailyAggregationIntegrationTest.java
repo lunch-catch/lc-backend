@@ -211,7 +211,7 @@ class DailyAggregationIntegrationTest extends AbstractAnalyticsIntegrationTest {
     }
 
     /*
-     * 접수한 앱 서버는 집계하지 않고 실행 행을 요청 표식으로 남긴다(#1238).
+     * 접수한 API 서버는 집계하지 않고 실행 행을 요청 표식으로 남긴다(#1238).
      * 배치 서버의 이어받기가 그 행을 집어 집계하고 닫는다.
      */
     @Test

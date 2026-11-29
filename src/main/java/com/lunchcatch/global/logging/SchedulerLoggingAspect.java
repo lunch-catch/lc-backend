@@ -86,7 +86,7 @@ public class SchedulerLoggingAspect implements SmartInitializingSingleton, BeanF
      * 작업마다 실패한 실행의 타이머를 기동 때 0 으로 만든다(#1274).
      * 첫 실패 때 생기는 시계열은 0 인 시점이 없어 increase() 가 그 첫 한 건을 세지 않는다.
      * 작업 이름은 @Scheduled 메서드에서 애스펙트가 붙이는 이름과 같은 꼴로 만든다.
-     * 스케줄러를 켠 배치 서버에서만 만든다. 앱 서버에는 돌지 않는 작업의 시계열이 생기지 않는다.
+     * 스케줄러를 켠 배치 서버에서만 만든다. API 서버에는 돌지 않는 작업의 시계열이 생기지 않는다.
      * 모든 싱글턴을 만든 직후에 만든다. 스케줄러는 그 뒤 컨텍스트 새로 고침 때 작업을 걸어, fixedDelay 작업의 첫 실행도 0 뒤에 온다.
      */
     @Override

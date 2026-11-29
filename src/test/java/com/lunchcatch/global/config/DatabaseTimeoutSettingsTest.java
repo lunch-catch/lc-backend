@@ -11,7 +11,7 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.DefaultResourceLoader;
 
 /*
- * 앱과 배치의 DB 시간 제한이 층마다 고른 값인지 본다(#1217).
+ * API 서버와 배치 서버의 DB 시간 제한이 층마다 고른 값인지 본다(#1217).
  * 쿼리 시간 제한이 실제 상한이고 socketTimeout 은 그보다 긴 안전망이라, 두 값의 순서도 함께 본다.
  */
 class DatabaseTimeoutSettingsTest {
@@ -46,7 +46,7 @@ class DatabaseTimeoutSettingsTest {
 
     // 쿼리 시간 제한이 먼저 걸려야 서버 쪽 쿼리까지 멈춘다. socketTimeout 이 먼저면 기다리기만 그만두고 쿼리는 계속 돈다
     @Test
-    @DisplayName("앱과 배치 모두 쿼리 시간 제한이 socketTimeout 보다 짧다")
+    @DisplayName("API 서버와 배치 서버 모두 쿼리 시간 제한이 socketTimeout 보다 짧다")
     void 쿼리_시간_제한이_socketTimeout_보다_짧다() {
         for (ConfigurableEnvironment environment : new ConfigurableEnvironment[] {resolved(), resolved("batch")}) {
             assertThat(Long.parseLong(environment.getProperty(JPA_QUERY_TIMEOUT)))

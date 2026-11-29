@@ -97,7 +97,7 @@ remote() {
   }
 }
 
-# 앱 컨테이너의 접속 정보로 RDS 에 붙는다. 부하 생성기는 DB 보안 그룹이 받지 않아 앱 서버에서 돈다
+# 앱 컨테이너의 접속 정보로 RDS 에 붙는다. 부하 생성기는 DB 보안 그룹이 받지 않아 API 서버에서 돈다
 # 컨테이너 이름만 따옴표를 끊어 여기서 넣는다. 나머지는 원격에서 풀려야 해서 작은따옴표로 둔다
 DB_ENV='
 ENVS=$(docker inspect '"$PROJECT"' --format "{{range .Config.Env}}{{println .}}{{end}}")
@@ -224,10 +224,10 @@ reset_state() {
     echo "valkey $(docker exec "$LOCAL_PROJECT-valkey-1" valkey-cli DBSIZE)"
     return
   fi
-  # 데이터베이스를 지운 뒤에 서버를 찾지 못하면 다시 띄우지 못해 표 없이 남는다. 지우기 전에 앱과 배치를 찾아 둔다
-  apps=$(instances app) || die "앱 서버를 찾지 못했다. member-env.sh status 로 환경을 확인한다"
+  # 데이터베이스를 지운 뒤에 서버를 찾지 못하면 다시 띄우지 못해 표 없이 남는다. 지우기 전에 API 서버와 배치 서버를 찾아 둔다
+  apps=$(instances app) || die "API 서버를 찾지 못했다. member-env.sh status 로 환경을 확인한다"
   batches=$(instances batch) || die "배치 서버를 찾지 못했다. member-env.sh status 로 환경을 확인한다"
-  [ -n "$apps" ] || die "떠 있는 앱 서버가 없다"
+  [ -n "$apps" ] || die "떠 있는 API 서버가 없다"
   [ -n "$batches" ] || die "떠 있는 배치 서버가 없다"
   remote "$(instance app)" 300 "set -euo pipefail
 $DB_ENV
@@ -351,15 +351,15 @@ http_5xx_inc sum by (uri, status) (increase(http_server_requests_seconds_count{s
 
 # 결과 문서의 상세 표에서 지표마다 적는 뜻이다. 한 줄에 "이름 뜻" 이다. 도메인의 것은 DOMAIN_METRIC_NOTES 가 뒤에 더한다
 COMMON_METRIC_NOTES='
-hikari_pending_max DB 연결을 기다린 요청 수의 최대(앱 서버 합)
-hikari_active_max 쓰고 있는 DB 연결 수의 최대(앱 서버 합)
+hikari_pending_max DB 연결을 기다린 요청 수의 최대(API 서버 합)
+hikari_active_max 쓰고 있는 DB 연결 수의 최대(API 서버 합)
 hikari_timeout_inc DB 연결을 얻지 못하고 시간이 초과된 수
 hikari_acquire_avg_ms DB 연결을 얻는 데 걸린 평균 시간(ms)
 hikari_usage_avg_ms DB 연결을 빌려 쓴 평균 시간(ms)
 mysql_commit_per_s MySQL 의 초당 커밋 수
 mysql_insert_per_s MySQL 의 초당 INSERT 수
 mysql_threads_running_max MySQL 에서 동시에 실행 중인 스레드 수의 최대
-app_cpu_avg 앱 JVM 의 CPU 사용률 평균(1 이 한도 전부, 앱 서버 평균)
+app_cpu_avg API 서버 JVM 의 CPU 사용률 평균(1 이 한도 전부, API 서버 평균)
 app_cpu_max 앱 JVM 의 CPU 사용률 최대(1 이 한도 전부)
 loadgen_cpu_max_pct 부하 생성기 CPU 사용률(1분 평균)의 최대(%). 회차의 무효 판정에 쓴다
 http_5xx_inc 앱이 낸 5xx 응답 수(uri, 상태 코드마다)
@@ -450,9 +450,9 @@ python3 /tmp/lt-warnings.py http://localhost:3100 $DOMAIN_EVENT_PREFIX $start $e
 }
 
 #
-# 회차 구간에 앱과 배치의 지표 수집이 빠진 칸(15초) 수를 묻는다(#1222). 인자는 Prometheus 주소, 시작 ms, 끝 ms 다.
+# 회차 구간에 API 서버와 배치 서버의 지표 수집이 빠진 칸(15초) 수를 묻는다(#1222). 인자는 Prometheus 주소, 시작 ms, 끝 ms 다.
 # 빠진 칸은 그 서버의 지표가 통째로 비어, 그 구간의 그래프와 판정이 "괜찮았다" 로 읽히지 않게 경고 로그와 함께 남긴다.
-# 앱과 배치를 0 이어도 늘 적어, 버전끼리 견줄 때 세지 않은 것과 0 을 가른다. 대상이 구간 내내 없었으면 셀 수 없어 0 이다.
+# API 서버와 배치 서버를 0 이어도 늘 적어, 버전끼리 견줄 때 세지 않은 것과 0 을 가른다. 대상이 구간 내내 없었으면 셀 수 없어 0 이다.
 #
 # 대상마다 받아야 할 칸에서 수집에 성공한 칸(up 이 1 인 표본)을 뺀다(#1267). 수집이 실패한 칸(up 이 0)과 표본이 아예 없는 칸을 함께 센다.
 # 로컬은 Prometheus 가 앱과 같은 Docker 가상 머신에 있어, 가상 머신이 멈추면 up 이 0 으로도 남지 않는다. up 이 0 인 칸만 세면 그 회차를 놓친다.
@@ -2304,7 +2304,7 @@ fi
 SH
 
 #
-# 앱과 배치 서버마다 프로파일링을 붙여 그 시간 동안 Pyroscope 로 보낸다. 모드는 cpu, wall, both 다.
+# API 서버와 배치 서버마다 프로파일링을 붙여 그 시간 동안 Pyroscope 로 보낸다. 모드는 cpu, wall, both 다.
 # 시험 환경은 서버 모두에 SSM 으로 함께 보내고 모니터링 서버의 Pyroscope(lunch-catch/lc-infra#71)로 보낸다.
 #
 # 배치 서버에도 붙인다(#1234). 노출 릴레이와 묶음 차감, 00:00 묶음, 재조회와 재예약 워커는 스케줄러가 켜진 배치 서버에서만 돈다.
@@ -2315,7 +2315,7 @@ profile() {
   case "$mode" in cpu|wall|both) ;; *) die "모드는 cpu, wall, both 다" ;; esac
   #
   # 보낸 묶음마다 원래 from 과 until 을 PROFILE_BATCHES 에 모은다(#1343). 프로파일 보관이 그 until 을 남겨 다시 올릴 때 원래 값을 쓴다.
-  # 서버마다(앱과 배치)의 출력을 파일로 받아 batch 줄은 모으고 나머지는 지금처럼 보인다
+  # 서버마다(API 서버와 배치 서버)의 출력을 파일로 받아 batch 줄은 모으고 나머지는 지금처럼 보인다
   #
   outs=$(mktemp -d)
   if [ -n "${LOCAL:-}" ]; then
@@ -2407,7 +2407,7 @@ profile_service() {
 #
 # 라벨을 주면 OpenTelemetry 에이전트를 붙인다(#1099).
 # 운영 compose 가 JAVA_TOOL_OPTIONS 에 힙과 DNS 설정을 넣어 에이전트는 JDK_JAVA_OPTIONS 로 준다.
-# 앱과 배치 모두 요청과 작업 실행의 10% 만 기록하고, 그 가운데 남길 트레이스는 Alloy 의 테일 샘플링이 고른다(lunch-catch/lc-infra#72, #195). 운영과 같다(#1311).
+# API 서버와 배치 서버 모두 요청과 작업 실행의 10% 만 기록하고, 그 가운데 남길 트레이스는 Alloy 의 테일 샘플링이 고른다(lunch-catch/lc-infra#72, #195). 운영과 같다(#1311).
 # 비율은 TRACE_SAMPLE_RATIO 로 바꾼다(운영과 같은 이름, 기본 0.1). 장애 주입 실험처럼 모두 남길 때 1.0 을 주고 switch 한다.
 # 지표와 로그는 지금 길을 그대로 쓴다.
 # 에이전트가 기본으로 켜는 계측을 모두 끄고 앱이 쓰는 경계의 계측만 켠다(#1186). 쓰지 않는 계측도 메서드 진입마다 일을 한다.

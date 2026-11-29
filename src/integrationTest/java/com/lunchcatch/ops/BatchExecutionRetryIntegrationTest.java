@@ -62,7 +62,7 @@ class BatchExecutionRetryIntegrationTest extends AbstractOpsIntegrationTest {
     }
 
     /*
-     * 앱 서버는 묶음을 돌리지 않고 행을 요청 표식으로 되돌리기만 한다(#1231).
+     * API 서버는 묶음을 돌리지 않고 행을 요청 표식으로 되돌리기만 한다(#1231).
      * 배치 서버의 이어받기가 그 행을 2분을 기다리지 않고 집어 SUCCESS 로 닫는다.
      * 세대는 재실행에서 하나, 이어받기에서 하나 올라 1 에서 3 이 된다.
      */
