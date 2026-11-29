@@ -1323,7 +1323,7 @@ def render(doc, version_dir):
             files = ('trace.png', 'logs.png', 'logs.txt')
             tail = ' 트레이스 ID | 트레이스 그림 | 로그 그림 | 로그 원문 | 경고와 오류 |'
             api, background = trace_groups(traces)
-            for title, rows, head in (('기준을 넘은 API', api, '| 대상 | 판정 값 | 걸린 시간 |'),
+            for title, rows, head in (('기준을 넘은 그래프: API마다 응답 시간 p99', api, '| 대상 | 판정 값 | 걸린 시간 |'),
                                       ('기준을 넘은 백그라운드 작업', background, '| 종류 | 대상 | 판정 값 | 걸린 시간 |')):
                 if not rows:
                     continue
@@ -1387,7 +1387,8 @@ def dashboard_table(run_dir, rel, skip=()):
     return ['', '| 분류 | 대시보드 |', '|---|---|'] + ['| %s | %s |' % (g, ', '.join(links)) for g, links in groups.items()]
 
 def trace_groups(traces):
-    # 고른 트레이스를 기준을 넘은 API 와 백그라운드 작업으로 나눈다. 패널 이름은 표 머리가 대신하고, 백그라운드는 종류 칸에 남긴다.
+    # 고른 트레이스를 API 와 백그라운드 작업으로 나눈다. API 표의 제목은 그 판정 패널의 이름(기준을 넘은 그래프: API마다 응답 시간 p99)이다.
+    # 백그라운드는 여러 판정 패널을 한 표로 모아 표 제목을 따로 두고, 어느 패널인지는 종류 칸에 남긴다.
     # 판정 값은 판정 패널(lc-infra 의 lc-api, lc-background)의 식을 회차 구간에서 훑은 최댓값이고 모든 패널이 초 단위다.
     # 대상은 꼬리표 이름(uri=, job_name= 등)을 떼고 값만 둔다
     api, background = [], []
@@ -1666,7 +1667,7 @@ def render_diag(doc, version_dir):
             files = ('trace.png', 'logs.png', 'logs.txt', 'trace.json')
             tail = ' 가장 오래 걸린 단계 | 트레이스 ID | 트레이스 그림 | 로그 그림 | 로그 원문 | 트레이스 원본 |'
             api, background = trace_groups(traces)
-            for title, rows, head in (('기준을 넘은 API', api, '| 대상 | 판정 값 | 걸린 시간 |'),
+            for title, rows, head in (('기준을 넘은 그래프: API마다 응답 시간 p99', api, '| 대상 | 판정 값 | 걸린 시간 |'),
                                       ('기준을 넘은 백그라운드 작업', background, '| 종류 | 대상 | 판정 값 | 걸린 시간 |')):
                 if not rows:
                     continue
