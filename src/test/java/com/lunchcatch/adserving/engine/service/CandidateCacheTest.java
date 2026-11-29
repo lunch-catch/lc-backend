@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 
-@DisplayName("그날 후보 메모리")
+@DisplayName("당일 광고 후보 메모리")
 class CandidateCacheTest {
 
     private static final double LAT = 37.5563;

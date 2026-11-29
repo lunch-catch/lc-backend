@@ -300,7 +300,7 @@
 | B-147 | 가게 없음/메뉴명 없음 | 75 단계 | CandidateLoadService.skip | - | 가게 미등록/좌표 없음, 또는 MENU 할인인데 메뉴 없음 | 해당 캠페인만 건너뜀, adserving_candidate_load_skipped_total{reason=store_missing/menu_missing} 증가 | D |
 | B-148 | 적재 중 상태 전이 반영 | 75 단계 reconcile | CandidateLoadService.reconcile | - | 적재 후 statusChangedAt 이 더 늦은 캠페인 | 별도 트랜잭션에서 상태를 SERVABLE/PAUSED 로 갱신 | D |
 | B-149 | 7일 지난 후보 삭제 | 75 단계 | deleteByBusinessDateBefore | - | business_date < D-7 후보 | 삭제 | D |
-| B-150 | 후보 적재 미실행 영향 | 10~60 중 실패 | BatchJobRunner | FAILED | 앞 단계 FAILED | D 후보 없음 -> 그날 피드 후보 없음, 10분 예산 갱신도 할 일 없음, 쿠폰 준비도 영향 | D |
+| B-150 | 후보 적재 미실행 영향 | 10~60 중 실패 | BatchJobRunner | FAILED | 앞 단계 FAILED | D 후보 없음 -> 당일 광고 후보 없음, 10분 예산 갱신도 할 일 없음, 쿠폰 준비도 영향 | D |
 | B-151 | 끝난 찜 정리 | 80 ADSERVING_ENDED_WISHLIST_CLEANUP | WishlistService.deleteExpiredEndedWishes | - | campaign_ended_at < (D-3) 00:00 | 해당 찜 삭제, 그 이후 끝난 찜은 유지 | D, 예: 10/5 실행 -> 10/1 까지 끝난 찜 삭제 |
 | B-152 | 찜 정리 재실행 | 80 단계 재실행 | WishlistService | - | 이미 정리됨 | 지울 행 없음, 결과 동일 | 같은 D |
 | B-153 | 가게 반경 대상 인원 | 90 ADSERVING_STORE_AUDIENCE | StoreAudienceService.aggregate | - | 서빙 대상 캠페인의 가게, D-7~D-1 feed_visit 위치, 회원 성별/연령대 | 칸 계산 후 StoreAudienceUpdater.overwrite 로 덮어쓰기 | 접속 D-7~D-1 |

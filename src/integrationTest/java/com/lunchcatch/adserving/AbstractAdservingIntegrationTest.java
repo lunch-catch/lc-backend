@@ -64,7 +64,7 @@ abstract class AbstractAdservingIntegrationTest extends IntegrationTestSupport {
     }
 
     /*
-     * 테스트는 그날 후보를 DB 에 바로 넣어 변경 알림이 없고 회원 조회를 테스트마다 다르게 꾸민다.
+     * 테스트는 당일 광고 후보를 DB 에 바로 넣어 변경 알림이 없고 회원 조회를 테스트마다 다르게 꾸민다.
      * 앞 테스트가 메모리에 둔 후보와 회원을 비워 처음부터 읽게 한다.
      */
     @BeforeEach

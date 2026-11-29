@@ -43,7 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-@DisplayName("그날 후보 적재")
+@DisplayName("당일 광고 후보 적재")
 class CandidateLoadServiceTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 1);

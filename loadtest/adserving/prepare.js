@@ -4,7 +4,7 @@ import { adminCookie } from '../lib/token.js';
 
 /*
  * 생성기가 FAILED 로 둔 그날 00:00 묶음을 관리자 재실행 API 로 다시 돌리고 끝날 때까지 기다린다(#997).
- * 묶음이 예약, 캠페인 활성화, 그날 후보 적재를 만든다. 부하 시나리오보다 먼저 한 번 돈다.
+ * 묶음이 예약, 캠페인 활성화, 당일 광고 후보 적재를 만든다. 부하 시나리오보다 먼저 한 번 돈다.
  *
  *   k6 run -e BASE_URL=http://localhost:8080 -e JWT_SECRET=... -e BUSINESS_DATE=2026-10-27 loadtest/adserving/prepare.js
  */

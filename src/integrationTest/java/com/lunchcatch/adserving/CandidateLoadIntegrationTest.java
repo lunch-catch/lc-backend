@@ -37,7 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  * 00:00 묶음의 후보 적재 단계(DailyJob.run)를 입구로 MySQL 의 ad_candidate 까지 본다(#582).
  * 후보는 피드와 과금의 출발점이라 돈이 걸린다. 캠페인과 가게는 contract 를 목으로 두고 upsert 와 지우기는 실제 쿼리로 본다.
  */
-@DisplayName("그날 후보 적재 통합")
+@DisplayName("당일 광고 후보 적재 통합")
 class CandidateLoadIntegrationTest extends AbstractAdservingIntegrationTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 1);

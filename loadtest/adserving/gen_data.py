@@ -161,7 +161,7 @@ WHERE NOT EXISTS (SELECT 1 FROM admin WHERE admin_id = {B + 1});
 w('''
 /*
  * 7. 그날 00:00 묶음을 실패로 둔다.
- * run.sh 가 관리자 재실행 API 로 이 묶음을 다시 돌려 예약, 활성화, 그날 후보 적재를 만든다.
+ * run.sh 가 관리자 재실행 API 로 이 묶음을 다시 돌려 예약, 활성화, 당일 광고 후보 적재를 만든다.
  */
 INSERT INTO batch_execution_log (job_name, business_date, status, finished_at, failure_reason, processed_count, owner_id,
                                  created_at, updated_at)

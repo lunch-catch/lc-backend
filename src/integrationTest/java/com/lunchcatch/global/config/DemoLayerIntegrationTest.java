@@ -118,7 +118,7 @@ class DemoLayerIntegrationTest extends IntegrationTestSupport {
         assertThat(count("SELECT COUNT(*) FROM budget_daily_plan WHERE campaign_id = 20000501 AND business_date = '2026-10-28' "
                 + "AND daily_budget = 0 AND paused = 1")).isEqualTo(1);
 
-        // 오늘 피드 후보는 진행 중 시연 캠페인 둘이다
+        // 당일 광고 후보는 진행 중 시연 캠페인 둘이다
         assertThat(count("SELECT COUNT(*) FROM ad_candidate WHERE business_date = '2026-10-28' AND campaign_id BETWEEN 20000101 AND 20000599"))
                 .isEqualTo(2);
     }

@@ -49,7 +49,7 @@ class CandidateBudgetServiceTest {
         assertThat(updated).isEqualTo(2);
         verify(adCandidateRepository).updateBudgets(BUSINESS_DATE,
                 List.of(new CandidateBudget(1L, 24_000, 10), new CandidateBudget(2L, 0, 0)), NOW);
-        // 서버마다 메모리의 그날 후보를 다시 읽게 한다(#1042)
+        // 서버마다 메모리의 당일 광고 후보를 다시 읽게 한다(#1042)
         verify(notifier).reloaded(BUSINESS_DATE);
     }
 
