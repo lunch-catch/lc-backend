@@ -82,7 +82,7 @@ flowchart TB
         subgraph ASG_API["Auto Scaling Group"]
             API["API 서버 2~3대<br/>8080, 8081"]
         end
-        subgraph BATCH["배치 서버 2대"]
+        subgraph BATCH["Auto Scaling Group"]
             BATCH_A["배치 서버<br/>8081"]
             BATCH_B["배치 서버<br/>8081"]
             BATCH_A <-.->|이어받기| BATCH_B
