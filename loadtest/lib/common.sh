@@ -1398,7 +1398,8 @@ def trace_groups(traces):
         except ValueError:
             pass
         title = t['panel']
-        if title == '기준을 넘은 API':
+        # API 판정 패널의 제목은 '기준을 넘은 API' 에서 '기준을 넘은 그래프: API마다 응답 시간 p99' 로 바뀌었다. 지난 캡처도 읽게 둘 다 받는다
+        if 'API' in title:
             api.append(row)
             continue
         if '릴레이' in title:
