@@ -106,7 +106,7 @@ DB 장애와 CDN 설정 오류는 record나 빈 목록으로 바꾸지 않고 �
 
 ## 광고 후보용 가게 일괄 조회 (#161)
 
-`StoreQueryService.findAdCandidatesByStoreIds(List<Long> storeIds)`는 광고 당일 광고 후보용 가게를 조회한다.
+`StoreQueryService.findAdCandidatesByStoreIds(List<Long> storeIds)`는 당일 광고 후보에 넣을 가게를 조회한다.
 `StoreAdCandidateInfo`는 storeId, storeName, categoryCode, storeImageUrl, latitude, longitude를 갖는다.
 기존 `StoreInfo`와 `findAllById`의 계약은 유지한다.
 업종 코드는 store.category_code의 문자열을 그대로 반환하며 스키마의 30자 제한을 따른다.
