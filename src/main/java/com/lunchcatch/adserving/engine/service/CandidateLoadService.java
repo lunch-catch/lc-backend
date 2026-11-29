@@ -31,7 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /*
- * 00:00 묶음에서 그날의 피드 후보 스냅샷을 만든다(FR-099 (8), FR-093). 서빙은 이 스냅샷만 읽고 다른 도메인 테이블을 읽지 않는다.
+ * 00:00 묶음에서 당일 광고 후보을 만든다(FR-099 (8), FR-093). 서빙은 이 스냅샷만 읽고 다른 도메인 테이블을 읽지 않는다.
  * 적재와 7일 지난 행 지우기는 한 트랜잭션이고, 적재 중에 커밋된 상태 전이는 커밋 뒤 새 트랜잭션의 재조회로 반영한다(#582).
  */
 @Slf4j

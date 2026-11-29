@@ -25,7 +25,7 @@ public record WishlistItemResponse(
 ) {
 
     /*
-     * 표시 값은 그날 후보 스냅샷에서 채운다.
+     * 표시 값은 당일 광고 후보에서 채운다.
      * 후보가 없으면 셋을 null 로 둔다.
      */
     public static WishlistItemResponse of(Wishlist wish, AdCandidate candidate) {
@@ -42,7 +42,7 @@ public record WishlistItemResponse(
                 wish.isCampaignEnded(), wishedAt);
     }
 
-    // 넣은 찜이 곧바로 지워져 다시 읽을 행이 없을 때다. 그날 후보로 채우고 찜한 시각은 부르는 쪽이 준다(#783)
+    // 넣은 찜이 곧바로 지워져 다시 읽을 행이 없을 때다. 당일 광고 후보로 채우고 찜한 시각은 부르는 쪽이 준다(#783)
     public static WishlistItemResponse notStored(Long campaignId, AdCandidate candidate, OffsetDateTime wishedAt) {
         return new WishlistItemResponse(campaignId, candidate.getStoreId(), candidate.getStoreName(),
                 candidate.getStoreImageUrl(),

@@ -14,7 +14,7 @@ public interface AdCandidateLoad {
     void upsertAll(List<CandidateRow> rows, LocalDateTime readAt, LocalDateTime now);
 
     /*
-     * 그날 후보의 예약액과 단가를 덮는다(#837).
+     * 당일 광고 후보의 예약액과 단가를 덮는다(#837).
      * 같은 값으로 다시 불려도 결과가 같다.
      */
     void updateBudgets(LocalDate businessDate, List<CandidateBudget> budgets, LocalDateTime now);

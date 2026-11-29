@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /*
  * GET, POST, DELETE /v1/wishlist 를 HTTP 입구부터 MySQL 의 wishlist, ad_candidate 와 Valkey 의 당일 이력까지 본다.
- * 권한과 남의 찜을 돌려주지 않는 것이 이 테스트의 축이다. 찜한 시각 순서와 그날 후보 조인, 같은 찜의 두 번째 저장도 실제 DB 로 본다.
+ * 권한과 남의 찜을 돌려주지 않는 것이 이 테스트의 축이다. 찜한 시각 순서와 당일 광고 후보 조인, 같은 찜의 두 번째 저장도 실제 DB 로 본다.
  */
 @DisplayName("찜 목록 통합")
 class WishlistIntegrationTest extends AbstractAdservingIntegrationTest {

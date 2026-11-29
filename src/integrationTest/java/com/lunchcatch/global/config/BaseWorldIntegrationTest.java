@@ -156,7 +156,7 @@ class BaseWorldIntegrationTest extends IntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM campaign_daily_report WHERE report_status = 'AGGREGATING'",
                 Long.class)).isZero();
 
-        // 기본 세계 가게(1,000만 대역)는 가장 가까운 역에서 500 m 안이 역마다 100곳이고, 오늘 피드 후보는 역마다 70개다 (#858)
+        // 기본 세계 가게(1,000만 대역)는 가장 가까운 역에서 500 m 안이 역마다 100곳이고, 당일 광고 후보는 역마다 70개다 (#858)
         assertThat(jdbc.queryForList("SELECT nearest, COUNT(*) FROM (" + nearestStation("latitude", "longitude", "store")
                 + " WHERE store_id BETWEEN 10000001 AND 19999999 AND latitude IS NOT NULL) x WHERE dist <= 500 GROUP BY nearest ORDER BY nearest"))
                 .extracting(row -> ((Number) row.get("COUNT(*)")).longValue())
@@ -167,7 +167,7 @@ class BaseWorldIntegrationTest extends IntegrationTestSupport {
                 .containsExactly(70L, 70L, 70L);
         /*
          * 기준일부터 14일 동안 날마다 역별 진행 중 캠페인이 70개다.
-         * 피드 후보와 쿠폰은 00:00 배치가 이 캠페인으로 만든다.
+         * 당일 광고 후보와 쿠폰은 00:00 배치가 이 캠페인으로 만든다.
          */
         assertThat(jdbc.queryForList("SELECT day_offset, nearest, COUNT(*) cnt FROM (" + nearestStation("s.latitude", "s.longitude",
                 "dd.day_offset, ", "campaign c JOIN store s ON s.store_id = c.store_id JOIN (" + FOURTEEN_DAYS + ") dd "
@@ -212,7 +212,7 @@ class BaseWorldIntegrationTest extends IntegrationTestSupport {
                 Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_menu WHERE store_id BETWEEN 10000001 AND 10000500 "
                 + "AND name LIKE '% 메뉴 _'", Long.class)).isZero();
-        // 쿠폰 회차와 피드 후보에 복사된 가게 이름이 가게와 같다
+        // 쿠폰 회차와 당일 광고 후보에 복사된 가게 이름이 가게와 같다
         assertThat(jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM coupon_event e JOIN store s ON s.store_id = e.store_id "
                 + "WHERE e.store_name <> s.name) + (SELECT COUNT(*) FROM ad_candidate a JOIN store s ON s.store_id = a.store_id "
                 + "WHERE a.store_name <> s.name)", Long.class)).isZero();

@@ -21,7 +21,7 @@ import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 /*
- * 다른 서버가 바꾼 그날 후보를 받아 이 서버의 메모리(CandidateCache)에 반영한다(#1042). 후보를 바꾼 서버도 자기 알림을 받는다.
+ * 다른 서버가 바꾼 당일 광고 후보를 받아 이 서버의 메모리(CandidateCache)에 반영한다(#1042). 후보를 바꾼 서버도 자기 알림을 받는다.
  * 구독 컨테이너를 광고 서빙 안에 둔다. 공용 설정에 두면 다른 도메인과 함께 쓰는 파일을 고치게 된다.
  * 반영이 실패해도 예외를 올리지 않는다. 메모리는 5초 뒤 통째로 다시 읽어 맞춰진다.
  * 구독은 앱이 준비된 뒤 맺는다. 컨테이너는 구독을 2초 기다리고 넘으면 예외를 던지는데, 기동과 함께 띄우면
