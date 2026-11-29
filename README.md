@@ -70,7 +70,11 @@
 ```mermaid
 flowchart TB
     subgraph CLIENT["브라우저"]
-        APPS["사용자 앱, 점주 앱, 관리자 앱"]
+        direction LR
+        USER_APP["사용자 앱"]
+        OWNER_APP["점주 앱"]
+        ADMIN_APP["관리자 앱"]
+        USER_APP ~~~ OWNER_APP ~~~ ADMIN_APP
     end
 
     subgraph VPC["VPC"]
