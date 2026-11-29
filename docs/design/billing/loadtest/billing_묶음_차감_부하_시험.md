@@ -55,7 +55,7 @@ ALTER TABLE point_ledger
 
 ## 4. 돌린 순서
 
-1. `member-env.sh up` 으로 환경을 띄웠다. 앱 2대, 배치 2대, 앱 이미지 develop 648295d7 이다.
+1. `member-env.sh up` 으로 환경을 띄웠다. API 서버 2대, 배치 서버 2대, 앱 이미지 develop 648295d7 이다.
 2. `run.sh seed 120000` 으로 회원 120,000명(30000001 ~ 30120000)과 캠페인 1,000개를 넣었다.
 3. `run.sh prepare` 로 그날 00:00 묶음을 만들었다. 처음에는 실패했다(아래).
 4. 3장의 표 순서대로 `run.sh run <회차 이름> <회원 시작 번호>` 를 돌렸다. b1 앞에서 인덱스를 지웠다.
@@ -63,7 +63,7 @@ ALTER TABLE point_ledger
 
 `run` 은 회차마다 경고 로그를 이 문서의 7장에 적고 지금 브랜치에 커밋한다. `RESULT_DOC=docs/design/billing/loadtest/billing_묶음_차감_부하_시험.md` 를 주고 돌린다. 주지 않으면 adserving 의 결과 문서에 적는다.
 
-**`prepare` 가 앱 서버의 5초 상한에 걸렸다.** 관리자 재실행 API 는 00:00 묶음을 앱 서버에서 돌린다. 앱 서버는 #1221 부터 쿼리와 트랜잭션에 5초 상한이 있다. 후보 예산 갱신(`AdCandidateLoadImpl.updateBudgets`)이 5초를 넘겨 `QueryTimeoutException` 으로 끝났다. `run.sh switch 648295d7 --env SPRING_TRANSACTION_DEFAULTTIMEOUT=-1s --env SPRING_JDBC_TEMPLATE_QUERYTIMEOUT=2m` 로 상한을 배치 서버와 같게 풀고 `prepare` 를 돌린 뒤, `--env` 없이 다시 `switch` 해 측정 회차는 원래 상한으로 돌렸다.
+**`prepare` 가 API 서버의 5초 상한에 걸렸다.** 관리자 재실행 API 는 00:00 묶음을 API 서버에서 돌린다. API 서버는 #1221 부터 쿼리와 트랜잭션에 5초 상한이 있다. 후보 예산 갱신(`AdCandidateLoadImpl.updateBudgets`)이 5초를 넘겨 `QueryTimeoutException` 으로 끝났다. `run.sh switch 648295d7 --env SPRING_TRANSACTION_DEFAULTTIMEOUT=-1s --env SPRING_JDBC_TEMPLATE_QUERYTIMEOUT=2m` 로 상한을 배치 서버와 같게 풀고 `prepare` 를 돌린 뒤, `--env` 없이 다시 `switch` 해 측정 회차는 원래 상한으로 돌렸다.
 
 ## 5. 판정 기준
 

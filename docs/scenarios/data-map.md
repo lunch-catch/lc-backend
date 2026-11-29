@@ -943,7 +943,7 @@
 | B-099 | 카카오 해제 중복 통보 | `MEM.WITHDRAWN` |
 | B-100 | 묶음 정상 실행 | `CMP.ACTIVE`, `BIL.BALANCE_ENOUGH`, `BIL.PLAN_D1`, `OPS.BATCH_HISTORY_31D` |
 | B-101 | 배치 서버 두 대 동시 시도 | `CMP.ACTIVE`, `BIL.BALANCE_ENOUGH`, `BIL.PLAN_D1` |
-| B-102 | 앱 인스턴스에서는 돌지 않음 | `NONE:없음` |
+| B-102 | API 서버에서는 돌지 않음 | `NONE:없음` |
 | B-103 | 단계 사이 묶음 점유 상실 | `NONE:장애` |
 | B-104 | 앞 단계 실패 시 뒤 단계 미실행 | `OPS.UNIT_PRICE_ZERO`, `CMP.ACTIVE` |
 | B-105 | 전일 소진 대사 일치 | `BIL.PLAN_D1`, `CACHE.SPEND_HASH_D1_MATCH` |

@@ -44,7 +44,7 @@ public class ThreadKindMetrics implements MeterBinder, AutoCloseable {
      */
     private final Map<String, AtomicInteger> counts = new HashMap<>();
     /*
-     * @Scheduled 는 배치 서버에서만 켜져 앱 서버에서는 돌지 않는다.
+     * @Scheduled 는 배치 서버에서만 켜져 API 서버에서는 돌지 않는다.
      * 그래서 서버 역할과 상관없이 도는 데몬 스레드 하나로 센다.
      */
     private final ScheduledExecutorService refresher = Executors.newSingleThreadScheduledExecutor(

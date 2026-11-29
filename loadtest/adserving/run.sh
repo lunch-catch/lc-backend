@@ -12,9 +12,9 @@
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh clean                   drain 회차 사이에 노출, 판정, 원장 DEDUCT 를 비운다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh switch <sha> [--tracing <이름>] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]...  앱과 배치를 그 커밋 이미지로 다시 띄운다. GHCR 에 있어야 한다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh reset [회원 수]         Valkey 를 비우고 시험 데이터를 다시 넣는다
-#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh profile <이름> [초] [cpu|wall|both]  앱 서버에 프로파일링을 붙인다
+#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh profile <이름> [초] [cpu|wall|both]  API 서버에 프로파일링을 붙인다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh version <버전> --sha <sha> [--from measure|diag] [--scenario feed] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]... [--rate 초당 피드] [--hold 유지 시간]
-#                      버전 하나를 앱 대수 고정, switch, 측정 3회까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다. --from diag 는 진단 회차를 돈다(#1306, #1361)
+#                      버전 하나를 API 서버 대수 고정, switch, 측정 3회까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다. --from diag 는 진단 회차를 돈다(#1306, #1361)
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh plan <계획 파일> [--diag|--skip-diag]  측정 계획의 다음 걸음 하나를 간다(#1307). 계획은 loadtest/adserving/plans/ 에 있다
 #
 # run 의 끝에 --profile cpu|wall|both 를 주면 회차 내내 프로파일링을 붙인다. both 는 cpu 와 wall 을 한 기록(JFR)으로 함께 뜬다. 회차가 끝나면 경고 로그 건수를 결과 문서에 적고 커밋한다.
@@ -75,7 +75,7 @@ served_cards_inc 피드로 내보낸 카드 수
 serve_log_failed_inc 서빙 로그를 쓰다 실패해 버린 행 수
 serve_log_dropped_inc 서빙 로그 대기열이 차 버린 카드 수
 impression_dispatch_backlog_max 정산에 넘기지 않은 노출 수의 최대
-impression_queue_max 노출 저장 대기열 길이의 최대(앱 서버 합)
+impression_queue_max 노출 저장 대기열 길이의 최대(API 서버 합)
 impression_dropped_inc 노출 저장 대기열이 차 버린 노출 수
 impression_write_failed_inc 노출 묶음 쓰기가 실패한 횟수(다시 쓴다)
 impression_write_lost_inc 다시 써도 실패해 버린 노출 수
@@ -85,14 +85,14 @@ relay_deduct_rows_per_s 릴레이가 초당 정산에 넘긴 노출 수
 . "$(dirname "$0")/../lib/common.sh"
 
 #
-# 시드는 앱 서버에서 돈다. DB 보안 그룹이 부하 생성기를 받지 않아서다(부하 시험 문서 3장).
-# 앱 서버에는 저장소 사본이 없어 생성기만 raw 로 받는다. 경로가 $REF 에 박히므로
+# 시드는 API 서버에서 돈다. DB 보안 그룹이 부하 생성기를 받지 않아서다(부하 시험 문서 3장).
+# API 서버에는 저장소 사본이 없어 생성기만 raw 로 받는다. 경로가 $REF 에 박히므로
 # 이 파일을 옮기면 그 커밋부터만 받힌다. 경로를 옮긴 커밋보다 앞선 ref 를 쓸 때는
 # LOADTEST_REF 를 이 커밋 이후로 준다 (#1080).
 #
 #
 # switch 의 선택지를 읽어 label, nopool, extra, app_extra, batch_extra 를 정한다. 셋 모두 KEY=VALUE 를 줄마다 하나씩 담는다.
-# --env 는 앱과 배치에 같게, --app-env 와 --batch-env 는 그 역할에만 넣는다(#1244). 앱과 배치의 DB 시간 제한처럼 값이 다를 때 쓴다.
+# --env 는 앱과 배치에 같게, --app-env 와 --batch-env 는 그 역할에만 넣는다(#1244). API 서버와 배치 서버의 DB 시간 제한처럼 값이 다를 때 쓴다.
 #
 switch_options() {
   label=""; nopool=""; extra=""; app_extra=""; batch_extra=""
@@ -220,7 +220,7 @@ case "${LOCAL:+local-}${1:-}" in
     # compose 가 같은 디렉터리의 compose.override.yaml 을 함께 읽어 lc-infra 의 설정을 고치지 않는다.
     #
     # 배치 서버는 서비스 이름을 lunchcatch-batch 로 띄운다. Alloy 가 그 이름으로 배치의 작업 트레이스를 따로 고른다(#1199)
-    # 앱 서버에는 --env 와 --app-env 를, 배치 서버에는 --env 와 --batch-env 를 넣는다(#1244). 넣을 것이 없는 쪽은 덮어쓰기를 지운다
+    # API 서버에는 --env 와 --app-env 를, 배치 서버에는 --env 와 --batch-env 를 넣는다(#1244). 넣을 것이 없는 쪽은 덮어쓰기를 지운다
     fetch=""
     # 받다 끊긴 jar 가 남아 다음에 그대로 쓰이지 않게 다 받은 뒤에만 제 이름으로 옮긴다
     [ -z "$label" ] || fetch="[ -s /opt/$PROJECT/otel-$OTEL_VERSION.jar ] || { curl -fsSL $OTEL_JAR_URL -o /opt/$PROJECT/otel-$OTEL_VERSION.jar.part && mv /opt/$PROJECT/otel-$OTEL_VERSION.jar.part /opt/$PROJECT/otel-$OTEL_VERSION.jar; }"
@@ -413,7 +413,7 @@ echo '15분 안에 가라앉지 않았다' >&2; exit 1"
   drain)
     #
     # 노출 API 부하 없이 릴레이(ImpressionDispatchJob)가 대기 노출을 비우는 속도를 잰다(#1198).
-    # 앱 서버에서 그날 유효 노출 N건을 한 트랜잭션으로 넣고, 넣은 뒤부터 남은 노출이 0 이 될 때까지를 한 구간으로 본다.
+    # API 서버에서 그날 유효 노출 N건을 한 트랜잭션으로 넣고, 넣은 뒤부터 남은 노출이 0 이 될 때까지를 한 구간으로 본다.
     # 노출은 시드의 캠페인 1,000개와 회원 5,000명에 고르게 나눈다. 캠페인 하루 예산이 커서 회차마다 같은 비율로 과금된다.
     # 노출이 한 건이라도 남아 있으면 넣지 않고 멈춘다. 앞 회차가 남긴 판정과 원장 DEDUCT 위에서 재면 회차마다 느려져, 회차 사이에 clean 으로 비운다(#1283).
     # 도는 동안에는 넘기지 않은 노출을 idx_imp_dispatch 만으로 센다. 포기한 노출을 거르려고 행 본문을 읽으면 그 읽기가 차감과 버퍼 풀을 나눠 써 잴 대상을 늦춘다.
