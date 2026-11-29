@@ -101,7 +101,7 @@ class SwipeServiceTest {
     }
 
     @Test
-    void 스와이프에는_그날_후보의_업종과_한국_시각의_넘긴_시각을_남긴다() {
+    void 스와이프에는_당일_광고_후보의_업종과_한국_시각의_넘긴_시각을_남긴다() {
         service.swipe(MEMBER_ID, request(SwipeAction.WISH));
 
         SwipeLog log = savedSwipe();

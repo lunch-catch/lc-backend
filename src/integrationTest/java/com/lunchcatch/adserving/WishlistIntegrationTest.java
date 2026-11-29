@@ -84,7 +84,7 @@ class WishlistIntegrationTest extends AbstractAdservingIntegrationTest {
     }
 
     @Test
-    void 내_찜만_찜한_시각_내림차순으로_그날_후보의_표시_값과_함께_돌려준다() throws Exception {
+    void 내_찜만_찜한_시각_내림차순으로_당일_광고_후보의_표시_값과_함께_돌려준다() throws Exception {
         wish(MEMBER_ID, 102, 56, LocalDateTime.of(2026, 9, 30, 11, 0));
         wish(MEMBER_ID, 101, 55, LocalDateTime.of(2026, 10, 1, 10, 15, 34, 20_000_000));
         wish(OTHER_MEMBER_ID, 101, 55, LocalDateTime.of(2026, 10, 1, 10, 20));

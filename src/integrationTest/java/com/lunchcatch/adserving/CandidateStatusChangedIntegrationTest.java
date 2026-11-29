@@ -126,7 +126,7 @@ class CandidateStatusChangedIntegrationTest extends AbstractAdservingIntegration
     }
 
     @Test
-    void 그날_후보가_없어도_예외_없이_넘어간다() {
+    void 당일_광고_후보가_없어도_예외_없이_넘어간다() {
         publishInTransaction(new CampaignStatusChangedEvent(CAMPAIGN_ID, TODAY, false, PAUSED_AT));
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ad_candidate", Long.class)).isZero();
