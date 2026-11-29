@@ -229,7 +229,7 @@ case "${LOCAL:+local-}${1:-}" in
     if [ -n "$label$nopool$extra$app_extra" ]; then
       app_tracing="$fetch
 cat > /opt/$PROJECT/compose.override.yaml <<'OVERRIDE'
-$(app_override "$label" "./otel-$OTEL_VERSION.jar" "$nopool" "$extra$app_extra" lunchcatch)
+$(app_override "$label" "./otel-$OTEL_VERSION.jar" "$nopool" "$extra$app_extra" lunchcatch-api)
 OVERRIDE"
     fi
     if [ -n "$label$nopool$extra$batch_extra" ]; then
