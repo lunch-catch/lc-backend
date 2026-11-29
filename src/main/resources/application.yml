@@ -199,8 +199,9 @@ management:
           include: diskSpace
 
   metrics:
+    # 서비스(API 서버와 배치 서버)는 Prometheus 의 job 라벨(app, batch)이 가른다(Prometheus 의 job 정의).
+    # 앱 이름을 꼬리표(application)로 붙이지 않는다. 공식 규약이 아니고, 두 서버에 같은 값이 붙어 서비스 이름처럼 헷갈렸다(#1395)
     tags:
-      application: "${APP_NAME:lunchcatch}"
       instance: "${APP_INSTANCE_ID:local}"
       version: "${APP_VERSION:local}"
     # 커넥션을 빌려 돌려줄 때까지의 시간이다. 트랜잭션 시간에 가깝고, 트랜잭션 밖에서 빌린 커넥션도 섞인다.

@@ -173,7 +173,7 @@ DOMAIN_SNAPSHOT=coupon                                            # 캡처가 �
     - 진입점 안에서는 부모 Total 의 20% 이상인 자식을 펼치고, 진입점 Total 의 5% 아래로는 내려가지 않고, Self 가 자기 Total 의 50% 이상이면 멈춘다. 측정에서 나온 값이 아니라 시작값이다
     - 그림에는 진입점 Total 의 5% 이상인 줄 가운데 우리 코드의 줄과 그 바로 아래의 첫 라이브러리 줄만 남긴다. 라이브러리를 지나 다시 나온 우리 코드(스프링 프록시 아래의 구현 등)는 남긴다. 우리 코드인지는 `src/main/java` 의 클래스 이름으로 가린다
   - 트레이스 표: `traces.txt` 를 옮기고 트레이스마다 가장 오래 걸린 단계(루트를 뺀 가장 긴 스팬)를 `trace.json` 에서 붙인다
-  - 프로파일 표: 서비스(앱 `lunchcatch`, 배치 `lunchcatch-batch`)마다 wall, cpu, alloc 의 Self 상위 5개를 합쳐 함수마다 세 비율을 나란히 둔다. alloc 은 할당한 바이트의 몫이다(#1389). 표는 둘이다. 맨 끝 프레임 기준은 그라파나 Call Tree 의 Self 와 같고, 자바 함수 기준은 네이티브 프레임(`poll` 등)의 몫을 그것을 부른 가장 가까운 자바 함수에 붙인다
+  - 프로파일 표: 서비스(앱 `lunchcatch-api`, 배치 `lunchcatch-batch`)마다 wall, cpu, alloc 의 Self 상위 5개를 합쳐 함수마다 세 비율을 나란히 둔다. alloc 은 할당한 바이트의 몫이다(#1389). 표는 둘이다. 맨 끝 프레임 기준은 그라파나 Call Tree 의 Self 와 같고, 자바 함수 기준은 네이티브 프레임(`poll` 등)의 몫을 그것을 부른 가장 가까운 자바 함수에 붙인다
 - 진단 회차는 앞 버전의 진단 회차와 견준다(#1343). 앞 버전은 측정 계획에서 같은 시나리오(`--scenario`)인 바로 앞 줄이고, `version` 을 손으로 부를 때는 `--baseline <앞 버전>` 으로 준다
   - 비교는 두 회차 폴더의 프로파일 파일로 센다. 같은 날이든 다른 날이든, 환경이 떠 있든 아니든 같다. 고친 함수의 몫(그 함수 아래 전체, 앞 → 이 버전), 고친 함수 밖에서 Self 몫(자바 함수 기준)이 가장 많이 늘거나 준 함수 5개씩, 두 회차의 조건(`condition.json`, 구간 길이) 차이를 적는다
   - Diff 그림은 앞 버전이 이 환경의 Pyroscope 에 남아 있으면 진단 회차의 캡처가 찍는다(`--baseline`). 없으면 lc-infra 의 `loadtest-diff.sh` 로 노트북에서 찍는 명령을 진단 절에 적는다. 그림은 Call Tree 처럼 `#### wall` 과 `#### cpu` 아래에 펼치고, 그 뒤의 몫이 바뀐 함수 표는 `#### Self 몫의 변화` 아래에 둔다
@@ -359,7 +359,7 @@ loadtest/adserving/run.sh run v1-run1-profile 30030001 100 5m --profile both
 | `wall` | 대기까지 포함한 경과 시간이다. p99 를 줄이려면 이것을 먼저 본다 | 50ms. wall 모드의 기본값이다 |
 | `both` | cpu, wall 과 메모리 할당(alloc, #1389)을 한 기록(JFR)으로 함께 뜨고 나눠 보낸다. 같은 시간, 같은 부하의 cpu 와 wall 을 견줘 계산과 대기를 가르고, 할당으로 GC 를 부르는 코드를 찾는다 | cpu, wall 은 위 둘과 같다. 할당은 512KB 마다 하나(Pyroscope Java 문서의 시작값)다 |
 
-**그라파나에서 보는 법:** Drilldown -> Profiles 에서 서비스를 고른다. 앱 서버는 `lunchcatch`, 배치 서버는 `lunchcatch-batch` 로 트레이스의 서비스 이름과 같다. 그다음 프로파일 종류(`process_cpu`, `wall`, 할당은 `memory` 의 `alloc_in_new_tlab_bytes`)와 `run` 라벨로 그 회차를 고른다. `cpu`, `wall` 모드는 10초씩 끊어 보내 대시보드와 함께 10초 남짓 늦게 보인다. `both` 는 회차가 끝난 뒤에 나눠 보내므로 회차가 끝난 다음에 본다. Split 과 Single 로 비교와 단독을, Top Table 과 Flame Graph 로 표와 그래프를 바꾼다. 읽고 병목을 찾는 법은 [프로파일링 설계](../docs/observability/프로파일링_설계.md#5-읽는-법) 5장이, 트레이스는 [트레이싱 설계](../docs/observability/트레이싱_설계.md#7-트레이스-읽기) 7장이 갖는다.
+**그라파나에서 보는 법:** Drilldown -> Profiles 에서 서비스를 고른다. 앱 서버는 `lunchcatch-api`, 배치 서버는 `lunchcatch-batch` 로 트레이스의 서비스 이름과 같다. #1395 전의 회차는 앱이 `lunchcatch` 로 남아 있다. 그다음 프로파일 종류(`process_cpu`, `wall`, 할당은 `memory` 의 `alloc_in_new_tlab_bytes`)와 `run` 라벨로 그 회차를 고른다. `cpu`, `wall` 모드는 10초씩 끊어 보내 대시보드와 함께 10초 남짓 늦게 보인다. `both` 는 회차가 끝난 뒤에 나눠 보내므로 회차가 끝난 다음에 본다. Split 과 Single 로 비교와 단독을, Top Table 과 Flame Graph 로 표와 그래프를 바꾼다. 읽고 병목을 찾는 법은 [프로파일링 설계](../docs/observability/프로파일링_설계.md#5-읽는-법) 5장이, 트레이스는 [트레이싱 설계](../docs/observability/트레이싱_설계.md#7-트레이스-읽기) 7장이 갖는다.
 
 **읽는 법:** Self 는 그 메서드 자기 코드의 시간이고 Total 은 부른 메서드까지 합친 시간이다. 시간은 그 구간의 합계라 호출 한 번의 시간은 나오지 않는다.
 
