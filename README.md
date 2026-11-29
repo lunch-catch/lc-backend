@@ -82,7 +82,7 @@ flowchart TB
         subgraph ASG_API["Auto Scaling Group"]
             API["API 서버 2~3대<br/>8080, 8081<br/>요청 수로 늘고 줄어든다"]
         end
-        BATCH["배치 서버 2대<br/>인바운드 없음<br/>ASG 는 교체용, 대수 고정"]
+        BATCH["배치 서버 2대<br/>8081<br/>한 대가 작업을 점유하고,<br/>멈추면 다른 서버가<br/>이어받는다"]
         MON["모니터링 1대<br/>Prometheus, Grafana, Loki,<br/>Tempo, Pyroscope, Alertmanager"]
         RDS[("RDS MySQL 8.4<br/>Multi-AZ<br/>Primary, Standby")]
         CACHE[("ElastiCache Valkey 9.0<br/>Multi-AZ<br/>Primary, Replica")]
@@ -110,7 +110,7 @@ flowchart TB
 ```
 
 - 요청은 ALB 를 거쳐 API 서버로 가고, API 서버는 RDS 와 ElastiCache 를 읽고 쓴다
-- API 서버와 배치 서버는 같은 jar 다. 프로필로 갈려 스케줄러는 배치에서만 돈다. 배치는 인바운드가 없고 두 대 가운데 한 대만 작업을 점유한다
+- API 서버와 배치 서버는 같은 jar 다. 프로필로 갈려 스케줄러는 배치에서만 돈다. 배치는 ALB 를 거치는 요청을 받지 않고 두 대 가운데 한 대만 작업을 점유한다
 - API 서버는 S3 와 Bedrock, Rekognition, 토스페이먼츠, 카카오를 부른다. 이미지는 브라우저가 CloudFront 에서 직접 받아 API 서버를 거치지 않는다
 - 모니터링은 8081 로 지표를 긁고 경보를 Slack 과 이메일로 보낸다
 - 구성은 `lc-infra` 가 Terraform 으로 소유한다. 자세한 그림은 [AWS 아키텍처](./docs/architecture/런치캐치_AWS_아키텍처.md)에 있다
