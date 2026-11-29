@@ -1501,14 +1501,17 @@ def profile_self(archive, top=5):
         out[svc] = {}
         for basis, by_kind in by.items():
             picked = []
-            for kind in ('wall', 'cpu'):
+            for kind in KINDS:
                 for f, _ in sorted(by_kind.get(kind, {}).items(), key=lambda kv: -kv[1])[:top]:
                     if f not in picked:
                         picked.append(f)
             # 그 종류에 표본이 있으면 빠진 함수는 0% 다. 표본이 없는 종류만 '-'(None)로 둔다
             at = lambda kind, f: by_kind[kind].get(f, 0.0) if by_kind.get(kind) else None
-            out[svc][basis] = [(f, at('wall', f), at('cpu', f)) for f in picked]
+            out[svc][basis] = [(f,) + tuple(at(kind, f) for kind in KINDS) for f in picked]
     return out
+
+# 진단 절이 종류를 적는 순서다. wall 다음에 cpu 를 펼친다(작성자가 2026-11-27 대화에서 정했다). 할당(#1389)은 그 뒤다
+KINDS = ('wall', 'cpu', 'alloc')
 
 def fmt_delta(v):
     return '-' if v is None else '%+.2f%%p' % (v * 100)
@@ -1566,11 +1569,11 @@ def render_compare(run_dir, d, rel_of):
     else:
         out.append('조건: 같다' if not diff else '조건이 다르다: ' + ', '.join('%s %s → %s' % row for row in diff))
     # Call Tree 처럼 wall 다음에 cpu 를 펼친다(작성자가 2026-11-27 대화에서 정했다)
-    images = {kind: pictures(run_dir, 'diff', kind) for kind in ('wall', 'cpu')}
-    if images['wall'] or images['cpu']:
+    images = {kind: pictures(run_dir, 'diff', kind) for kind in KINDS}
+    if any(images.values()):
         # 펼친 줄이 적을 때 무엇을 펼쳤는지 그림 위에 밝힌다(작성자가 2026-11-27 대화에서 정했다)
         out += ['', DIFF_NOTE]
-        for kind in ('wall', 'cpu'):
+        for kind in KINDS:
             if images[kind]:
                 out += ['', '#### %s' % kind, '']
                 out += ['![Diff %s %s](%s)' % (label, kind, os.path.join(d, f)) for label, f in images[kind]]
@@ -1591,14 +1594,18 @@ def render_compare(run_dir, d, rel_of):
     for svc in [s for s in after if s in before]:
         out += ['', '`%s`' % svc]
         if fixed:
-            out += ['', '고친 함수의 몫(그 함수 아래 전체, Call Tree 의 Total)', '', '| 함수 | wall 앞 → 이 버전 | cpu 앞 → 이 버전 |', '|---|---|---|']
+            out += ['', '고친 함수의 몫(그 함수 아래 전체, Call Tree 의 Total)', '',
+                    '| 함수 | ' + ' | '.join('%s 앞 → 이 버전' % k for k in KINDS) + ' |', '|---|' + '---|' * len(KINDS)]
             for f in fixed:
                 cells = []
-                for kind in ('wall', 'cpu'):
+                for kind in KINDS:
                     a, b = inclusive(before[svc].get(kind, []), f), inclusive(after[svc].get(kind, []), f)
                     cells.append('%s → %s(%s)' % (fmt_pct(a), fmt_pct(b), fmt_delta(None if a is None or b is None else b - a)))
-                out.append('| `%s` | %s | %s |' % (f, cells[0], cells[1]))
-        for kind in ('wall', 'cpu'):
+                out.append('| `%s` | %s |' % (f, ' | '.join(cells)))
+        for kind in KINDS:
+            # 할당이 없는 앞 버전(#1389 전)과는 할당을 견주지 않는다
+            if not before[svc].get(kind) or not after[svc].get(kind):
+                continue
             a = shares(before[svc].get(kind, []), java_leaf)
             b = shares(after[svc].get(kind, []), java_leaf)
             delta = {k: b.get(k, 0) - a.get(k, 0) for k in set(a) | set(b) if k not in fixed}
@@ -1679,8 +1686,8 @@ def render_diag(doc, version_dir):
                     out.append('| ' + ' | '.join(lead + ['`%s`' % t['target'], t['value'], fmt_s(t['ms'] / 1000), step, '`%s`' % t['id']] + cells) + ' |')
         # 캡처가 우리 코드에서 잘라 들여쓰기가 크게 뛰는 자리가 생긴다. 그 줄이 무엇인지 그림 위에 밝힌다(#1365)
         out += ['', '### Call Tree', '', CALLTREE_NOTE]
-        # wall 다음에 cpu 를 펼친다. 둘을 나란히 보아 대기인지 계산인지 가른다(작성자가 2026-11-27 대화에서 정했다)
-        for kind in ('wall', 'cpu'):
+        # wall 다음에 cpu 를 펼친다. 둘을 나란히 보아 대기인지 계산인지 가른다(작성자가 2026-11-27 대화에서 정했다). 할당은 그 뒤다
+        for kind in KINDS:
             found = pictures(run_dir, 'calltree', kind)
             if found:
                 out += ['', '#### %s' % kind, '']
@@ -1691,12 +1698,13 @@ def render_diag(doc, version_dir):
         if not selfs:
             out += ['', '프로파일: 파일이 없다']
         for svc, bases in (selfs or {}).items():
-            out += ['', '`%s`: wall 과 cpu 의 상위 5개를 합쳤다. wall 이 크고 cpu 가 작으면 대기, 둘 다 크면 계산이다' % svc]
+            out += ['', '`%s`: 종류마다 상위 5개를 합쳤다. wall 이 크고 cpu 가 작으면 대기, 둘 다 크면 계산이다. '
+                    'alloc 은 할당한 바이트의 몫이다. 맨 끝 프레임 기준은 만든 클래스(new ...), 자바 함수 기준은 만든 메서드다' % svc]
             for basis, title in (('frame', '맨 끝 프레임 기준(그라파나 Call Tree 의 Self 와 같다)'),
                                  ('java', '자바 함수 기준(네이티브 프레임의 몫을 그것을 부른 가장 가까운 자바 함수에 붙였다)')):
-                out += ['', '#### %s' % title, '', '| 함수 | wall Self | cpu Self |', '|---|---|---|']
-                for f, w, c in bases[basis]:
-                    out.append('| `%s` | %s | %s |' % (f, fmt_pct(w), fmt_pct(c)))
+                out += ['', '#### %s' % title, '', '| 함수 | ' + ' | '.join('%s Self' % k for k in KINDS) + ' |', '|---|' + '---|' * len(KINDS)]
+                for row in bases[basis]:
+                    out.append('| `%s` | %s |' % (row[0], ' | '.join(fmt_pct(v) for v in row[1:])))
         out += render_compare(run_dir, d, rel_of)
         # 회차 폴더의 나머지 파일이다. 무엇인지 한 칸에 적는다
         named = [('redis.txt', 'Redis 명령별 서버 처리 시간'), ('metrics.json.gz', '지표 원본(다시 보기용)'), ('logs.jsonl.gz', '경고와 오류 로그 원본(다시 보기용)')]
@@ -2157,6 +2165,7 @@ PY
 # 호출마다 되풀이되는 스프링 프록시와 AOP 프레임도 뺀다. 다듬기 전에는 컨트롤러까지 프레임이 100개 넘게 쌓여 이름이 잘렸다.
 # 람다 프레임(ServeLogBuffer$$Lambda.0x….run)도 뺀다. 이름에 주소가 들어 JVM 마다 달라져 같은 워커가 다른 이름으로 갈린다.
 # 패키지는 두 철자를 모두 받는다. #1060 전의 커밋은 com.launchcatch 다.
+# 할당(인자 alloc, #1389)은 스택의 맨 끝이 할당한 클래스다. 그 프레임을 new <클래스 이름> 으로 남겨 무엇을 만들었는지 보이게 한다.
 #
 IFS= read -r -d '' TRIM_PY <<'PY' || true
 import re, sys
@@ -2192,10 +2201,19 @@ def start(frames):
                      and not PROXY.search(short(frames[i]))), None)
     return next((i for i, f in enumerate(frames) if OURS.search(f) and not PROXY.search(short(f))), None)
 
+ALLOC = sys.argv[1:] == ['alloc']
+
+def allocated(frame):
+    # java.lang.String_[i] 처럼 끝에 종류 표시가 붙은 클래스 이름이다. 패키지를 떼고 new 를 붙인다
+    return 'new ' + KIND.sub('', frame).rsplit('/', 1)[-1].rsplit('.', 1)[-1]
+
 out = Counter()
 for line in sys.stdin:
     stack, _, n = line.rstrip('\n').rpartition(' ')
-    frames = [KIND.sub('', f) for f in stack.split(';')]
+    raw = stack.split(';')
+    frames = [KIND.sub('', f) for f in raw]
+    if ALLOC and frames:
+        frames[-1] = allocated(raw[-1])
     top = start(frames)
     if top is None or any(IDLE.search(short(f)) for f in frames[top:]):
         continue
@@ -2212,8 +2230,9 @@ PY
 # 컨테이너 안에서는 -e cpu 가 막혀(perf_event_paranoid=2) CPU 는 itimer 로 뜬다. 간격은 async-profiler 의 기본값이다.
 # 고르는 일은 모두 TRIM_PY 가 한다. 요청, @Scheduled 작업, 워커의 스택을 함께 받아야 해서 프로파일러에서 거르지 않는다.
 #
-# both 는 cpu 와 wall 을 한 기록(JFR)으로 함께 뜨고 jfrconv 로 둘로 나눠 보낸다(#1127). 같은 시간, 같은 부하의 둘을 견줘
-# 계산과 대기를 가른다. jfrconv 는 컨테이너 안의 자바로 돌아 JDK_JAVA_OPTIONS 를 읽는다. 트레이싱을 켠 동안
+# both 는 cpu, wall, 메모리 할당(alloc, #1389)을 한 기록(JFR)으로 함께 뜨고 jfrconv 로 셋으로 나눠 보낸다(#1127). 같은 시간, 같은 부하의
+# cpu 와 wall 을 견줘 계산과 대기를 가르고, 할당으로 GC 를 부르는 코드를 찾는다. 할당은 512KB 마다 하나를 뜬다(Pyroscope Java 문서의 시작값).
+# 할당은 표본 수가 아니라 할당한 바이트(jfrconv --total)로 보내고, Pyroscope 가 메모리 할당으로 받는 이름(alloc_in_new_tlab_bytes)을 쓴다. jfrconv 는 컨테이너 안의 자바로 돌아 JDK_JAVA_OPTIONS 를 읽는다. 트레이싱을 켠 동안
 # 에이전트까지 붙어 느리게 뜨고 로그가 섞이므로 비우고 돌린다.
 # 변환은 회차가 끝난 뒤에 한다(#1345). 회차 동안은 10초마다 JFR 만 떠 그 시각을 남기고, 끝나면 묶음마다 변환해 원래 시각으로 보낸다.
 # 회차 도중에 그라파나에서 실시간으로 보는 것은 잃는다. 진단 회차는 끝난 뒤에 분석해 손해가 아니다
@@ -2228,15 +2247,20 @@ if ! docker exec "$app" test -x "$ap/asprof"; then
   curl -fsSL "https://github.com/async-profiler/async-profiler/releases/download/v$ver/async-profiler-$ver-linux-$arch.tar.gz" | tar -xz -C "$work"
   docker cp "$work/async-profiler-$ver-linux-$arch" "$app:/tmp/async-profiler" > /dev/null
 fi
-# 한 종류의 collapsed 를 다듬어 보낸다. 인자는 종류(cpu, wall), 파일, 시작과 끝 시각이다
+# 한 종류의 collapsed 를 다듬어 보낸다. 인자는 종류(cpu, wall, alloc), 파일, 시작과 끝 시각이다
+# 종류마다 Pyroscope 에 보낼 이름의 끝말과 단위가 다르다. lc-infra 의 scripts/diag-capture/profiles.py 의 KINDS 와 같아야 한다
 send() {
-  local kind="$1" raw="$2" from="$3" until="$4" rate
-  case "$kind" in cpu) rate=100 ;; wall) rate=20 ;; esac
-  python3 "$trim" < "$raw" > "$work/folded-$kind.txt"
+  local kind="$1" raw="$2" from="$3" until="$4" rate name units=samples
+  case "$kind" in
+    cpu) rate=100; name=cpu ;;
+    wall) rate=20; name=wall ;;
+    alloc) rate=100; name=alloc_in_new_tlab_bytes; units=bytes ;;
+  esac
+  python3 "$trim" $([ "$kind" != alloc ] || echo alloc) < "$raw" > "$work/folded-$kind.txt"
   # 회차가 끝난 뒤의 조각처럼 우리 코드의 스택이 없으면 보내지 않는다
   [ -s "$work/folded-$kind.txt" ] || return 0
   curl -fsS -X POST --data-binary @"$work/folded-$kind.txt" \
-    "$pyro/ingest?name=$svc.$kind%7Brun%3D$run%7D&from=$from&until=$until&format=folded&sampleRate=$rate&spyName=javaspy&units=samples&aggregationType=sum"
+    "$pyro/ingest?name=$svc.$name%7Brun%3D$run%7D&from=$from&until=$until&format=folded&sampleRate=$rate&spyName=javaspy&units=$units&aggregationType=sum"
   echo "profile $svc $kind $from $(wc -l < "$work/folded-$kind.txt") stacks"
   # 보낸 묶음의 원래 구간이다(#1343). Pyroscope 는 묶음을 from 한 점에 찍고 until 은 돌려주지 않아, 다시 올릴 때 원래 until 을 쓰려고 남긴다
   echo "batch $svc $kind $from $until"
@@ -2258,17 +2282,18 @@ while [ "$(date +%s)" -lt "$stop" ]; do
       [ -n "${jfr_trap:-}" ] || { trap 'while read -r f; do docker exec "$app" rm -f "/tmp/lt-profile-$f.jfr" 2> /dev/null || true; done < "$work/jfr-files" 2> /dev/null' EXIT; jfr_trap=1; }
       echo "$from" >> "$work/jfr-files"
       # 회차 동안은 JFR 만 뜬다(#1345). 변환(jfrconv, 자바)은 묶음마다 앱 CPU 약 0.47초를 쓰고 그동안 프로파일러가 멈춰, 회차가 끝난 뒤로 미룬다
-      out=$(docker exec "$app" "$ap/asprof" -d 10 -e itimer -i 10ms --wall 50ms -o jfr -f "/tmp/lt-profile-$from.jfr" 1 2>&1) \
+      out=$(docker exec "$app" "$ap/asprof" -d 10 -e itimer -i 10ms --wall 50ms --alloc 512k -o jfr -f "/tmp/lt-profile-$from.jfr" 1 2>&1) \
         || { echo "$out" >&2; exit 1; }
       echo "$from $(date +%s)" >> "$work/jfr-batches"
       ;;
   esac
 done
-# 회차가 끝나면 모은 JFR 을 묶음마다 cpu 와 wall 로 나눠 원래 from, until 로 보낸다. 다 보낸 JFR 은 지운다
+# 회차가 끝나면 모은 JFR 을 묶음마다 cpu, wall, alloc 으로 나눠 원래 from, until 로 보낸다. 다 보낸 JFR 은 지운다
+# 할당은 표본 수가 아니라 할당한 바이트로 나눈다(--total)
 if [ -f "$work/jfr-batches" ]; then
   while read -r from until; do
-    for kind in cpu wall; do
-      docker exec "$app" env -u JDK_JAVA_OPTIONS "$ap/jfrconv" "--$kind" -o collapsed "/tmp/lt-profile-$from.jfr" "/tmp/lt-profile-$kind.txt" > /dev/null
+    for kind in cpu wall alloc; do
+      docker exec "$app" env -u JDK_JAVA_OPTIONS "$ap/jfrconv" "--$kind" $([ "$kind" != alloc ] || echo --total) -o collapsed "/tmp/lt-profile-$from.jfr" "/tmp/lt-profile-$kind.txt" > /dev/null
       docker cp "$app:/tmp/lt-profile-$kind.txt" "$work/raw-$kind.txt" > /dev/null
       send "$kind" "$work/raw-$kind.txt" "$from" "$until"
     done
