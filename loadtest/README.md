@@ -35,7 +35,7 @@
 버전을 비교하는 시험은 도메인과 상관없이 버전마다 아래 순서로 돈다(#1270). 측정 회차와 진단 회차는 회차마다 `reset` 과 `prepare` 로 같은 조건에서 시작하고, 램프업 5분으로 데운 뒤 유지 5분을 잰다(아래 `램프업` 절, #1361).
 
 ```text
-(앱 대수 고정) -> switch -> [reset -> prepare -> 측정] x 3 -> 멈춤 -> [reset -> prepare -> 진단] -> 멈춤
+(API 서버 대수 고정) -> switch -> [reset -> prepare -> 측정] x 3 -> 멈춤 -> [reset -> prepare -> 진단] -> 멈춤
 ```
 
 도메인의 `run.sh version <버전>` 하나가 이 순서를 돈다(#1306). 순서와 멈춤은 공통의 `run_version` 이 갖는다.
@@ -97,7 +97,7 @@ plan            -> 다음 버전의 측정 ...
 | `prom_metrics` | 표준 입력으로 받은 `이름 PromQL` 줄들을 그 구간으로 Prometheus 에 묻는다(`metrics` 와 `after_run` 이 쓴다) |
 | `after_run` | 회차 하나가 끝난 뒤의 일을 잇는다. `run` 의 출력에서 `window` 와 `hold` 를 읽어 `metrics` 를 부르고, lc-infra 의 `loadtest-snapshot.sh` 로 회차 이름을 붙여 캡처하고, 무효 회차를 판정한다. 무효면 걸린 조건과 값을 출력하고 3 으로 끝난다(#1305) |
 | `require_snapshot` | 회차를 돌기 전에 `LC_INFRA_DIR` 의 캡처 스크립트가 있는지 본다 |
-| `run_version`, `pin_app_count`, `fresh_run` | 버전 하나를 회차 순서대로 돌고 멈춘다(위 `회차 순서` 절). 부하 시험 환경에서는 앱 대수를 고정한다(#1306). 회차 앞마다 `reset` 과 `prepare` 를 부른다(#1361) |
+| `run_version`, `pin_app_count`, `fresh_run` | 버전 하나를 회차 순서대로 돌고 멈춘다(위 `회차 순서` 절). 부하 시험 환경에서는 API 서버 대수를 고정한다(#1306). 회차 앞마다 `reset` 과 `prepare` 를 부른다(#1361) |
 | `run_plan` | 측정 계획의 다음 걸음 하나를 간다(위 `측정 계획` 절, #1307) |
 | `record_result` | 유효한 측정 회차의 핵심 수치와 서버 지표를 회차 폴더의 `result.json` 에 남기고, 결과 문서의 그 버전 절을 다시 써 커밋한다(아래 `결과 문서` 절, #1326) |
 | `record_warnings` | 회차 구간의 API 서버와 배치 서버의 지표 수집이 빠진 칸 수를 먼저 출력하고, 0 이 아니면 경고한다. 이어서 경고와 오류를 이벤트별로 세어 그 칸 수와 함께 결과 문서에 적고 커밋한다 |
