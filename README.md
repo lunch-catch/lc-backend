@@ -67,60 +67,47 @@
 
 ### 서버와 저장소
 
-부하 시험 환경의 구성이다. 성능을 재고 결과를 남기는 곳이 이 환경이다. 서버, DB, 캐시의 크기와 대수는 운영과 같다.
-
 ```mermaid
 flowchart TB
-    subgraph EXT_IMG["이미지"]
-        GHCR["GHCR 공개 패키지<br/>lc-backend develop"]
+    subgraph CLIENT["브라우저"]
+        APPS["사용자 앱, 점주 앱, 관리자 앱"]
     end
 
-    subgraph VPC["VPC (AZ 2a, 2c)"]
-        subgraph PUBLIC["퍼블릭 서브넷"]
-            LG["부하 생성기<br/>k6"]
-            ALB["ALB<br/>HTTP 80, 도메인 없음"]
-            NAT["NAT Gateway"]
-        end
-        subgraph PRIVATE["프라이빗 서브넷"]
-            API["API 서버 2~3대<br/>앱(8080, 8081), Alloy"]
-            BATCH["배치 서버 2대<br/>앱(8081), Alloy"]
-            MON["모니터링 1대<br/>Prometheus, Grafana, Loki,<br/>Tempo, Pyroscope, Alertmanager"]
-            RDS[("RDS MySQL 8.4<br/>다중 AZ")]
-            CACHE[("ElastiCache Valkey 9.0<br/>Primary, Replica")]
-        end
-        LG -->|HTTP| ALB
+    subgraph VPC["VPC"]
+        ALB["ALB<br/>443"]
+        API["API 서버 2~3대<br/>8080, 8081"]
+        BATCH["배치 서버 2대<br/>인바운드 없음"]
+        MON["모니터링 1대<br/>Prometheus, Grafana, Loki,<br/>Tempo, Pyroscope, Alertmanager"]
+        RDS[("RDS MySQL 8.4<br/>다중 AZ")]
+        CACHE[("ElastiCache Valkey 9.0<br/>노드 2개")]
         ALB -->|8080| API
         API -->|3306| RDS
         API -->|6379| CACHE
         BATCH -->|3306| RDS
         BATCH -->|6379| CACHE
-        MON -.->|8081 지표| API
-        MON -.->|8081 지표| BATCH
-        API -.->|로그, 스팬, 프로파일| MON
-        BATCH -.->|로그, 스팬, 프로파일| MON
-        LG -.->|k6 지표| MON
+        MON -.->|8081| API
+        MON -.->|8081| BATCH
+    end
+
+    subgraph ALERTS["운영 알림"]
+        NOTIFY["Slack, 이메일"]
     end
 
     subgraph CALLS["외부 API 연동"]
         AWSSVC["S3, Bedrock, Rekognition<br/>IAM 역할"]
+        EXTAPI["토스페이먼츠, 카카오<br/>키"]
     end
 
-    subgraph ALERTS["경보"]
-        NOTIFY["Slack"]
-    end
-
-    GHCR -->|이미지| NAT
-    NAT --> API
-    NAT --> BATCH
-    API --> AWSSVC
-    MON -.-> ALERTS
+    CLIENT -->|443| VPC
+    VPC --> CALLS
+    VPC -.-> ALERTS
 ```
 
-- 부하 생성기(k6)가 ALB 주소를 HTTP 로 부르고, ALB 가 API 서버로 넘긴다. API 서버는 RDS 와 ElastiCache 를 읽고 쓴다
+- 요청은 ALB 를 거쳐 API 서버로 가고, API 서버는 RDS 와 ElastiCache 를 읽고 쓴다
 - API 서버와 배치 서버는 같은 jar 다. 프로필로 갈려 스케줄러는 배치에서만 돈다. 배치는 인바운드가 없고 두 대 가운데 한 대만 작업을 점유한다
-- 결제는 토스 대신 앱 안의 목이 받고(`loadtest` 프로필), 카카오는 시나리오에서 뺀다.
-- 모니터링은 8081 로 지표를 긁고, 서버마다 도는 Alloy 가 로그를 Loki 로, 스팬을 테일 샘플링해 Tempo 로 보낸다. 프로파일은 진단 회차에만 Pyroscope 로 간다. k6 는 지표를 Prometheus 로 밀어 넣는다
-- 운영과 다른 것은 진입(도메인과 HTTPS 없음), 앱 이미지(GHCR), 결제(목), Pyroscope 다. 구성은 `lc-infra` 가 Terraform 으로 소유하고, 그림은 lc-infra 의 [부하 시험 환경 AWS 아키텍처](https://github.com/lunch-catch/lc-infra/blob/main/docs/architecture/README.md#부하-시험-환경)에, 운영 그림은 [AWS 아키텍처](./docs/architecture/런치캐치_AWS_아키텍처.md)에 있다
+- API 서버는 S3 와 Bedrock, Rekognition, 토스페이먼츠, 카카오를 부른다. 이미지는 브라우저가 CloudFront 에서 직접 받아 API 서버를 거치지 않는다
+- 모니터링은 8081 로 지표를 긁고 경보를 Slack 과 이메일로 보낸다
+- 구성은 `lc-infra` 가 Terraform 으로 소유한다. 자세한 그림은 [AWS 아키텍처](./docs/architecture/런치캐치_AWS_아키텍처.md)에 있다
 
 ### 도메인 사이의 의존 방향
 
