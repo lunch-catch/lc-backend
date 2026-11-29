@@ -82,8 +82,8 @@ flowchart TB
         API["API 서버 2~3대<br/>8080, 8081"]
         BATCH["배치 서버 2대<br/>인바운드 없음"]
         MON["모니터링 1대<br/>Prometheus, Grafana, Loki,<br/>Tempo, Pyroscope, Alertmanager"]
-        RDS[("RDS MySQL 8.4<br/>다중 AZ")]
-        CACHE[("ElastiCache Valkey 9.0<br/>노드 2개")]
+        RDS[("RDS MySQL 8.4<br/>Multi-AZ<br/>Primary, Standby")]
+        CACHE[("ElastiCache Valkey 9.0<br/>Multi-AZ<br/>Primary, Replica")]
         ALB -->|8080| API
         API -->|3306| RDS
         API -->|6379| CACHE
