@@ -80,9 +80,13 @@ flowchart TB
     subgraph VPC["VPC"]
         ALB["ALB<br/>443"]
         subgraph ASG_API["Auto Scaling Group"]
-            API["API 서버 2~3대<br/>8080, 8081<br/>요청 수로 늘고 줄어든다"]
+            API["API 서버 2~3대<br/>8080, 8081"]
         end
-        BATCH["배치 서버 2대<br/>8081<br/>한 대가 작업을 점유하고,<br/>멈추면 다른 서버가<br/>이어받는다"]
+        subgraph BATCH["배치 서버 2대"]
+            BATCH_A["배치 서버<br/>8081"]
+            BATCH_B["배치 서버<br/>8081"]
+            BATCH_A <-.->|이어받기| BATCH_B
+        end
         MON["모니터링 1대<br/>Prometheus, Grafana, Loki,<br/>Tempo, Pyroscope, Alertmanager"]
         RDS[("RDS MySQL 8.4<br/>Multi-AZ<br/>Primary, Standby")]
         CACHE[("ElastiCache Valkey 9.0<br/>Multi-AZ<br/>Primary, Replica")]
