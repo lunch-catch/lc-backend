@@ -2226,7 +2226,8 @@ PY
 
 #
 # 앱이나 배치 서버 하나에서 돈다. 인자는 회차 이름, 초, 모드, Pyroscope 주소, 앱 컨테이너, TRIM_PY 파일, async-profiler 판, 서비스 이름이다.
-# 서비스 이름은 앱이 lunchcatch, 배치가 lunchcatch-batch 다. 트레이스의 서비스 이름과 같아 두 서버의 프로파일이 섞이지 않는다(#1234).
+# 서비스 이름은 앱이 lunchcatch-api, 배치가 lunchcatch-batch 다. 트레이스의 서비스 이름과 같아 두 서버의 프로파일이 섞이지 않는다(#1234).
+# 앱의 이름은 #1395 전에 lunchcatch 였다. 그 전의 보관 파일은 그 이름으로 남아 있고 결과 문서는 그대로 읽는다.
 # 앱을 다시 띄우지 않고 async-profiler 를 컨테이너에 넣어 붙인다. 10초씩 떠서 다듬은 뒤 Pyroscope 로 보낸다.
 # 컨테이너 안에서는 -e cpu 가 막혀(perf_event_paranoid=2) CPU 는 itimer 로 뜬다. 간격은 async-profiler 의 기본값이다.
 # 고르는 일은 모두 TRIM_PY 가 한다. 요청, @Scheduled 작업, 워커의 스택을 함께 받아야 해서 프로파일러에서 거르지 않는다.
@@ -2398,7 +2399,7 @@ keep_batches() {
 
 # Pyroscope 의 서비스 이름이다. 트레이스의 서비스 이름과 같게 둔다
 profile_service() {
-  case "$1" in app) echo lunchcatch ;; batch) echo lunchcatch-batch ;; esac
+  case "$1" in app) echo lunchcatch-api ;; batch) echo lunchcatch-batch ;; esac
 }
 
 #
@@ -2426,7 +2427,7 @@ app_override() {
 
 # compose 덮어쓰기에서 서비스 한 칸이다. 첫 인자가 compose 의 서비스 이름이고 나머지는 app_override 와 같다
 service_override() {
-  local name="$1" label="$2" jar="$3" nopool="$4" extra="${5:-}" service="${6:-lunchcatch}" pair
+  local name="$1" label="$2" jar="$3" nopool="$4" extra="${5:-}" service="${6:-lunchcatch-api}" pair
   printf '  %s:\n' "$name"
   [ -z "$label" ] || printf '    volumes:\n      - %s:/opt/otel.jar:ro\n' "$jar"
   printf '    environment:\n'
@@ -2434,7 +2435,7 @@ service_override() {
     cat <<EOF
       JDK_JAVA_OPTIONS: "-javaagent:/opt/otel.jar"
       OTEL_SERVICE_NAME: $service
-      OTEL_RESOURCE_ATTRIBUTES: "run=$label"
+      OTEL_RESOURCE_ATTRIBUTES: "run=$label,service.namespace=lunchcatch,service.version=\${GIT_SHA:-local}"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
@@ -2476,7 +2477,7 @@ EOF
 #
 local_override() {
   printf 'services:\n'
-  service_override app "$1" "$2" "$3" "${4:-}${5:-}" lunchcatch
+  service_override app "$1" "$2" "$3" "${4:-}${5:-}" lunchcatch-api
   service_override batch "$1" "$2" "$3" "${4:-}${6:-}" lunchcatch-batch
 }
 
