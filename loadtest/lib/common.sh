@@ -592,7 +592,7 @@ record_warnings() {
 #
 #
 # 버전 하나를 명령 하나로 돈다(#1306). 순서는 README 의 회차 순서다.
-#   측정(--from measure, 기본): API 서버 대수 고정 -> switch(트레이싱을 붙임) -> 측정 3회 -> 멈춤
+#   측정(--from measure, 기본): switch(트레이싱을 붙임) -> 측정 3회(회차마다 API 서버 2대에서 시작) -> 멈춤
 #   진단(--from diag): 프로파일링을 붙인 진단 회차 하나 -> 멈춤
 # 측정 회차와 진단 회차는 회차마다 reset -> prepare -> run 이다. run 은 램프업으로 데운 뒤 유지 구간을 잰다(#1361).
 # 앞 회차가 남긴 데이터와 데워진 상태가 다음 회차로 넘어가지 않아 회차끼리 같은 조건에서 시작한다.
@@ -604,26 +604,48 @@ record_warnings() {
 #   PREPARE_STEP                           1 이면 reset 뒤에 prepare 를 부른다
 #   version_dir <버전 이름> <시나리오>      결과 문서 옆의 버전 폴더(저장소 기준 경로)를 출력한다. 회차 폴더와 결과 문서의 그림이 그 아래에 남는다(#1326)
 #
-# 부하 시험 문서 2장: 앱 오토스케일링 그룹이 회차 도중에 늘면 회차마다 조건이 달라져 버전끼리 비교할 수 없어 대수를 고정한다
-APP_COUNT=3
-pin_app_count() {
+# API 서버 오토스케일링 그룹을 운영과 같은 값으로 두고 회차를 2대에서 시작한다(#1415).
+# 운영은 2대로 시작해 요청 수에 따라 3대까지 늘었다 줄어든다(lc-infra modules/compute). 부하 시험 환경도 그 조건에서 잰다.
+# 예전에는 회차 도중의 확장이 회차끼리의 비교를 흐린다고 3대로 묶었는데, 운영과 다른 조건이었고 측정 뒤에도 3/3/3 으로 남았다.
+# 확장은 막지 않는다. 회차마다 그 구간의 활동을 run 이 남겨(record_scaling) 확장 시각을 함께 견준다
+APP_MIN=2
+APP_MAX=3
+start_app_count() {
   [ -z "${LOCAL:-}" ] || return 0
-  local asg="$PROJECT-app" n i
+  local asg="$PROJECT-app" n all i
   aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$asg" \
-    --min-size "$APP_COUNT" --desired-capacity "$APP_COUNT" --max-size "$APP_COUNT" \
-    || die "오토스케일링 그룹 $asg 의 대수를 $APP_COUNT 로 고정하지 못했다"
+    --min-size "$APP_MIN" --desired-capacity "$APP_MIN" --max-size "$APP_MAX" \
+    || die "오토스케일링 그룹 $asg 를 운영 값(min $APP_MIN, max $APP_MAX)으로 두지 못했다"
+  # 앞 회차가 늘린 서버가 다 내려가고 2대만 서비스할 때까지 기다린다. 내려가는 서버도 커넥션을 쥐어 다음 회차를 흐린다
   for i in $(seq 1 60); do
     n=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \
       --query 'length(AutoScalingGroups[0].Instances[?LifecycleState==`InService` && HealthStatus==`Healthy`])' --output text)
-    [ "$n" = "$APP_COUNT" ] && { echo "app count $n"; return 0; }
+    all=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \
+      --query 'length(AutoScalingGroups[0].Instances)' --output text)
+    [ "$n" = "$APP_MIN" ] && [ "$all" = "$APP_MIN" ] && { echo "app count $n (min $APP_MIN, max $APP_MAX)"; return 0; }
     sleep 10
   done
-  die "앱이 $APP_COUNT 대로 서지 않았다(지금 $n 대). 오토스케일링 그룹 $asg 를 본다"
+  die "앱이 $APP_MIN 대로 서지 않았다(서비스 중 $n 대, 전체 $all 대). 오토스케일링 그룹 $asg 를 본다"
+}
+
+# 회차 구간의 API 서버 오토스케일링 활동(확장, 축소, 교체)을 출력하고 회차 폴더에 남긴다(#1415)
+record_scaling() {
+  [ -z "${LOCAL:-}" ] || return 0
+  local name="$1" from_ms="$2" to_ms="$3" from to lines
+  from=$(date -u -d "@$(( from_ms / 1000 ))" +%FT%TZ 2> /dev/null || date -u -r "$(( from_ms / 1000 ))" +%FT%TZ)
+  to=$(date -u -d "@$(( to_ms / 1000 ))" +%FT%TZ 2> /dev/null || date -u -r "$(( to_ms / 1000 ))" +%FT%TZ)
+  lines=$(aws autoscaling describe-scaling-activities --auto-scaling-group-name "$PROJECT-app" --max-items 50 \
+    --query "sort_by(Activities[?StartTime>='$from' && StartTime<='$to'], &StartTime)[].[StartTime,Description]" \
+    --output text 2> /dev/null || true)
+  [ -n "$lines" ] || lines="(활동 없음)"
+  printf '%s\n' "$lines" | sed 's/^/scale /'
+  [ -z "${SNAPSHOT_OUT:-}" ] || { mkdir -p "$SNAPSHOT_OUT/$name"; printf '%s\n' "$lines" > "$SNAPSHOT_OUT/$name/scaling.txt"; }
 }
 
 # 회차 하나를 같은 조건에서 시작한다(#1361). 데이터를 처음 상태로 되돌리고, 도메인이 PREPARE_STEP 을 1 로 두면 prepare 도 부른다
 fresh_run() {
   local self="$1" name="$2"
+  start_app_count
   "$self" ${LOCAL:+--local} reset || die "$name 앞의 reset 이 실패했다"
   [ "${PREPARE_STEP:-}" != 1 ] || "$self" ${LOCAL:+--local} prepare || die "$name 앞의 prepare 가 실패했다"
 }
@@ -684,7 +706,6 @@ run_version() {
   mkdir -p "$SNAPSHOT_OUT"
   case "$from" in
     measure)
-      pin_app_count
       # 측정 회차부터 트레이싱을 붙인다(#1177). 이름이 트레이스의 run 라벨이 된다
       if [ -n "${LOCAL:-}" ]; then
         "$self" --local switch --tracing "$name" ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
