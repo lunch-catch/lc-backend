@@ -3,6 +3,7 @@ package com.lunchcatch.auth;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.DispatcherType;
@@ -42,6 +43,15 @@ class DefaultSecurityChainIntegrationTest extends AbstractAuthIntegrationTest {
     void 선언하지_않은_경로는_인증이_없으면_401이다() throws Exception {
         mvc.perform(get(UNDECLARED_PATH))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // 배포 스모크가 인증 없이 부르는 버전 조회는 플랫폼 공개 경로라 401 이 아니다(#1411)
+    @Test
+    void 버전_조회는_인증_없이_200_이고_버전을_돌려준다() throws Exception {
+        mvc.perform(get("/v1/version"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.version").isNotEmpty());
     }
 
     // 컨테이너가 sendError 로 /error 에 다시 넘긴 요청이 403 으로 덮이지 않고 원래 상태로 그려지는지 본다.

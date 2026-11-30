@@ -23,7 +23,9 @@ public class AuthOpenApiConfig {
     private static final Set<String> PUBLIC_OPERATIONS = Set.of(
             "POST /v1/auth/tokens", "POST /v1/auth/tokens:refresh", "GET /v1/auth/kakao/authorize",
             "POST /v1/owner/auth/tokens", "POST /v1/owner/auth/tokens:refresh", "POST /v1/owners",
-            "POST /v1/admin/auth/tokens", "POST /v1/admin/auth/tokens:refresh");
+            "POST /v1/admin/auth/tokens", "POST /v1/admin/auth/tokens:refresh",
+            // 배포 스모크가 부르는 버전 조회다. SecurityConfig 의 플랫폼 공개 경로가 연다(#1411)
+            "GET /v1/version");
 
     // 외부 서비스가 부르는 웹훅이다. 도메인 체인이 메서드와 관계없이 연다
     private static final String WEBHOOK_PATH = "/webhook/";
