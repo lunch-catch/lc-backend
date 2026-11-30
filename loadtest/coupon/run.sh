@@ -114,6 +114,8 @@ case "${1:-}" in
     exec "$ROOT/loadtest/adserving/run.sh" switch "$@"
     ;;
   reset)
+    # reset_state 는 데이터베이스를 지운 뒤에 교체를 멈춰, 그 사이 헬스체크가 실패하면 서버가 바뀐다. 지우기 전에 먼저 멈춘다. 다시 켜는 것은 reset_state 가 한다
+    aws autoscaling suspend-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
     reset_state
     seed
     ;;
