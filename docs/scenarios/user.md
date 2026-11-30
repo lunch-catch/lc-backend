@@ -91,12 +91,12 @@
 | U-065 | 노출 기록 | 맨 위 카드가 바뀜 | /swipe | POST /v1/impressions | - | 저장 위치 좌표 받음, 탭이 보임 | serveId 당 1회 전송(sessionStorage 50개 기억), 실패 시 1회 재전송 후 포기, 화면 변화 없음 | 서버 30분 노출 인정 |
 | U-066 | 노출 지연 | 앱이 백그라운드 | /swipe | POST /v1/impressions | - | visibilityState hidden | 다시 보일 때 전송 | - |
 | U-067 | 저장 위치 조회 실패 시 노출 | 카드 표시 | /swipe | GET /v1/member-profiles/location, POST /v1/impressions | COMMON-001 | 피드는 받았으나 위치 조회 실패 | 위도/경도가 없어 노출을 보내지 않음 | - |
-| U-068 | 찜 스와이프 | 오른쪽으로 카드 폭 30% 이상 밀기 또는 "찜하기" | /swipe | POST /v1/swipes | - | 오늘 후보 카드 | 응답 기다리지 않고 다음 카드, 헤더 찜 수 +1, 서버 찜 목록에 추가되고 그날 피드 제외 | - |
+| U-068 | 찜 스와이프 | 오른쪽으로 카드 폭 30% 이상 밀기 또는 "찜하기" | /swipe | POST /v1/swipes | - | 당일 광고 후보 카드 | 응답 기다리지 않고 다음 카드, 헤더 찜 수 +1, 서버 찜 목록에 추가되고 그날 피드 제외 | - |
 | U-069 | 첫 찜 토스트(오픈 전) | 화면 진입 후 첫 찜 | /swipe | POST /v1/swipes | - | - | "찜 목록에 담았어요" 둘째 줄 "11:00부터 쿠폰을 받을 수 있어요" | 11:00 전 |
 | U-070 | 첫 찜 토스트(발급 중) | 화면 진입 후 첫 찜 | /swipe | POST /v1/swipes | - | - | 둘째 줄 "지금 바로 쿠폰을 받을 수 있어요" | 11:00~14:00 |
 | U-071 | 첫 찜 토스트(마감 후) | 화면 진입 후 첫 찜 | /swipe | POST /v1/swipes | - | - | 둘째 줄 "내일 11:00부터 쿠폰을 받을 수 있어요" | 14:00 이후 |
 | U-072 | 패스 스와이프 | 왼쪽으로 밀기 또는 "패스" | /swipe | POST /v1/swipes | - | - | 다음 카드, 그날 피드 제외, 실패해도 알리지 않음 | - |
-| U-073 | 찜 전송 실패 | 찜 후 서버 실패(1회 재전송 포함) | /swipe | POST /v1/swipes, GET /v1/wishlist | ADSERVING-004, COMMON-002, COMMON-001 | 오늘 후보가 아닌 캠페인 등 | 찜 수를 서버 값으로 다시 받고 토스트 "찜하지 못했어요, 잠시 후 다시 시도해 주세요" | - |
+| U-073 | 찜 전송 실패 | 찜 후 서버 실패(1회 재전송 포함) | /swipe | POST /v1/swipes, GET /v1/wishlist | ADSERVING-004, COMMON-002, COMMON-001 | 당일 광고 후보에 없는 캠페인 등 | 찜 수를 서버 값으로 다시 받고 토스트 "찜하지 못했어요, 잠시 후 다시 시도해 주세요" | - |
 | U-074 | 같은 카드 재전송 | 같은 serveId 로 다시 스와이프 | /swipe | POST /v1/swipes | - | 이미 넘긴 카드 | 서버가 처음 것만 반영(applied=false), 화면 변화 없음 | - |
 | U-075 | 짧게 밀기 | 30% 미만 밀고 놓기 | /swipe | - | - | - | 제자리 복귀, 20px 이상 끌면 버튼 위 안내가 방향 표시 | - |
 | U-076 | 다음 피드 즉시 받기 | 마지막 카드 넘김 | /swipe | GET /v1/feed | - | nextFeedAvailableAt 지남 | 로딩 후 새 묶음 | - |
@@ -201,19 +201,19 @@
 | U-165 | 카드(마감) | 진입 | /coupons/wishlist | - | - | 미발급 | 회색 "내일 11:00 오픈" | 14:00 이후 |
 | U-166 | 카드(끝난 캠페인) | 진입 | /coupons/wishlist | GET /v1/wishlist | - | campaignEnded=true | 이름 "할인이 끝난 가게", "할인이 끝나 받을 수 없어요", "종료됨", "3일 뒤 목록에서 사라져요", 맨 아래 | - |
 | U-167 | 끝난 찜 정리 | 다음 날들 진입 | /coupons/wishlist | GET /v1/wishlist | - | 끝난 날 제외 3일 경과 | 00:00 작업이 지워 목록에서 사라짐 | 00:00 ADSERVING_ENDED_WISHLIST_CLEANUP |
-| U-168 | 오늘 후보 아닌 찜 | 진입 | /coupons/wishlist | GET /v1/wishlist, POST /v1/coupon-events:getStatus | - | storeName/사진/할인 null, 가게는 존재(NO_EVENT, 잔여 0) | 이름 "가게"로 표시, 할인 줄 없음, 발급 시간에는 "수량 소진"으로 보임(헤더 찜 수에는 안 셈) | - |
+| U-168 | 당일 광고 후보에 없는 찜 | 진입 | /coupons/wishlist | GET /v1/wishlist, POST /v1/coupon-events:getStatus | - | storeName/사진/할인 null, 가게는 존재(NO_EVENT, 잔여 0) | 이름 "가게"로 표시, 할인 줄 없음, 발급 시간에는 "수량 소진"으로 보임(헤더 찜 수에는 안 셈) | - |
 | U-169 | 상태 응답 없는 찜 | 진입 | /coupons/wishlist | POST /v1/coupon-events:getStatus | - | 가게가 없어 상태 항목 없음, 끝나지 않음 | 카드 숨김 | - |
 | U-170 | 카드 순서 고정 | 화면 보는 중 | /coupons/wishlist | - | - | 상태 받음 | 받을 수 있는 카드 > 받은 카드 > 못 받는 카드 > 끝난 카드, 열 때와 11:00, 14:00 순간에만 다시 정렬 | 11:00, 14:00 |
 | U-171 | 찜 삭제 | 카드 X | /coupons/wishlist | DELETE /v1/wishlist/{campaignId} | - | 받는 중 아님 | 즉시 목록에서 빼고 토스트 "찜 목록에서 삭제했어요" + "되돌리기" 4초, 그날 피드 제외 | - |
 | U-172 | 받은 카드 찜 삭제 | 카드 X | /coupons/wishlist | DELETE /v1/wishlist/{campaignId} | - | 그 캠페인 쿠폰 받음 | 토스트 "찜 목록에서 뺐어요" 둘째 줄 "받은 쿠폰은 쿠폰함에 그대로 있어요" | - |
 | U-173 | 끝난 찜 삭제 | 카드 X | /coupons/wishlist | DELETE /v1/wishlist/{campaignId} | - | campaignEnded=true | 되돌리기 없는 토스트 | - |
 | U-174 | 찜 삭제 실패 | 카드 X | /coupons/wishlist | DELETE /v1/wishlist/{campaignId} | COMMON-001 | 서버 오류 | 원래 자리로 복귀, 오류 토스트 "찜을 삭제하지 못했어요" | - |
-| U-175 | 찜 삭제 되돌리기 | "되돌리기" | /coupons/wishlist | DELETE /v1/wishlist/{campaignId}, POST /v1/wishlist | - | 오늘 후보 캠페인 | 원래 자리에 넣고, 진행 중인 삭제가 끝난 뒤 다시 찜 | - |
-| U-176 | 되돌리기 실패 | "되돌리기" | /coupons/wishlist | POST /v1/wishlist | ADSERVING-004, COMMON-001 | 오늘 노출 후보 아님 | 다시 빼고 오류 토스트 "찜을 되돌리지 못했어요" | - |
-| U-177 | 상세 찜(오픈 전) | 하트 또는 "찜해두기" | /stores/:storeId | POST /v1/wishlist | - | 오늘 후보 | 하트 채움, 토스트 "찜했어요, 11:00부터 쿠폰을 받을 수 있어요", 그날 피드 제외 | 11:00 전 |
-| U-178 | 상세 찜(발급 중) | 하트 | /stores/:storeId | POST /v1/wishlist | - | 오늘 후보 | 토스트 "찜했어요, 지금 바로 쿠폰을 받을 수 있어요", 하단이 받기 버튼으로 | 11:00~14:00 |
-| U-179 | 상세 찜(마감 후) | 하트 또는 "찜해두기" | /stores/:storeId | POST /v1/wishlist | - | 오늘 후보 | 토스트 "찜했어요, 내일 11:00부터 쿠폰을 받을 수 있어요" | 14:00 이후 |
-| U-180 | 상세 찜 실패 | 하트 | /stores/:storeId | POST /v1/wishlist | ADSERVING-004, COMMON-001 | 오늘 노출 후보 아님 | 오류 토스트 "찜하지 못했어요" | - |
+| U-175 | 찜 삭제 되돌리기 | "되돌리기" | /coupons/wishlist | DELETE /v1/wishlist/{campaignId}, POST /v1/wishlist | - | 당일 광고 후보 캠페인 | 원래 자리에 넣고, 진행 중인 삭제가 끝난 뒤 다시 찜 | - |
+| U-176 | 되돌리기 실패 | "되돌리기" | /coupons/wishlist | POST /v1/wishlist | ADSERVING-004, COMMON-001 | 당일 광고 후보에 없음 | 다시 빼고 오류 토스트 "찜을 되돌리지 못했어요" | - |
+| U-177 | 상세 찜(오픈 전) | 하트 또는 "찜해두기" | /stores/:storeId | POST /v1/wishlist | - | 당일 광고 후보 | 하트 채움, 토스트 "찜했어요, 11:00부터 쿠폰을 받을 수 있어요", 그날 피드 제외 | 11:00 전 |
+| U-178 | 상세 찜(발급 중) | 하트 | /stores/:storeId | POST /v1/wishlist | - | 당일 광고 후보 | 토스트 "찜했어요, 지금 바로 쿠폰을 받을 수 있어요", 하단이 받기 버튼으로 | 11:00~14:00 |
+| U-179 | 상세 찜(마감 후) | 하트 또는 "찜해두기" | /stores/:storeId | POST /v1/wishlist | - | 당일 광고 후보 | 토스트 "찜했어요, 내일 11:00부터 쿠폰을 받을 수 있어요" | 14:00 이후 |
+| U-180 | 상세 찜 실패 | 하트 | /stores/:storeId | POST /v1/wishlist | ADSERVING-004, COMMON-001 | 당일 광고 후보에 없음 | 오류 토스트 "찜하지 못했어요" | - |
 | U-181 | 상세 찜 취소 | 채워진 하트 | /stores/:storeId | DELETE /v1/wishlist/{campaignId} | - | 찜함, 미발급 | 바로 하트 비움, 토스트 "찜을 취소했어요" + "되돌리기" 4초 | - |
 | U-182 | 상세 찜 취소 실패 | 채워진 하트 | /stores/:storeId | DELETE /v1/wishlist/{campaignId} | COMMON-001 | 서버 오류 | 하트 복구, 오류 토스트 "찜을 취소하지 못했어요" | - |
 | U-183 | 상세 찜 취소 되돌리기 | "되돌리기" | /stores/:storeId | POST /v1/wishlist | ADSERVING-004, COMMON-001 | - | 하트 채움, 실패 시 다시 비우고 "찜을 되돌리지 못했어요" | - |
@@ -238,7 +238,7 @@
 | U-197 | 발급 기타 오류 | "쿠폰 받기" | /coupons/wishlist | POST /v1/coupons | COUPON-001, COUPON-003, COMMON-002, COMMON-001 | 이벤트 없음, 계정 ACTIVE 아님, 서버 오류, 네트워크 | "쿠폰 발급에 실패했어요", 상태 재조회 안 함 | - |
 | U-198 | 상세 발급(찜함) | 하단 "쿠폰 받기" | /stores/:storeId | POST /v1/coupons, GET /v1/wishlist, POST /v1/coupon-events:getStatus, GET /v1/coupons/issuance-limit | - | 찜함, 받기 가능 | 토스트 "쿠폰함에 쿠폰을 담았어요", 하단 "쿠폰함에서 보기", 상태 "발급 완료, 쿠폰함에서 확인" | 11:00~14:00 |
 | U-199 | 상세 찜하고 발급 | 하단 "찜하고 쿠폰 받기" | /stores/:storeId | POST /v1/wishlist, POST /v1/coupons | - | 미찜, 받기 가능 | 먼저 찜한 뒤 발급, 성공 토스트 | 11:00~14:00 |
-| U-200 | 상세 찜 단계 실패 | 하단 "찜하고 쿠폰 받기" | /stores/:storeId | POST /v1/wishlist | ADSERVING-004 | 오늘 후보 아님 | "쿠폰 발급에 실패했어요" | 11:00~14:00 |
+| U-200 | 상세 찜 단계 실패 | 하단 "찜하고 쿠폰 받기" | /stores/:storeId | POST /v1/wishlist | ADSERVING-004 | 당일 광고 후보에 없음 | "쿠폰 발급에 실패했어요" | 11:00~14:00 |
 | U-201 | 상세 발급 소진 | 하단 받기 | /stores/:storeId | POST /v1/coupons | COUPON-006 | 받는 사이 재고 0 | "아쉽게도 그사이 수량이 모두 소진됐어요", 재조회 후 비활성 "오늘 수량이 모두 소진됐어요" | 11:00~14:00 |
 | U-202 | 상세 발급 한도 | 하단 받기 | /stores/:storeId | POST /v1/coupons | COUPON-007 | 오늘 3장 | "오늘 받을 수 있는 쿠폰을 모두 받았어요", 재조회 후 비활성 "오늘 3개를 모두 받았어요" | 11:00~14:00 |
 | U-203 | 상세 이미 받음 | 하단 받기 | /stores/:storeId | POST /v1/coupons | COUPON-005 | 다른 기기에서 받음 | "오늘 이미 받은 쿠폰이에요" | 11:00~14:00 |

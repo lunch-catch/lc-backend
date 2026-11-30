@@ -39,7 +39,7 @@ class CandidateBudgetServiceTest {
             meterRegistry, Clock.fixed(NOW.atZone(ClockConfig.ZONE).toInstant(), ClockConfig.ZONE));
 
     @Test
-    void 그날_후보마다_정산의_예약액과_단가를_덮고_계획이_없으면_0으로_둔다() {
+    void 당일_광고_후보마다_정산의_예약액과_단가를_덮고_계획이_없으면_0으로_둔다() {
         when(adCandidateRepository.findCampaignIdsByBusinessDate(BUSINESS_DATE)).thenReturn(List.of(1L, 2L));
         when(budgetQueryService.getProgress(List.of(1L, 2L), BUSINESS_DATE))
                 .thenReturn(List.of(new BudgetProgress(1L, 24_000, 10, 500)));
@@ -77,7 +77,7 @@ class CandidateBudgetServiceTest {
     }
 
     @Test
-    void 그날_후보가_없으면_아무것도_덮지_않는다() {
+    void 당일_광고_후보가_없으면_아무것도_덮지_않는다() {
         when(adCandidateRepository.findCampaignIdsByBusinessDate(BUSINESS_DATE)).thenReturn(List.of());
 
         assertThat(service.refresh(BUSINESS_DATE)).isZero();

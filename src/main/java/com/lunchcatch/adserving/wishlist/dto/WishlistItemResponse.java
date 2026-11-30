@@ -12,11 +12,11 @@ import java.time.temporal.ChronoUnit;
 public record WishlistItemResponse(
         Long campaignId,
         Long storeId,
-        @Schema(description = "상호. 오늘 노출 후보가 아닌 캠페인이면 null", nullable = true)
+        @Schema(description = "상호. 당일 광고 후보(그날 00:00 에 적재한 서빙 대상)에 없는 캠페인이면 null", nullable = true)
         String storeName,
-        @Schema(description = "가게 대표 이미지 주소. 오늘 노출 후보가 아니거나 가게가 대표 이미지를 올리지 않았으면 null", nullable = true)
+        @Schema(description = "가게 대표 이미지 주소. 당일 광고 후보에 없거나 가게가 대표 이미지를 올리지 않았으면 null", nullable = true)
         String storeImageUrl,
-        @Schema(description = "할인 내용. 오늘 노출 후보가 아닌 캠페인이면 null", nullable = true)
+        @Schema(description = "할인 내용. 당일 광고 후보에 없는 캠페인이면 null", nullable = true)
         Discount discount,
         @Schema(description = "캠페인이 끝났으면 true. 끝난 날을 빼고 3일 동안 보인 뒤 빠진다")
         boolean campaignEnded,
