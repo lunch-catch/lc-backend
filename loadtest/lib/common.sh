@@ -78,6 +78,32 @@ instances() {
     "Name=instance-state-name,Values=running" --query 'Reservations[].Instances[].InstanceId' --output text
 }
 
+# 다시 띄운 API 서버가 대상 그룹에서 모두 healthy 가 된 뒤에 교체(ReplaceUnhealthy)를 다시 켠다(#1409).
+# 앱의 readiness 가 UP 이어도 대상 그룹은 10초 간격으로 두 번 연달아 성공해야 healthy 로 돌린다(lc-infra modules/edge).
+# 그 전에 켜면 ASG 가 ELB 헬스 체크로 그 서버를 바꾸고, 새로 뜬 서버에는 switch 가 넣은 설정이 없다.
+# 상한을 넘기면 교체를 켜지 않은 채 멈춘다. 켜 두면 바로 그 서버가 바뀐다
+APP_HEALTHY_TIMEOUT=120
+resume_replace_when_healthy() {
+  local apps="$1" tg deadline id state bad
+  # 볼 서버가 없으면 healthy 를 확인한 것이 아니다. 교체를 켜지 않고 멈춘다
+  [ -n "$apps" ] || die "healthy 를 기다릴 API 서버 목록이 비었다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
+  tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text) \
+    || die "대상 그룹 $PROJECT-app 을 찾지 못했다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
+  deadline=$(( $(date +%s) + APP_HEALTHY_TIMEOUT ))
+  while :; do
+    bad=""
+    for id in $apps; do
+      state=$(aws elbv2 describe-target-health --target-group-arn "$tg" --targets "Id=$id" \
+        --query 'TargetHealthDescriptions[0].TargetHealth.State' --output text 2> /dev/null || echo unknown)
+      [ "$state" = healthy ] || bad="$bad $id($state)"
+    done
+    [ -n "$bad" ] || break
+    [ "$(date +%s)" -lt "$deadline" ] || die "대상 그룹에서 ${APP_HEALTHY_TIMEOUT}초 안에 healthy 가 되지 않은 API 서버가 있다:$bad. 교체(ReplaceUnhealthy)는 멈춘 채 둔다. 서버를 확인한 뒤 aws autoscaling resume-processes --auto-scaling-group-name $PROJECT-app --scaling-processes ReplaceUnhealthy 로 켠다"
+    sleep 5
+  done
+  aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+}
+
 # 스크립트를 base64 로 실어 bash 로 돌린다. AWS-RunShellScript 는 sh 로 돌고 따옴표가 섞이면 깨진다
 remote() {
   local id="$1" timeout="$2" script="$3" params cmd status
@@ -250,8 +276,12 @@ curl -fs localhost:8081/actuator/health/readiness" &
   for id in $pids; do
     wait "$id" || rc=1
   done
-  aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
-  [ "$rc" -eq 0 ] || die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
+  # 다시 띄우지 못한 서버가 있으면 ASG 가 바꾸도록 교체를 바로 켜고 실패로 끝난다. 모두 떴으면 대상 그룹 healthy 를 기다린 뒤 켠다
+  if [ "$rc" -ne 0 ]; then
+    aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+    die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
+  fi
+  resume_replace_when_healthy "$apps"
   remote "$(instance app)" 300 "set -euo pipefail
 CACHE=\$(docker inspect $PROJECT --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^VALKEY_HOST=' | cut -d= -f2-)
 docker run --rm valkey/valkey:9.0-alpine valkey-cli -h \"\$CACHE\" FLUSHALL
