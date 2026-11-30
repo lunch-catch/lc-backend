@@ -640,12 +640,13 @@ record_warnings() {
 #   version_dir <버전 이름> <시나리오>      결과 문서 옆의 버전 폴더(저장소 기준 경로)를 출력한다. 회차 폴더와 결과 문서의 그림이 그 아래에 남는다(#1326)
 #
 # API 서버 오토스케일링 그룹을 운영과 같은 값으로 두고 회차를 2대에서 시작한다(#1415).
-# 운영은 2대로 시작해 요청 수에 따라 9대까지 늘었다 줄어든다(lc-infra modules/compute, lc-infra #280). 부하 시험 환경도 그 조건에서 잰다.
-# 9 는 DB(db.t4g.small)의 커넥션 예산의 상한이다. --servers 의 한도도 이것이다. lc-infra 의 max_size 를 바꾸면 여기도 같이 고친다
+# 운영은 2대로 시작해 요청 수에 따라 3대까지 늘었다 줄어든다(lc-infra modules/compute). 부하 시험 환경도 그 조건에서 잰다.
+# 3 은 DB(db.t4g.micro, max_connections 60)의 커넥션 예산의 상한이다. --servers 의 한도도 이것이다. lc-infra 의 max_size 를 바꾸면 여기도 같이 고친다.
+# 2026-11-30 에 db.t4g.small 과 9 로 올렸다가, 부하 시험 계정이 무료 플랜이라 small 을 만들지 못해 되돌렸다(lc-infra #286)
 # 예전에는 회차 도중의 확장이 회차끼리의 비교를 흐린다고 3대로 묶었는데, 운영과 다른 조건이었고 측정 뒤에도 3/3/3 으로 남았다.
 # 확장은 막지 않는다. 회차마다 그 구간의 활동을 run 이 남겨(record_scaling) 확장 시각을 함께 견준다
 APP_MIN=2
-APP_MAX=9
+APP_MAX=3
 #
 # APP_PIN 을 주면 그 대수로 묶는다(min = max = desired, #1417). 서버 한 대당 처리량을 재는 capacity 가 확장을 막으려고 쓴다
 #
