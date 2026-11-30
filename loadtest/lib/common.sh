@@ -1067,7 +1067,8 @@ capacity_commit() {
     || echo "WARN: 계단 요약을 커밋하지 못했다. 손으로 커밋한다" >&2
 }
 
-# 한 대의 한계와 다음에 돌릴 확인 계단을 낸다. 목표 부하(한계 x 버퍼)에서 CPU 를 재고, 대수를 늘려 처리량이 대수만큼 느는지 본다(lc-infra 오토스케일링 설계 8.1절)
+# 한 대의 한계와 다음에 돌릴 확인 계단을 낸다. 목표 부하(한계 x 버퍼)에서 CPU 를 재고, 대수를 APP_MAX 까지 하나씩 늘려 처리량이 대수만큼 느는지 본다.
+# 대수만큼 늘지 않기 시작한 대수의 바로 앞과 커넥션 예산의 상한 가운데 작은 값이 최대 대수다(lc-infra 오토스케일링 설계 8장, 8.1절)
 capacity_next() {
   local self="$1" name="$2" servers="$3" broke="$4" last="$5" cmd; shift 5
   # 그대로 복사해 부를 수 있게 run_version 의 것과 같이 셸 인용을 붙이고 부하 시험 환경이면 AWS_PROFILE 을 앞에 붙인다
@@ -1083,16 +1084,16 @@ capacity_next() {
   fi
   python3 -c '
 import json, sys
-r, servers, buf, name, extra, cmd = json.loads(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6]
+r, servers, buf, name, extra, cmd, top = json.loads(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6], int(sys.argv[7])
 rate = int(r["rate"])
 print("limit %s: %d대에서 초당 피드 %d 까지 통과했다" % (name, servers, rate))
 if isinstance(r["req_per_target_min"], (int, float)):
     print("limit 그 계단의 대상당 분당 요청 %.0f, 요청 수 목표값 후보 %.0f (x %.0f%%)" % (r["req_per_target_min"], r["req_per_target_min"] * buf, buf * 100))
 target = max(1, round(rate * buf))
 print("next 목표 부하에서 CPU 를 재려면: %s %s-target %s--servers %d --steps %d" % (cmd, name, extra, servers, target))
-if servers < 3:
-    print("next 대수를 늘려 처리량이 느는지 보려면: %s %s-scale %s--servers %d --steps %d" % (cmd, name, extra, servers + 1, rate * (servers + 1) // servers))
-' "$last" "$servers" "$CAPACITY_BUFFER" "$name" "$( [ $# -eq 0 ] || printf '%s %s ' "$1" "$2")" "$cmd"
+for n in range(servers + 1, top + 1):
+    print("next %d대에서 처리량이 대수만큼 느는지 보려면: %s %s-scale%d %s--servers %d --steps %d" % (n, cmd, name, n, extra, n, rate * n // servers))
+' "$last" "$servers" "$CAPACITY_BUFFER" "$name" "$( [ $# -eq 0 ] || printf '%s %s ' "$1" "$2")" "$cmd" "$APP_MAX"
 }
 
 #
