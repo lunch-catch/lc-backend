@@ -96,7 +96,7 @@
 | U-070 | 첫 찜 토스트(발급 중) | 화면 진입 후 첫 찜 | /swipe | POST /v1/swipes | - | - | 둘째 줄 "지금 바로 쿠폰을 받을 수 있어요" | 11:00~14:00 |
 | U-071 | 첫 찜 토스트(마감 후) | 화면 진입 후 첫 찜 | /swipe | POST /v1/swipes | - | - | 둘째 줄 "내일 11:00부터 쿠폰을 받을 수 있어요" | 14:00 이후 |
 | U-072 | 패스 스와이프 | 왼쪽으로 밀기 또는 "패스" | /swipe | POST /v1/swipes | - | - | 다음 카드, 그날 피드 제외, 실패해도 알리지 않음 | - |
-| U-073 | 찜 전송 실패 | 찜 후 서버 실패(1회 재전송 포함) | /swipe | POST /v1/swipes, GET /v1/wishlist | ADSERVING-004, COMMON-002, COMMON-001 | 당일 광고 후보에 없는 캠페인 등 | 찜 수를 서버 값으로 다시 받고 토스트 "찜하지 못했어요, 잠시 후 다시 시도해 주세요" | - |
+| U-073 | 찜 전송 실패 | 찜 후 서버 실패(1회 재전송 포함) | /swipe | POST /v1/swipes, GET /v1/wishlist | ADSERVING-004, COMMON-002, COMMON-001 | 당일 광고 후보에 없는 캠페인 등 | 찜 수를 서버 값으로 다시 받고 토스트 "찜하지 못했어요, 잠시 후 다시 시도해 주세요" | 00:00(ADSERVING-004, 23시대 받은 카드) |
 | U-074 | 같은 카드 재전송 | 같은 serveId 로 다시 스와이프 | /swipe | POST /v1/swipes | - | 이미 넘긴 카드 | 서버가 처음 것만 반영(applied=false), 화면 변화 없음 | - |
 | U-075 | 짧게 밀기 | 30% 미만 밀고 놓기 | /swipe | - | - | - | 제자리 복귀, 20px 이상 끌면 버튼 위 안내가 방향 표시 | - |
 | U-076 | 다음 피드 즉시 받기 | 마지막 카드 넘김 | /swipe | GET /v1/feed | - | nextFeedAvailableAt 지남 | 로딩 후 새 묶음 | - |
@@ -209,7 +209,7 @@
 | U-173 | 끝난 찜 삭제 | 카드 X | /coupons/wishlist | DELETE /v1/wishlist/{campaignId} | - | campaignEnded=true | 되돌리기 없는 토스트 | - |
 | U-174 | 찜 삭제 실패 | 카드 X | /coupons/wishlist | DELETE /v1/wishlist/{campaignId} | COMMON-001 | 서버 오류 | 원래 자리로 복귀, 오류 토스트 "찜을 삭제하지 못했어요" | - |
 | U-175 | 찜 삭제 되돌리기 | "되돌리기" | /coupons/wishlist | DELETE /v1/wishlist/{campaignId}, POST /v1/wishlist | - | 당일 광고 후보 캠페인 | 원래 자리에 넣고, 진행 중인 삭제가 끝난 뒤 다시 찜 | - |
-| U-176 | 되돌리기 실패 | "되돌리기" | /coupons/wishlist | POST /v1/wishlist | ADSERVING-004, COMMON-001 | 당일 광고 후보에 없음 | 다시 빼고 오류 토스트 "찜을 되돌리지 못했어요" | - |
+| U-176 | 되돌리기 실패 | "되돌리기" | /coupons/wishlist | POST /v1/wishlist | ADSERVING-004, COMMON-001 | 당일 광고 후보에 없음 | 다시 빼고 오류 토스트 "찜을 되돌리지 못했어요" | 00:00(ADSERVING-004, 23시대 지운 찜) |
 | U-177 | 상세 찜(오픈 전) | 하트 또는 "찜해두기" | /stores/:storeId | POST /v1/wishlist | - | 당일 광고 후보 | 하트 채움, 토스트 "찜했어요, 11:00부터 쿠폰을 받을 수 있어요", 그날 피드 제외 | 11:00 전 |
 | U-178 | 상세 찜(발급 중) | 하트 | /stores/:storeId | POST /v1/wishlist | - | 당일 광고 후보 | 토스트 "찜했어요, 지금 바로 쿠폰을 받을 수 있어요", 하단이 받기 버튼으로 | 11:00~14:00 |
 | U-179 | 상세 찜(마감 후) | 하트 또는 "찜해두기" | /stores/:storeId | POST /v1/wishlist | - | 당일 광고 후보 | 토스트 "찜했어요, 내일 11:00부터 쿠폰을 받을 수 있어요" | 14:00 이후 |
