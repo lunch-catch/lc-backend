@@ -240,8 +240,9 @@ OVERRIDE"
     fi
     pids=""; rc=0
     # 여러 대면 aws 가 탭으로 잇는다. echo 로 공백 하나씩으로 펴서 아래 case 가 id 를 찾게 한다
+    apps=$(instances app)
     batches=" $(echo $(instances batch)) "
-    for id in $(instances app) $batches; do
+    for id in $apps $batches; do
       tracing="$app_tracing"
       case "$batches" in *" $id "*) tracing="$batch_tracing" ;; esac
       echo "restart $id"
@@ -262,9 +263,13 @@ curl -fs localhost:8081/actuator/health/readiness" &
     for pid in $pids; do
       wait "$pid" || rc=1
     done
-    aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
     # 서버 하나라도 새 이미지나 추적 설정으로 뜨지 못했으면 교체를 다시 켠 뒤 실패로 끝난다
-    [ "$rc" -eq 0 ] || die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
+    if [ "$rc" -ne 0 ]; then
+      aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+      die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
+    fi
+    # 모두 떴으면 대상 그룹에서 healthy 가 된 뒤에 교체를 켠다(#1409)
+    resume_replace_when_healthy "$apps"
     ;;
   reset)
     # 버전 사이에 앞 버전이 쌓은 것을 지운다(부하 시험 문서 5장). 데이터베이스와 캐시를 비운 뒤 시드를 넣는다
