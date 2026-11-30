@@ -672,10 +672,15 @@ record_scaling() {
   local name="$1" from_ms="$2" to_ms="$3" from to lines
   from=$(date -u -d "@$(( from_ms / 1000 ))" +%FT%TZ 2> /dev/null || date -u -r "$(( from_ms / 1000 ))" +%FT%TZ)
   to=$(date -u -d "@$(( to_ms / 1000 ))" +%FT%TZ 2> /dev/null || date -u -r "$(( to_ms / 1000 ))" +%FT%TZ)
-  lines=$(aws autoscaling describe-scaling-activities --auto-scaling-group-name "$PROJECT-app" --max-items 50 \
+  # 조회가 실패하면 활동이 없던 것과 구분해 적는다. 빈 응답만 활동 없음이다
+  if lines=$(aws autoscaling describe-scaling-activities --auto-scaling-group-name "$PROJECT-app" --max-items 50 \
     --query "sort_by(Activities[?StartTime>='$from' && StartTime<='$to'], &StartTime)[].[StartTime,Description]" \
-    --output text 2> /dev/null || true)
-  [ -n "$lines" ] || lines="(활동 없음)"
+    --output text 2> /dev/null); then
+    [ -n "$lines" ] || lines="(활동 없음)"
+  else
+    echo "WARN: $name 의 오토스케일링 활동을 묻지 못했다. 확장 여부를 콘솔에서 본다" >&2
+    lines="(조회 실패)"
+  fi
   printf '%s\n' "$lines" | sed 's/^/scale /'
   [ -z "${SNAPSHOT_OUT:-}" ] || { mkdir -p "$SNAPSHOT_OUT/$name"; printf '%s\n' "$lines" > "$SNAPSHOT_OUT/$name/scaling.txt"; }
 }
