@@ -211,6 +211,9 @@ case "${LOCAL:+local-}${1:-}" in
       1) die "ghcr.io/$IMAGE_REPO:$sha 가 없다. develop 을 거친 커밋인지, Actions 의 '이미지 공개' 가 끝났는지 본다" ;;
       *) die "GHCR 에 이미지가 있는지 확인하지 못했다. 네트워크를 보고 다시 부른다" ;;
     esac
+    # 다시 띄우고 healthy 를 기다릴 API 서버를 교체를 멈추기 전에 찾아 둔다. 못 찾으면 아무것도 바꾸지 않고 멈춘다
+    apps=$(instances app) || die "API 서버를 찾지 못했다. member-env.sh status 로 환경을 확인한다"
+    [ -n "$apps" ] || die "떠 있는 API 서버가 없다"
     aws ssm put-parameter --name "/$PROJECT/current-sha" --type String --overwrite --value "$sha" > /dev/null
     # 앱과 배치를 모두 새 이미지로 함께 다시 띄운다. 마이그레이션은 Flyway 가 먼저 뜬 쪽에서 한 번 돈다
     # 다시 뜨는 동안 헬스체크가 실패해 오토스케일링 그룹이 서버를 바꾸지 않게 교체를 멈춰 둔다
@@ -240,7 +243,6 @@ OVERRIDE"
     fi
     pids=""; rc=0
     # 여러 대면 aws 가 탭으로 잇는다. echo 로 공백 하나씩으로 펴서 아래 case 가 id 를 찾게 한다
-    apps=$(instances app)
     batches=" $(echo $(instances batch)) "
     for id in $apps $batches; do
       tracing="$app_tracing"

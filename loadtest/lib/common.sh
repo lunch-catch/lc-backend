@@ -85,6 +85,8 @@ instances() {
 APP_HEALTHY_TIMEOUT=120
 resume_replace_when_healthy() {
   local apps="$1" tg deadline id state bad
+  # 볼 서버가 없으면 healthy 를 확인한 것이 아니다. 교체를 켜지 않고 멈춘다
+  [ -n "$apps" ] || die "healthy 를 기다릴 API 서버 목록이 비었다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
   tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text) \
     || die "대상 그룹 $PROJECT-app 을 찾지 못했다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
   deadline=$(( $(date +%s) + APP_HEALTHY_TIMEOUT ))
