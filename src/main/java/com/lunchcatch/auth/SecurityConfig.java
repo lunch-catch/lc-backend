@@ -45,8 +45,9 @@ public class SecurityConfig {
 
     private static final int PLATFORM_CHAIN_ORDER = 10;
 
-    /** 도메인이 없는 플랫폼 경로다. springdoc 이 만드는 것뿐이라 여기 직접 둔다. */
+    /** 도메인이 없는 플랫폼 경로다. springdoc 이 만드는 것과 배포 스모크가 부르는 버전 조회(#1411)라 여기 직접 둔다. */
     private static final String[] PLATFORM_PUBLIC_PATHS = {
+            "/v1/version",
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html"
