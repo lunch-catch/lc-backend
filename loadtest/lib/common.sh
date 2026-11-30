@@ -640,27 +640,31 @@ record_warnings() {
 #   version_dir <버전 이름> <시나리오>      결과 문서 옆의 버전 폴더(저장소 기준 경로)를 출력한다. 회차 폴더와 결과 문서의 그림이 그 아래에 남는다(#1326)
 #
 # API 서버 오토스케일링 그룹을 운영과 같은 값으로 두고 회차를 2대에서 시작한다(#1415).
-# 운영은 2대로 시작해 요청 수에 따라 3대까지 늘었다 줄어든다(lc-infra modules/compute). 부하 시험 환경도 그 조건에서 잰다.
+# 운영은 2대로 시작해 요청 수에 따라 9대까지 늘었다 줄어든다(lc-infra modules/compute, lc-infra #280). 부하 시험 환경도 그 조건에서 잰다.
+# 9 는 DB(db.t4g.small)의 커넥션 예산의 상한이다. --servers 의 한도도 이것이다. lc-infra 의 max_size 를 바꾸면 여기도 같이 고친다
 # 예전에는 회차 도중의 확장이 회차끼리의 비교를 흐린다고 3대로 묶었는데, 운영과 다른 조건이었고 측정 뒤에도 3/3/3 으로 남았다.
 # 확장은 막지 않는다. 회차마다 그 구간의 활동을 run 이 남겨(record_scaling) 확장 시각을 함께 견준다
 APP_MIN=2
-APP_MAX=3
+APP_MAX=9
+#
+# APP_PIN 을 주면 그 대수로 묶는다(min = max = desired, #1417). 서버 한 대당 처리량을 재는 capacity 가 확장을 막으려고 쓴다
+#
 start_app_count() {
   [ -z "${LOCAL:-}" ] || return 0
-  local asg="$PROJECT-app" n all i
+  local asg="$PROJECT-app" min="${APP_PIN:-$APP_MIN}" max="${APP_PIN:-$APP_MAX}" n all i
   aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$asg" \
-    --min-size "$APP_MIN" --desired-capacity "$APP_MIN" --max-size "$APP_MAX" \
-    || die "오토스케일링 그룹 $asg 를 운영 값(min $APP_MIN, max $APP_MAX)으로 두지 못했다"
-  # 앞 회차가 늘린 서버가 다 내려가고 2대만 서비스할 때까지 기다린다. 내려가는 서버도 커넥션을 쥐어 다음 회차를 흐린다
+    --min-size "$min" --desired-capacity "$min" --max-size "$max" \
+    || die "오토스케일링 그룹 $asg 를 min $min, max $max 로 두지 못했다"
+  # 앞 회차가 늘린 서버가 다 내려가고 min 대만 서비스할 때까지 기다린다. 내려가는 서버도 커넥션을 쥐어 다음 회차를 흐린다
   for i in $(seq 1 60); do
     n=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \
       --query 'length(AutoScalingGroups[0].Instances[?LifecycleState==`InService` && HealthStatus==`Healthy`])' --output text)
     all=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \
       --query 'length(AutoScalingGroups[0].Instances)' --output text)
-    [ "$n" = "$APP_MIN" ] && [ "$all" = "$APP_MIN" ] && { echo "app count $n (min $APP_MIN, max $APP_MAX)"; return 0; }
+    [ "$n" = "$min" ] && [ "$all" = "$min" ] && { echo "app count $n (min $min, max $max)"; return 0; }
     sleep 10
   done
-  die "앱이 $APP_MIN 대로 서지 않았다(서비스 중 $n 대, 전체 $all 대). 오토스케일링 그룹 $asg 를 본다"
+  die "앱이 $min 대로 서지 않았다(서비스 중 $n 대, 전체 $all 대). 오토스케일링 그룹 $asg 를 본다"
 }
 
 # 회차 구간의 API 서버 오토스케일링 활동(확장, 축소, 교체)을 출력하고 회차 폴더에 남긴다(#1415)
@@ -692,7 +696,7 @@ fresh_run() {
 
 run_version() {
   local self="$1" name="$2"; shift 2
-  local sha="" from=measure scenario="" nopool="" rate="" hold="" switch_args=() scen_args=() i rc base
+  local sha="" from=measure scenario="" nopool="" rate="" hold="" servers="" switch_args=() scen_args=() i rc base
   local baseline="" baseline_sha="" fixed=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -707,11 +711,19 @@ run_version() {
       # 초당 피드와 유지 시간이다. 주지 않으면 도메인의 run 의 기본값이다. 로컬에서 짧게 돌려 볼 때 쓴다
       --rate) rate="${2:?--rate 뒤에 초당 피드를 준다}"; shift 2 ;;
       --hold) hold="${2:?--hold 뒤에 유지 시간을 준다}"; shift 2 ;;
+      # API 서버 대수를 묶는다(#1417). 주지 않으면 운영처럼 2대에서 시작해 늘어난다. 최적화는 1대로 묶어 한 대의 처리를 견준다
+      --servers) servers="${2:?--servers 뒤에 API 서버 대수를 준다}"; shift 2 ;;
       --env|--app-env|--batch-env) switch_args+=("$1" "${2:?$1 뒤에 KEY=VALUE 를 준다}"); shift 2 ;;
       *) die "version 이 모르는 선택지다: $1" ;;
     esac
   done
   [ -n "${LOCAL:-}" ] || [ -n "$sha" ] || die "부하 시험 환경의 version 은 --sha 로 이미지 커밋을 준다"
+  if [ -n "$servers" ]; then
+    [[ "$servers" =~ ^[1-9][0-9]*$ ]] && [ "$servers" -le "$APP_MAX" ] || die "--servers 는 1 부터 $APP_MAX 까지다(lc-infra 오토스케일링 설계 4절)"
+    # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. 멈추든 끝나든 운영 값으로 되돌리게 EXIT 에 건다
+    export APP_PIN="$servers"
+    trap capacity_restore EXIT
+  fi
   version_bands "$scenario" "$nopool"
   #
   # 멈출 때 출력하는 이어서 할 명령이다. 그대로 복사해 부를 수 있게 인자마다 셸 인용을 붙이고(공백이 든 --app-env 값 등),
@@ -725,6 +737,7 @@ run_version() {
   again_args+=(${switch_args[@]+"${switch_args[@]}"})
   [ -z "$rate" ] || again_args+=(--rate "$rate")
   [ -z "$hold" ] || again_args+=(--hold "$hold")
+  [ -z "$servers" ] || again_args+=(--servers "$servers")
   [ -z "$baseline" ] || again_args+=(--baseline "$baseline")
   [ -z "$baseline_sha" ] || again_args+=(--baseline-sha "$baseline_sha")
   # 고른 고친 함수도 남긴다. 빠지면 다시 돌린 진단 회차의 baseline.json 에 고친 함수가 없다
@@ -808,13 +821,13 @@ run_version() {
       done
       DIAG_CONDITION=$(python3 -c '
 import hashlib, json, sys
-rate, hold, members, scenario, pool, *pairs = sys.argv[1:]
-cond = dict(rate=rate, hold=hold, members=members, scenario=scenario, pool=pool)
+rate, hold, members, scenario, pool, servers, *pairs = sys.argv[1:]
+cond = dict(rate=rate, hold=hold, members=members, scenario=scenario, pool=pool, servers=servers)
 for flag, pair in zip(pairs[::2], pairs[1::2]):
     key, _, value = pair.partition("=")
     cond["%s %s" % (flag.lstrip("-"), key)] = "값 " + hashlib.sha256(value.encode()).hexdigest()[:8]
 print(json.dumps(cond, ensure_ascii=False))' \
-        "${rate:-100}" "${hold:-5m}" "$DIAG_BASE" "${scenario:-feed_impression}" "$([ -n "$nopool" ] && echo off || echo on)" ${cond_args[@]+"${cond_args[@]}"})
+        "${rate:-100}" "${hold:-5m}" "$DIAG_BASE" "${scenario:-feed_impression}" "$([ -n "$nopool" ] && echo off || echo on)" "${servers:-$APP_MIN-$APP_MAX}" ${cond_args[@]+"${cond_args[@]}"})
       export DIAG_BASELINE_DIR DIAG_FIXED DIAG_CONDITION
       fresh_run "$self" "$name-run1-profile"
       "$self" ${LOCAL:+--local} run "$name-run1-profile" "$DIAG_BASE" ${rate:-100} ${hold:-5m} ${scen_args[@]+"${scen_args[@]}"} --profile both || rc=$?
@@ -824,6 +837,289 @@ print(json.dumps(cond, ensure_ascii=False))' \
       ;;
     *) die "--from 은 measure 나 diag 다" ;;
   esac
+}
+
+#
+# 서버 한 대당 처리량을 잰다(#1417). API 서버를 --servers 대로 묶고 초당 피드를 --steps 의 계단으로 올린다.
+# 오토스케일링 목표값(lc-infra 오토스케일링 설계 8장)을 정하려는 측정이다. 계단마다 reset 뒤 run 을 돌고 계단 요약 표에 한 줄을 더한다.
+#
+# 판정은 모든 API 공통이다. 유지 구간에서 어느 API 든 k6 의 p99 가 CAPACITY_P99_MS 를 넘거나 실패율이 CAPACITY_FAIL_MAX 에 닿으면 깨진 계단이다.
+# 처음 깨진 계단에서 멈춘다. 그 앞 계단이 한 대의 한계다. 끝나면 API 서버를 운영 값(APP_MIN, APP_MAX)으로 되돌린다.
+#
+# 도메인의 run.sh 가 정하는 것
+#   CAPACITY_DOC  계단 요약과 회차 결과를 적을 결과 문서다. 제목에 '계단 요약', '회차별 결과', '경고 로그' 가 든 절이 있어야 한다
+#
+CAPACITY_P99_MS=500
+CAPACITY_FAIL_MAX=0.001
+# 요청 수 목표값의 버퍼다. 2026-11-30 에 정했다(lc-infra 오토스케일링 설계 8장). AWS 는 값을 권하지 않는다
+CAPACITY_BUFFER=0.8
+
+# 계단 하나의 줄을 만든다. 인자는 회차 폴더, 회차 이름, 대수, 초당 피드, 유지 구간 시작과 끝 ms 다. 숫자 지표는 표준 입력으로 "이름 값..." 을 받는다
+IFS= read -r -d '' CAPACITY_ROW_PY <<'PY' || true
+import json, re, sys
+run_dir, name, servers, rate, hs, he, p99_max, fail_max = sys.argv[1:9]
+hold = (int(he) - int(hs)) / 1000
+cw = {}
+for line in sys.stdin:
+    k, _, rest = line.strip().partition(' ')
+    if not k:
+        continue
+    # 조회가 실패한 지표는 None 이다. 점이 없던 것(빈 목록)과 가른다
+    cw[k] = None if 'FAIL' in rest.split() else [float(v) for v in rest.split() if re.fullmatch(r'[0-9.eE+-]+', v)]
+try:
+    metrics = json.load(open(run_dir + '/k6-summary.json', encoding='utf-8')).get('metrics', {})
+except (OSError, ValueError, AttributeError):
+    metrics = {}
+apis = {}
+for key, v in metrics.items():
+    m = re.fullmatch(r'(http_req_duration|http_req_failed)\{(.*)\}', key)
+    if not m or not isinstance(v, dict):
+        continue
+    tags = dict(t.split(':', 1) for t in m.group(2).split(',') if ':' in t)
+    if tags.get('phase') != 'hold' or 'api' not in tags:
+        continue
+    a = apis.setdefault(tags['api'], {})
+    if m.group(1) == 'http_req_duration':
+        a['p99'] = v.get('p(99)')
+    elif isinstance(v.get('passes'), int) and isinstance(v.get('fails'), int):
+        total = v['passes'] + v['fails']
+        a['rps'] = total / hold if hold > 0 else None
+        a['fail'] = v['passes'] / total if total else None
+reasons = []
+if not apis:
+    reasons.append('k6 요약에 유지 구간의 API 가 없다')
+for api, a in sorted(apis.items()):
+    if a.get('p99') is None or a.get('fail') is None:
+        reasons.append('%s 의 p99 나 실패율이 없다' % api)
+        continue
+    if a['p99'] > float(p99_max):
+        reasons.append('%s p99 %.0fms > %sms' % (api, a['p99'], p99_max))
+    if a['fail'] >= float(fail_max):
+        reasons.append('%s 실패율 %.3f%% >= %.1f%%' % (api, a['fail'] * 100, float(fail_max) * 100))
+def mean(k):
+    if k in cw and cw[k] is None:
+        return 'FAIL'
+    v = cw.get(k) or []
+    return round(sum(v) / len(v), 1) if v else ''
+def pick(k, f):
+    if k in cw and cw[k] is None:
+        return 'FAIL'
+    v = cw.get(k) or []
+    return round(f(v), 1) if v else ''
+row = {
+    'name': name, 'servers': servers, 'rate': rate,
+    'apis': {k: {x: (round(y, 4) if isinstance(y, float) else y) for x, y in a.items()} for k, a in sorted(apis.items())},
+    # 대상당 분당 요청은 유지 구간 안에 다 든 분의 평균이다. CloudWatch 의 RequestCountPerTarget 을 60초 합으로 묻는다
+    'req_per_target_min': mean('req_per_target'),
+    'app_cpu_avg': mean('app_cpu'), 'app_cpu_points': len(cw.get('app_cpu') or []),
+    'lookup_failed': sorted(k for k, v in cw.items() if v is None),
+    'rds_cpu_max': pick('rds_cpu', max), 'ebs_min': pick('ebs', min),
+    'pass': not reasons, 'reasons': reasons,
+}
+print(json.dumps(row, ensure_ascii=False))
+PY
+
+# 계단 요약 표를 결과 문서에 다시 쓴다. 인자는 결과 문서와 줄 파일(capacity.jsonl)이다
+IFS= read -r -d '' CAPACITY_RENDER_PY <<'PY' || true
+import json, sys
+doc, rows_file = sys.argv[1:3]
+rows = [json.loads(l) for l in open(rows_file, encoding='utf-8') if l.strip()]
+apis = sorted({a for r in rows for a in r['apis']})
+def f(v, fmt):
+    if v == 'FAIL':
+        return '조회 실패'
+    return fmt % v if isinstance(v, (int, float)) and not isinstance(v, bool) else '-'
+head = ['회차', '대수', '초당 피드'] + ['%s 초당' % a for a in apis] + ['%s p99(ms)' % a for a in apis] + ['%s 실패율' % a for a in apis]
+head += ['대상당 분당 요청', 'API 서버 CPU 평균(%)', 'DB CPU 최대(%)', 'EBS 잔고 최소(%)', '판정']
+out = ['<!-- capacity -->', '| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
+for r in rows:
+    a = r['apis']
+    cells = [r['name'], str(r['servers']), str(r['rate'])]
+    cells += [f(a.get(x, {}).get('rps'), '%.1f') for x in apis]
+    cells += [f(a.get(x, {}).get('p99'), '%.0f') for x in apis]
+    cells += [f((a.get(x, {}).get('fail') or 0) * 100 if a.get(x, {}).get('fail') is not None else None, '%.3f%%') for x in apis]
+    cpu = f(r['app_cpu_avg'], '%.1f')
+    if r['app_cpu_points'] and r['app_cpu_points'] < 3:
+        cpu += '(점 %d개)' % r['app_cpu_points']
+    cells += [f(r['req_per_target_min'], '%.0f'), cpu, f(r['rds_cpu_max'], '%.1f'), f(r['ebs_min'], '%.0f')]
+    cells.append('통과' if r['pass'] else '깨짐: ' + ', '.join(r['reasons']))
+    out.append('| ' + ' | '.join(cells) + ' |')
+out.append('<!-- /capacity -->')
+lines = open(doc, encoding='utf-8').read().split('\n')
+h = next((i for i, l in enumerate(lines) if l.startswith('#') and '계단 요약' in l), None)
+if h is None:
+    sys.exit(3)
+level = len(lines[h]) - len(lines[h].lstrip('#'))
+end = next((i for i in range(h + 1, len(lines)) if lines[i].startswith('#') and len(lines[i]) - len(lines[i].lstrip('#')) <= level), len(lines))
+s = next((i for i in range(h, end) if lines[i] == out[0]), None)
+e = next((i for i in range(h, end) if lines[i] == out[-1]), None)
+if s is not None and e is not None and e > s:
+    lines[s:e + 1] = out
+else:
+    last = max(i for i in range(h, end) if lines[i].strip())
+    lines[last + 1:last + 1] = [''] + out
+open(doc, 'w', encoding='utf-8').write('\n'.join(lines))
+PY
+
+# CloudWatch 의 60초 값을 시각 순으로 낸다. 인자는 이름공간, 지표, 차원, 통계, 시작과 끝 초다
+# 조회가 실패하면 FAIL 을 낸다. 점이 없는 것(빈 출력)과 가른다. 계단 요약 표가 "조회 실패" 로 적는다
+cw_points() {
+  local out
+  if ! out=$(aws cloudwatch get-metric-statistics --namespace "$1" --metric-name "$2" --dimensions "$3" --period 60 --statistics "$4" \
+    --start-time "$(utc_iso "$5")" --end-time "$(utc_iso "$6")" \
+    --query "sort_by(Datapoints,&Timestamp)[].$4" --output text 2> /dev/null); then
+    echo "WARN: CloudWatch $1 $2 를 묻지 못했다. 계단 요약에 조회 실패로 적는다" >&2
+    echo FAIL
+    return 0
+  fi
+  printf '%s\n' "$out"
+}
+
+# 유지 구간의 CloudWatch 값을 "이름 값..." 으로 낸다. 대상당 분당 요청은 유지 구간 안에 다 든 분만 센다. 로컬은 CloudWatch 가 없다
+capacity_cloudwatch() {
+  [ -z "${LOCAL:-}" ] || return 0
+  local hs=$(( $1 / 1000 )) he=$(( $2 / 1000 )) tg
+  tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text 2> /dev/null | sed 's#.*:##' || true)
+  if [ -z "$tg" ] || [ "$tg" = None ]; then
+    echo "WARN: 대상 그룹 $PROJECT-app 을 찾지 못해 대상당 분당 요청을 조회 실패로 적는다" >&2
+    echo "req_per_target FAIL"
+  else
+    echo "req_per_target $(cw_points AWS/ApplicationELB RequestCountPerTarget "Name=TargetGroup,Value=$tg" Sum $(( (hs + 59) / 60 * 60 )) $(( he / 60 * 60 )))"
+  fi
+  # 상세 모니터링(lc-infra #272)이 없으면 5분마다만 점이 있다. 표가 점 수를 함께 적는다
+  echo "app_cpu $(cw_points AWS/EC2 CPUUtilization "Name=AutoScalingGroupName,Value=$PROJECT-app" Average "$hs" "$he")"
+  echo "rds_cpu $(cw_points AWS/RDS CPUUtilization "Name=DBInstanceIdentifier,Value=$PROJECT-db" Maximum "$hs" "$he")"
+  echo "ebs $(cw_points AWS/RDS 'EBSByteBalance%' "Name=DBInstanceIdentifier,Value=$PROJECT-db" Minimum "$hs" "$he")"
+}
+
+run_capacity() {
+  local self="$1" name="$2"; shift 2
+  local sha="" servers="" steps="" hold=5m scenario="" scen_args=() rate rc=0 out run hs he row last_pass="" broke="" doc
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --sha) sha="${2:?--sha 뒤에 이미지 커밋을 준다}"; shift 2 ;;
+      --servers) servers="${2:?--servers 뒤에 API 서버 대수를 준다}"; shift 2 ;;
+      --steps) steps="${2:?--steps 뒤에 초당 피드를 쉼표로 준다. 예: 20,40,60,80}"; shift 2 ;;
+      --hold) hold="${2:?--hold 뒤에 유지 시간을 준다}"; shift 2 ;;
+      --scenario) scenario="${2:?--scenario 뒤에 시나리오를 준다}"; scen_args=(--scenario "$2"); shift 2 ;;
+      *) die "모르는 선택지다: $1" ;;
+    esac
+  done
+  [[ "$servers" =~ ^[1-9][0-9]*$ ]] || die "--servers 로 API 서버 대수를 준다"
+  [ "$servers" -le "$APP_MAX" ] || die "API 서버는 커넥션 예산 때문에 $APP_MAX 대까지다(lc-infra 오토스케일링 설계 4절)"
+  [[ "$steps" =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || die "--steps 로 초당 피드를 쉼표로 준다. 예: 20,40,60,80"
+  [ -n "${LOCAL:-}" ] || [ -n "$sha" ] || die "부하 시험 환경의 capacity 는 --sha 로 이미지 커밋을 준다"
+  [ -n "${CAPACITY_DOC:-}" ] || die "도메인의 run.sh 가 CAPACITY_DOC 을 정하지 않았다"
+  version_bands "$scenario" ""
+  # 결과는 노출 수집 결과와 섞지 않고 따로 둔다
+  RESULT_DOC="$CAPACITY_DOC"
+  if [ -z "${SNAPSHOT_OUT:-}" ]; then
+    SNAPSHOT_OUT="$ROOT/$(dirname "$CAPACITY_DOC")/capacity-$name"
+    [ -z "${LOCAL:-}" ] || SNAPSHOT_OUT="$ROOT/build/loadtest-results/capacity-$name"
+  fi
+  export RESULT_DOC SNAPSHOT_OUT
+  mkdir -p "$SNAPSHOT_OUT"
+  doc="$ROOT/$CAPACITY_DOC"
+  [ -z "${LOCAL:-}" ] || doc=$(local_doc)
+  if [ -n "${LOCAL:-}" ]; then
+    "$self" --local switch --tracing "$name" || die "$name 의 switch 가 실패했다"
+  else
+    "$self" switch "$sha" --tracing "$name" || die "$name 의 switch 가 실패했다"
+  fi
+  # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. reset 이 실패해 die 로 끝나도 운영 값으로 되돌리게 EXIT 에 건다
+  export APP_PIN="$servers"
+  trap capacity_restore EXIT
+  for rate in ${steps//,/ }; do
+    run="$name-n$servers-r$rate"
+    fresh_run "$self" "$run"
+    out=$(mktemp)
+    set +e
+    # 앞 회차의 회원으로 다시 걸어도 reset 이 데이터를 처음으로 되돌린 뒤다
+    "$self" ${LOCAL:+--local} run "$run" "${RUN_BASES[0]}" "$rate" "$hold" ${scen_args[@]+"${scen_args[@]}"} | tee "$out"
+    rc=${PIPESTATUS[0]}
+    set -e
+    read -r _ hs he < <(grep -m1 '^hold ' "$out" || echo "hold 0 0")
+    rm -f "$out"
+    # 무효(3)와 캡처 실패(4)는 그 버전의 결과가 아니라 시험의 문제라 판정하지 않고 멈춘다
+    [ "$rc" -eq 0 ] || break
+    row=$(capacity_cloudwatch "$hs" "$he" | python3 -c "$CAPACITY_ROW_PY" "$SNAPSHOT_OUT/$run" "$run" "$servers" "$rate" "$hs" "$he" "$CAPACITY_P99_MS" "$CAPACITY_FAIL_MAX") \
+      || { echo "WARN: $run 의 계단 줄을 만들지 못했다" >&2; rc=6; break; }
+    printf '%s\n' "$row" >> "$SNAPSHOT_OUT/capacity.jsonl"
+    capacity_commit "$doc" "$run"
+    if python3 -c 'import json, sys; sys.exit(0 if json.loads(sys.argv[1])["pass"] else 1)' "$row"; then
+      echo "capacity $run 통과"
+      last_pass="$row"
+    else
+      echo "capacity $run 깨짐: $(python3 -c 'import json, sys; print(", ".join(json.loads(sys.argv[1])["reasons"]))' "$row")"
+      broke="$rate"
+      break
+    fi
+  done
+  capacity_restore
+  trap - EXIT
+  if [ "$rc" -ne 0 ]; then
+    echo "STOP $name 이 $rc 로 멈췄다(3 무효, 4 캡처 실패, 6 계단 줄 실패). 위 출력의 INVALID, SNAPSHOT-FAILED 를 본다"
+    return "$rc"
+  fi
+  # 이어 부를 명령에 이 회차의 조건(이미지, 시나리오, 유지 시간)을 그대로 넘긴다. 빠지면 다른 조건으로 돈다
+  local next_opts=()
+  [ -z "$sha" ] || next_opts+=(--sha "$sha")
+  [ -z "$scenario" ] || next_opts+=(--scenario "$scenario")
+  next_opts+=(--hold "$hold")
+  capacity_next "$self" "$name" "$servers" "$broke" "$last_pass" "${next_opts[@]}"
+}
+
+# API 서버를 운영 값으로 되돌린다. 실패해도 위의 결과는 남는다. 두 번 불려도 한 번만 한다
+capacity_restore() {
+  [ -n "${APP_PIN:-}" ] || return 0
+  APP_PIN=""
+  ( start_app_count ) || echo "WARN: API 서버를 운영 값(min $APP_MIN, max $APP_MAX)으로 되돌리지 못했다. 손으로 되돌린다" >&2
+  unset APP_PIN
+}
+
+# 계단 요약을 결과 문서에 다시 쓰고, 부하 시험 환경이면 줄 파일과 함께 커밋한다. 다른 파일이 스테이징돼 있으면 커밋하지 않는다
+capacity_commit() {
+  local doc="$1" run="$2" rc=0
+  python3 -c "$CAPACITY_RENDER_PY" "$doc" "$SNAPSHOT_OUT/capacity.jsonl" || rc=$?
+  case "$rc" in
+    0) ;;
+    3) echo "WARN: $RESULT_DOC 에 제목에 '계단 요약' 이 든 절이 없어 적지 않았다" >&2; return 0 ;;
+    *) echo "WARN: $RESULT_DOC 에 계단 요약을 적지 못했다" >&2; return 0 ;;
+  esac
+  [ -z "${LOCAL:-}" ] || return 0
+  git -C "$ROOT" diff --cached --quiet || { echo "WARN: 스테이징된 다른 파일이 있어 계단 요약을 커밋하지 않았다" >&2; return 0; }
+  git -C "$ROOT" add -- "$RESULT_DOC" "$SNAPSHOT_OUT/capacity.jsonl" \
+    && git -C "$ROOT" commit -q -m "test: $run 의 계단 요약을 결과에 적는다 (#1417)" -- "$RESULT_DOC" "$SNAPSHOT_OUT/capacity.jsonl" \
+    || echo "WARN: 계단 요약을 커밋하지 못했다. 손으로 커밋한다" >&2
+}
+
+# 한 대의 한계와 다음에 돌릴 확인 계단을 낸다. 목표 부하(한계 x 버퍼)에서 CPU 를 재고, 대수를 APP_MAX 까지 하나씩 늘려 처리량이 대수만큼 느는지 본다.
+# 대수만큼 늘지 않기 시작한 대수의 바로 앞과 커넥션 예산의 상한 가운데 작은 값이 최대 대수다(lc-infra 오토스케일링 설계 8장, 8.1절)
+capacity_next() {
+  local self="$1" name="$2" servers="$3" broke="$4" last="$5" cmd; shift 5
+  # 그대로 복사해 부를 수 있게 run_version 의 것과 같이 셸 인용을 붙이고 부하 시험 환경이면 AWS_PROFILE 을 앞에 붙인다
+  cmd=$(printf '%q ' "$self" ${LOCAL:+--local} capacity); cmd="${cmd% }"
+  [ -n "${LOCAL:-}" ] || [ -z "${AWS_PROFILE:-}" ] || cmd="AWS_PROFILE=$(printf '%q' "$AWS_PROFILE") $cmd"
+  if [ -z "$broke" ]; then
+    echo "STOP $name 의 계단이 모두 통과했다. 한계에 닿지 않았다. 더 높은 계단으로 다시 돈다"
+    return 0
+  fi
+  if [ -z "$last" ]; then
+    echo "STOP $name 의 첫 계단(초당 피드 $broke)부터 깨졌다. 더 낮은 계단으로 다시 돈다"
+    return 0
+  fi
+  python3 -c '
+import json, sys
+r, servers, buf, name, extra, cmd, top = json.loads(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6], int(sys.argv[7])
+rate = int(r["rate"])
+print("limit %s: %d대에서 초당 피드 %d 까지 통과했다" % (name, servers, rate))
+if isinstance(r["req_per_target_min"], (int, float)):
+    print("limit 그 계단의 대상당 분당 요청 %.0f, 요청 수 목표값 후보 %.0f (x %.0f%%)" % (r["req_per_target_min"], r["req_per_target_min"] * buf, buf * 100))
+target = max(1, round(rate * buf))
+print("next 목표 부하에서 CPU 를 재려면: %s %s-target %s--servers %d --steps %d" % (cmd, name, extra, servers, target))
+for n in range(servers + 1, top + 1):
+    print("next %d대에서 처리량이 대수만큼 느는지 보려면: %s %s-scale%d %s--servers %d --steps %d" % (n, cmd, name, n, extra, n, rate * n // servers))
+' "$last" "$servers" "$CAPACITY_BUFFER" "$name" "$( [ $# -eq 0 ] || printf '%q ' "$@")" "$cmd" "$APP_MAX"
 }
 
 #

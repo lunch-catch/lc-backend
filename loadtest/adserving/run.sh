@@ -13,8 +13,10 @@
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh switch <sha> [--tracing <이름>] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]...  앱과 배치를 그 커밋 이미지로 다시 띄운다. GHCR 에 있어야 한다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh reset [회원 수]         Valkey 를 비우고 시험 데이터를 다시 넣는다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh profile <이름> [초] [cpu|wall|both]  API 서버에 프로파일링을 붙인다
-#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh version <버전> --sha <sha> [--from measure|diag] [--scenario feed] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]... [--rate 초당 피드] [--hold 유지 시간]
-#                      버전 하나를 switch, 측정 3회(회차마다 API 서버 2대에서 시작)까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다. --from diag 는 진단 회차를 돈다(#1306, #1361)
+#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh version <버전> --sha <sha> [--from measure|diag] [--scenario feed] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]... [--rate 초당 피드] [--hold 유지 시간] [--servers 대수]
+#                      버전 하나를 switch, 측정 3회(회차마다 API 서버 2대에서 시작, --servers 를 주면 그 대수로 묶음)까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다. --from diag 는 진단 회차를 돈다(#1306, #1361)
+#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh capacity <이름> --sha <sha> --servers <대수> --steps <초당 피드,...> [--hold 유지 시간] [--scenario feed]
+#                      API 서버를 그 대수로 묶고 계단마다 reset 뒤 run 을 돈다. 처음 깨진 계단에서 멈추고 운영 값으로 되돌린다(#1417)
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh plan <계획 파일> [--diag|--skip-diag]  측정 계획의 다음 걸음 하나를 간다(#1307). 계획은 loadtest/adserving/plans/ 에 있다
 #
 # run 의 끝에 --profile cpu|wall|both 를 주면 회차 내내 프로파일링을 붙인다. both 는 cpu 와 wall 을 한 기록(JFR)으로 함께 뜬다. 회차가 끝나면 경고 로그 건수를 결과 문서에 적고 커밋한다.
@@ -55,6 +57,8 @@ PREPARE_STEP=1
 # 따로 준 결과 문서는 시나리오가 바꾸지 않는다
 RESULT_DOC_GIVEN="${RESULT_DOC:-}"
 RESULT_DOC="${RESULT_DOC:-docs/design/adserving/loadtest/노출_수집_부하_시험_결과.md}"
+# capacity 의 결과 문서다(#1417). 노출 수집 결과와 섞지 않는다
+CAPACITY_DOC="docs/design/adserving/loadtest/서버_처리량_시험_결과.md"
 SERVING_RESULT_DOC="docs/design/adserving/loadtest/서빙_부하_시험_결과.md"
 # 공통 지표 뒤에 묻는 광고 서빙의 지표다. 꼴은 loadtest/lib/common.sh 가 정한다
 DOMAIN_METRICS='
@@ -174,6 +178,11 @@ case "${LOCAL:+local-}${1:-}" in
     # 측정 계획의 다음 걸음 하나를 간다. 상태와 멈춤은 공통의 run_plan 이 갖는다(#1307)
     shift
     run_plan "$0" "${1:?계획 파일을 준다(예: loadtest/adserving/plans/1088-remeasure.plan)}" "${@:2}"
+    ;;
+  capacity|local-capacity)
+    # 서버 대수를 묶고 초당 피드를 계단으로 올려 한 대의 한계를 잰다. 순서와 판정은 공통의 run_capacity 가 갖는다(#1417)
+    shift
+    run_capacity "$0" "${1:?회차 이름을 준다(예: cap1)}" "${@:2}"
     ;;
   version|local-version)
     # 버전 하나를 측정 3회와 진단까지 돈다. 순서와 멈춤은 공통의 run_version 이 갖는다(#1306)
@@ -351,6 +360,8 @@ grep -E '✓|✗|↳|impression_results|http_reqs|http_req_duration|http_req_fai
 echo \"errors\"
 grep 'level=error' \$OUT/k6-$name.log | tail -5 || true" ) > "$out" || rc=$?
     grep -v '^k6-summary ' "$out" || true
+    # k6 요약을 회차 폴더에 남긴다. capacity 가 API 별 p99 와 실패율을 읽는다(#1417)
+    [ -z "${SNAPSHOT_OUT:-}" ] || { mkdir -p "$SNAPSHOT_OUT/$name"; sed -n 's/^k6-summary //p' "$out" | head -1 > "$SNAPSHOT_OUT/$name/k6-summary.json"; }
     #
     # 시나리오가 없어 k6 를 띄우지 않은 회차는 적을 것이 없다. 원격은 remote 가 실패를 종료 코드 1 로 바꿔
     # 종료 코드로 가를 수 없어 출력의 표시로 가른다.
