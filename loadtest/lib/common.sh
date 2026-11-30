@@ -690,7 +690,7 @@ fresh_run() {
 
 run_version() {
   local self="$1" name="$2"; shift 2
-  local sha="" from=measure scenario="" nopool="" rate="" hold="" switch_args=() scen_args=() i rc base
+  local sha="" from=measure scenario="" nopool="" rate="" hold="" servers="" switch_args=() scen_args=() i rc base
   local baseline="" baseline_sha="" fixed=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -705,11 +705,19 @@ run_version() {
       # 초당 피드와 유지 시간이다. 주지 않으면 도메인의 run 의 기본값이다. 로컬에서 짧게 돌려 볼 때 쓴다
       --rate) rate="${2:?--rate 뒤에 초당 피드를 준다}"; shift 2 ;;
       --hold) hold="${2:?--hold 뒤에 유지 시간을 준다}"; shift 2 ;;
+      # API 서버 대수를 묶는다(#1417). 주지 않으면 운영처럼 2대에서 시작해 늘어난다. 최적화는 1대로 묶어 한 대의 처리를 견준다
+      --servers) servers="${2:?--servers 뒤에 API 서버 대수를 준다}"; shift 2 ;;
       --env|--app-env|--batch-env) switch_args+=("$1" "${2:?$1 뒤에 KEY=VALUE 를 준다}"); shift 2 ;;
       *) die "version 이 모르는 선택지다: $1" ;;
     esac
   done
   [ -n "${LOCAL:-}" ] || [ -n "$sha" ] || die "부하 시험 환경의 version 은 --sha 로 이미지 커밋을 준다"
+  if [ -n "$servers" ]; then
+    [[ "$servers" =~ ^[1-9][0-9]*$ ]] && [ "$servers" -le "$APP_MAX" ] || die "--servers 는 1 부터 $APP_MAX 까지다(lc-infra 오토스케일링 설계 4절)"
+    # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. 멈추든 끝나든 운영 값으로 되돌리게 EXIT 에 건다
+    export APP_PIN="$servers"
+    trap capacity_restore EXIT
+  fi
   version_bands "$scenario" "$nopool"
   #
   # 멈출 때 출력하는 이어서 할 명령이다. 그대로 복사해 부를 수 있게 인자마다 셸 인용을 붙이고(공백이 든 --app-env 값 등),
@@ -723,6 +731,7 @@ run_version() {
   again_args+=(${switch_args[@]+"${switch_args[@]}"})
   [ -z "$rate" ] || again_args+=(--rate "$rate")
   [ -z "$hold" ] || again_args+=(--hold "$hold")
+  [ -z "$servers" ] || again_args+=(--servers "$servers")
   [ -z "$baseline" ] || again_args+=(--baseline "$baseline")
   [ -z "$baseline_sha" ] || again_args+=(--baseline-sha "$baseline_sha")
   # 고른 고친 함수도 남긴다. 빠지면 다시 돌린 진단 회차의 baseline.json 에 고친 함수가 없다
@@ -806,13 +815,13 @@ run_version() {
       done
       DIAG_CONDITION=$(python3 -c '
 import hashlib, json, sys
-rate, hold, members, scenario, pool, *pairs = sys.argv[1:]
-cond = dict(rate=rate, hold=hold, members=members, scenario=scenario, pool=pool)
+rate, hold, members, scenario, pool, servers, *pairs = sys.argv[1:]
+cond = dict(rate=rate, hold=hold, members=members, scenario=scenario, pool=pool, servers=servers)
 for flag, pair in zip(pairs[::2], pairs[1::2]):
     key, _, value = pair.partition("=")
     cond["%s %s" % (flag.lstrip("-"), key)] = "값 " + hashlib.sha256(value.encode()).hexdigest()[:8]
 print(json.dumps(cond, ensure_ascii=False))' \
-        "${rate:-100}" "${hold:-5m}" "$DIAG_BASE" "${scenario:-feed_impression}" "$([ -n "$nopool" ] && echo off || echo on)" ${cond_args[@]+"${cond_args[@]}"})
+        "${rate:-100}" "${hold:-5m}" "$DIAG_BASE" "${scenario:-feed_impression}" "$([ -n "$nopool" ] && echo off || echo on)" "${servers:-$APP_MIN-$APP_MAX}" ${cond_args[@]+"${cond_args[@]}"})
       export DIAG_BASELINE_DIR DIAG_FIXED DIAG_CONDITION
       fresh_run "$self" "$name-run1-profile"
       "$self" ${LOCAL:+--local} run "$name-run1-profile" "$DIAG_BASE" ${rate:-100} ${hold:-5m} ${scen_args[@]+"${scen_args[@]}"} --profile both || rc=$?

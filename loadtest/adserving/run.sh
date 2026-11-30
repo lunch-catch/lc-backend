@@ -13,8 +13,8 @@
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh switch <sha> [--tracing <이름>] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]...  앱과 배치를 그 커밋 이미지로 다시 띄운다. GHCR 에 있어야 한다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh reset [회원 수]         Valkey 를 비우고 시험 데이터를 다시 넣는다
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh profile <이름> [초] [cpu|wall|both]  API 서버에 프로파일링을 붙인다
-#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh version <버전> --sha <sha> [--from measure|diag] [--scenario feed] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]... [--rate 초당 피드] [--hold 유지 시간]
-#                      버전 하나를 switch, 측정 3회(회차마다 API 서버 2대에서 시작)까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다. --from diag 는 진단 회차를 돈다(#1306, #1361)
+#   AWS_PROFILE=<프로필> loadtest/adserving/run.sh version <버전> --sha <sha> [--from measure|diag] [--scenario feed] [--no-pool] [--env|--app-env|--batch-env KEY=VALUE]... [--rate 초당 피드] [--hold 유지 시간] [--servers 대수]
+#                      버전 하나를 switch, 측정 3회(회차마다 API 서버 2대에서 시작, --servers 를 주면 그 대수로 묶음)까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다. --from diag 는 진단 회차를 돈다(#1306, #1361)
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh capacity <이름> --sha <sha> --servers <대수> --steps <초당 피드,...> [--hold 유지 시간] [--scenario feed]
 #                      API 서버를 그 대수로 묶고 계단마다 reset 뒤 run 을 돈다. 처음 깨진 계단에서 멈추고 운영 값으로 되돌린다(#1417)
 #   AWS_PROFILE=<프로필> loadtest/adserving/run.sh plan <계획 파일> [--diag|--skip-diag]  측정 계획의 다음 걸음 하나를 간다(#1307). 계획은 loadtest/adserving/plans/ 에 있다
