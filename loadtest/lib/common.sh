@@ -862,9 +862,10 @@ hold = (int(he) - int(hs)) / 1000
 cw = {}
 for line in sys.stdin:
     k, _, rest = line.strip().partition(' ')
-    vals = [float(v) for v in rest.split() if re.fullmatch(r'[0-9.eE+-]+', v)]
-    if k:
-        cw[k] = vals
+    if not k:
+        continue
+    # 조회가 실패한 지표는 None 이다. 점이 없던 것(빈 목록)과 가른다
+    cw[k] = None if 'FAIL' in rest.split() else [float(v) for v in rest.split() if re.fullmatch(r'[0-9.eE+-]+', v)]
 try:
     metrics = json.load(open(run_dir + '/k6-summary.json', encoding='utf-8')).get('metrics', {})
 except (OSError, ValueError, AttributeError):
@@ -896,9 +897,13 @@ for api, a in sorted(apis.items()):
     if a['fail'] >= float(fail_max):
         reasons.append('%s 실패율 %.3f%% >= %.1f%%' % (api, a['fail'] * 100, float(fail_max) * 100))
 def mean(k):
+    if k in cw and cw[k] is None:
+        return 'FAIL'
     v = cw.get(k) or []
     return round(sum(v) / len(v), 1) if v else ''
 def pick(k, f):
+    if k in cw and cw[k] is None:
+        return 'FAIL'
     v = cw.get(k) or []
     return round(f(v), 1) if v else ''
 row = {
@@ -907,6 +912,7 @@ row = {
     # 대상당 분당 요청은 유지 구간 안에 다 든 분의 평균이다. CloudWatch 의 RequestCountPerTarget 을 60초 합으로 묻는다
     'req_per_target_min': mean('req_per_target'),
     'app_cpu_avg': mean('app_cpu'), 'app_cpu_points': len(cw.get('app_cpu') or []),
+    'lookup_failed': sorted(k for k, v in cw.items() if v is None),
     'rds_cpu_max': pick('rds_cpu', max), 'ebs_min': pick('ebs', min),
     'pass': not reasons, 'reasons': reasons,
 }
@@ -920,6 +926,8 @@ doc, rows_file = sys.argv[1:3]
 rows = [json.loads(l) for l in open(rows_file, encoding='utf-8') if l.strip()]
 apis = sorted({a for r in rows for a in r['apis']})
 def f(v, fmt):
+    if v == 'FAIL':
+        return '조회 실패'
     return fmt % v if isinstance(v, (int, float)) and not isinstance(v, bool) else '-'
 head = ['회차', '대수', '초당 피드'] + ['%s 초당' % a for a in apis] + ['%s p99(ms)' % a for a in apis] + ['%s 실패율' % a for a in apis]
 head += ['대상당 분당 요청', 'API 서버 CPU 평균(%)', 'DB CPU 최대(%)', 'EBS 잔고 최소(%)', '판정']
@@ -954,10 +962,17 @@ open(doc, 'w', encoding='utf-8').write('\n'.join(lines))
 PY
 
 # CloudWatch 의 60초 값을 시각 순으로 낸다. 인자는 이름공간, 지표, 차원, 통계, 시작과 끝 초다
+# 조회가 실패하면 FAIL 을 낸다. 점이 없는 것(빈 출력)과 가른다. 계단 요약 표가 "조회 실패" 로 적는다
 cw_points() {
-  aws cloudwatch get-metric-statistics --namespace "$1" --metric-name "$2" --dimensions "$3" --period 60 --statistics "$4" \
+  local out
+  if ! out=$(aws cloudwatch get-metric-statistics --namespace "$1" --metric-name "$2" --dimensions "$3" --period 60 --statistics "$4" \
     --start-time "$(utc_iso "$5")" --end-time "$(utc_iso "$6")" \
-    --query "sort_by(Datapoints,&Timestamp)[].$4" --output text 2> /dev/null || true
+    --query "sort_by(Datapoints,&Timestamp)[].$4" --output text 2> /dev/null); then
+    echo "WARN: CloudWatch $1 $2 를 묻지 못했다. 계단 요약에 조회 실패로 적는다" >&2
+    echo FAIL
+    return 0
+  fi
+  printf '%s\n' "$out"
 }
 
 # 유지 구간의 CloudWatch 값을 "이름 값..." 으로 낸다. 대상당 분당 요청은 유지 구간 안에 다 든 분만 센다. 로컬은 CloudWatch 가 없다
@@ -965,7 +980,12 @@ capacity_cloudwatch() {
   [ -z "${LOCAL:-}" ] || return 0
   local hs=$(( $1 / 1000 )) he=$(( $2 / 1000 )) tg
   tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text 2> /dev/null | sed 's#.*:##' || true)
-  [ -z "$tg" ] || echo "req_per_target $(cw_points AWS/ApplicationELB RequestCountPerTarget "Name=TargetGroup,Value=$tg" Sum $(( (hs + 59) / 60 * 60 )) $(( he / 60 * 60 )))"
+  if [ -z "$tg" ] || [ "$tg" = None ]; then
+    echo "WARN: 대상 그룹 $PROJECT-app 을 찾지 못해 대상당 분당 요청을 조회 실패로 적는다" >&2
+    echo "req_per_target FAIL"
+  else
+    echo "req_per_target $(cw_points AWS/ApplicationELB RequestCountPerTarget "Name=TargetGroup,Value=$tg" Sum $(( (hs + 59) / 60 * 60 )) $(( he / 60 * 60 )))"
+  fi
   # 상세 모니터링(lc-infra #272)이 없으면 5분마다만 점이 있다. 표가 점 수를 함께 적는다
   echo "app_cpu $(cw_points AWS/EC2 CPUUtilization "Name=AutoScalingGroupName,Value=$PROJECT-app" Average "$hs" "$he")"
   echo "rds_cpu $(cw_points AWS/RDS CPUUtilization "Name=DBInstanceIdentifier,Value=$PROJECT-db" Maximum "$hs" "$he")"
@@ -1041,7 +1061,12 @@ run_capacity() {
     echo "STOP $name 이 $rc 로 멈췄다(3 무효, 4 캡처 실패, 6 계단 줄 실패). 위 출력의 INVALID, SNAPSHOT-FAILED 를 본다"
     return "$rc"
   fi
-  capacity_next "$self" "$name" "$servers" "$broke" "$last_pass" ${sha:+--sha "$sha"}
+  # 이어 부를 명령에 이 회차의 조건(이미지, 시나리오, 유지 시간)을 그대로 넘긴다. 빠지면 다른 조건으로 돈다
+  local next_opts=()
+  [ -z "$sha" ] || next_opts+=(--sha "$sha")
+  [ -z "$scenario" ] || next_opts+=(--scenario "$scenario")
+  next_opts+=(--hold "$hold")
+  capacity_next "$self" "$name" "$servers" "$broke" "$last_pass" "${next_opts[@]}"
 }
 
 # API 서버를 운영 값으로 되돌린다. 실패해도 위의 결과는 남는다. 두 번 불려도 한 번만 한다
@@ -1094,7 +1119,7 @@ target = max(1, round(rate * buf))
 print("next 목표 부하에서 CPU 를 재려면: %s %s-target %s--servers %d --steps %d" % (cmd, name, extra, servers, target))
 for n in range(servers + 1, top + 1):
     print("next %d대에서 처리량이 대수만큼 느는지 보려면: %s %s-scale%d %s--servers %d --steps %d" % (n, cmd, name, n, extra, n, rate * n // servers))
-' "$last" "$servers" "$CAPACITY_BUFFER" "$name" "$( [ $# -eq 0 ] || printf '%s %s ' "$1" "$2")" "$cmd" "$APP_MAX"
+' "$last" "$servers" "$CAPACITY_BUFFER" "$name" "$( [ $# -eq 0 ] || printf '%q ' "$@")" "$cmd" "$APP_MAX"
 }
 
 #
