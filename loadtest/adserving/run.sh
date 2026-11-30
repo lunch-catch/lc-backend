@@ -48,6 +48,8 @@ adserving.impression-write=ImpressionWriteBuffer.runWorker
 adserving.serve-log-write=ServeLogBuffer.runWorker'
 # 회차의 램프업 초다. 0 에서 목표 부하까지 이 시간에 걸쳐 올리며 데운다. 회차마다 reset 으로 다시 띄운 앱을 이것으로 데운다(#1361)
 RAMP_SECONDS=300
+# run 이 시작 번호부터 쓰는 회원 수다. 한 회원은 60초에 6번까지 피드를 받아 초당 피드 x 10 보다 커야 한다(feed_common.js)
+RUN_MEMBERS=10000
 # version 이 쓰는 값이다(#1306). 그날 00:00 묶음을 다시 돌린다
 PREPARE_STEP=1
 # 따로 준 결과 문서는 시나리오가 바꾸지 않는다
@@ -304,6 +306,8 @@ curl -fs localhost:8081/actuator/health/readiness" &
     esac
     # 유지 시간은 k6 의 DURATION 그대로 넘기고, 유지 구간의 경계를 출력하려고 밀리초로도 바꾼다(#1092)
     hold_ms=$(( $(k6_seconds "$hold") * 1000 ))
+    # 실행 상한, 회원 범위, DB 의 EBS 대역폭 잔고가 맞을 때만 띄운다(#1413)
+    run_precheck $(( RAMP_SECONDS + hold_ms / 1000 )) "$base" "$RUN_MEMBERS"
     #
     # 프로파일링은 램프업과 유지 구간 내내 붙인다. 표본을 뜨는 비용이 들어 그 회차는 결과에 적지 않는다.
     # 프로파일링 회차라는 것이 이름에 남게 -profile 로 끝나는 이름을 받는다.
@@ -324,7 +328,7 @@ curl -fs localhost:8081/actuator/health/readiness" &
     require_snapshot "$name"
     # 경고 로그를 셀 구간이다. k6 가 중간에 멈추거나 원격 명령이 실패해도 그때까지를 센다
     start=$(now_ms); rc=0; out=$(mktemp)
-    ( loadgen 1800 "ulimit -n 250000 2> /dev/null || true
+    ( loadgen "$LOADGEN_TIMEOUT" "ulimit -n 250000 2> /dev/null || true
 # 옛 커밋에는 피드만 보내는 시나리오가 없다. 없으면 피드를 보내지 않고 성공처럼 끝나므로 여기서 멈춘다
 [ -f loadtest/adserving/$scenario.js ] || { echo \"scenario-missing loadtest/adserving/$scenario.js 가 이 ref 에 없다. LOADTEST_REF 로 #1127 뒤의 ref 를 준다\"; exit 2; }
 start=\$(ms)
@@ -332,7 +336,7 @@ start=\$(ms)
 rm -f \$OUT/summary-$name.json
 k6 run -q -o experimental-prometheus-rw --tag testid=adserving-$name \\
   -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e FEED_RATE=$rate -e RAMP_UP_SECONDS=$RAMP_SECONDS -e DURATION=$hold \\
-  -e MEMBERS=10000 -e MEMBER_BASE=$base -e PRE_VUS=200 -e MAX_VUS=2000 \\
+  -e MEMBERS=$RUN_MEMBERS -e MEMBER_BASE=$base -e PRE_VUS=200 -e MAX_VUS=2000 \\
   --summary-export \$OUT/summary-$name.json loadtest/adserving/$scenario.js > \$OUT/k6-$name.log 2>&1 || true
 echo \"window \$start \$(ms)\"
 # 유지 구간의 경계는 k6 가 남긴 시나리오 시작 시각에 램프업(RAMP_SECONDS)을 더해 낸다.

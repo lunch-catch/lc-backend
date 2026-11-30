@@ -329,6 +329,41 @@ JWT=\$(aws ssm get-parameter --name /$PROJECT/jwt-signing-key --with-decryption 
 $script"
 }
 
+# 부하 생성기에 보내는 원격 명령의 실행 상한(초)이다. 램프업과 유지가 이 안에 끝나야 한다(#1413)
+LOADGEN_TIMEOUT=1800
+# DB 의 EBS 대역폭 버스트 잔고(%)가 이보다 낮으면 회차를 시작하지 않는다(#1413).
+# db.t4g.micro 는 최대 대역폭을 24시간에 한 번 30분 남짓만 낸다(AWS RDS 인스턴스 사양표). 잔고가 바닥나면 COMMIT 까지 수십 초가 걸린다.
+# 2026-11-30 에 회차 하나(reset, 램프업 5분, 유지 5분)가 약 20 ~ 25% 를 쓴다고 추정해 여유를 둔 값이다
+LT_EBS_MIN="${LT_EBS_MIN:-30}"
+
+# 회차 앞의 점검(#1413). 실행 상한, 회원 범위, DB 의 EBS 대역폭 잔고를 보고 하나라도 어긋나면 k6 를 띄우지 않는다.
+# 2026-11-30 에 셋 모두로 측정 시간을 버렸다. 30분에 끊긴 회차, 시드 밖 회원으로 4xx 만 보낸 회차, 잔고 6% 에서 DB 가 응답하지 않은 회차다
+run_precheck() {
+  local seconds="$1" base="$2" members="$3" have balance since
+  [ -z "${LOCAL:-}" ] || return 0
+  # k6 가 끝난 뒤 요약과 오류를 모으는 시간으로 1분을 남긴다
+  [ $(( seconds + 60 )) -le "$LOADGEN_TIMEOUT" ] \
+    || die "램프업과 유지가 ${seconds}초라 부하 생성기 명령의 상한 ${LOADGEN_TIMEOUT}초 안에 끝나지 않는다. 유지 시간을 줄인다"
+  # 그 서버에 mysql 이미지가 없으면 받는 출력이 섞인다. 숫자만 있는 줄이 개수다
+  have=$(remote "$(instance app)" 300 "set -euo pipefail
+$DB_ENV
+mysql -N -e \"select count(*) from member where member_id between $base and $(( base + members - 1 ));\"" \
+    | grep -E '^[0-9]+$' | tail -1 || true)
+  [ "$have" = "$members" ] \
+    || die "회원 $base 부터 ${members}명이 시드에 없다(있는 회원 ${have:-0}명). seed 의 회원 수를 늘리거나 시작 번호를 바꾼다"
+  since=$(date -u -d '-15 minutes' +%FT%TZ 2> /dev/null || date -u -v-15M +%FT%TZ)
+  balance=$(aws cloudwatch get-metric-statistics --namespace AWS/RDS --metric-name 'EBSByteBalance%' \
+    --dimensions "Name=DBInstanceIdentifier,Value=$PROJECT-db" --start-time "$since" --end-time "$(date -u +%FT%TZ)" \
+    --period 300 --statistics Minimum --query 'sort_by(Datapoints,&Timestamp)[-1].Minimum' --output text 2> /dev/null || echo None)
+  # 막 띄운 DB 는 지표가 아직 없다. 그때는 잔고가 찬 새 인스턴스라 막지 않고 알리기만 한다
+  case "$balance" in
+    None|"") echo "WARN: DB 의 EBS 대역폭 잔고를 읽지 못했다. 막 띄운 DB 면 잔고가 차 있다" >&2; return 0 ;;
+  esac
+  awk -v b="$balance" -v m="$LT_EBS_MIN" 'BEGIN { exit !(b >= m) }' \
+    || die "DB 의 EBS 대역폭 잔고가 ${balance}% 로 ${LT_EBS_MIN}% 보다 낮다. 이대로 걸면 DB 가 응답하지 않을 수 있다. 환경을 다시 띄우거나 기다린다(LT_EBS_MIN 으로 기준을 바꾼다)"
+  echo "precheck 실행 ${seconds}초, 회원 ${base} 부터 ${members}명, EBS 대역폭 잔고 ${balance}%"
+}
+
 # k6 의 시간 꼴(5m, 300s, 1m30s, 1h)을 초로 바꾼다
 k6_seconds() {
   local rest="$1" total=0 unit
