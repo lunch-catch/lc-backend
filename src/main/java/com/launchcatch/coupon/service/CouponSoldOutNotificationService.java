@@ -3,9 +3,13 @@ package com.launchcatch.coupon.service;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.launchcatch.adserving.contract.CandidateStateUpdater;
+import com.launchcatch.global.config.BacklogMetrics;
+import com.launchcatch.global.config.ClockConfig;
+import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -33,6 +37,9 @@ public class CouponSoldOutNotificationService implements SmartLifecycle {
     private final CouponLookUpService lookUpService;
     private final CandidateStateUpdater candidateStateUpdater;
     private final Clock clock;
+    private final BacklogMetrics backlogMetrics;
+    // develop 과 같은 공통 지표의 워커 이름이다(-obs2 #1443)
+    static final String BACKLOG_NAME = "coupon.sold-out-notification";
     private final Map<Long, Pending> pending = new ConcurrentHashMap<>();
     private final Cache<Long, Boolean> completed = Caffeine.newBuilder()
             .maximumSize(10_000).expireAfterWrite(Duration.ofDays(1)).build();
@@ -50,7 +57,7 @@ public class CouponSoldOutNotificationService implements SmartLifecycle {
             return;
         }
         Instant now = clock.instant();
-        pending.put(eventId, new Pending(now, now.plus(RETRY_WINDOW), CouponLogContext.capture()));
+        pending.put(eventId, new Pending(now, now, now.plus(RETRY_WINDOW), CouponLogContext.capture()));
     }
 
     // DB에서 확인한 마지막 발급 시각으로 통보하며 실패한 이벤트만 다음 실행으로 넘긴다.
@@ -77,7 +84,8 @@ public class CouponSoldOutNotificationService implements SmartLifecycle {
                     pending.remove(eventId);
                     log.info("event=COUPON_SOLD_OUT_NOTIFICATION_DONE couponEventId={}", eventId);
                 } catch (RuntimeException error) {
-                    pending.put(eventId, new Pending(clock.instant().plus(RETRY_INTERVAL), task.expiresAt(), task.logContext()));
+                    pending.put(eventId, new Pending(task.requestedAt(), clock.instant().plus(RETRY_INTERVAL),
+                            task.expiresAt(), task.logContext()));
                     CouponFailureDetails details = CouponFailureDetails.from(error);
                     log.error("event=COUPON_SOLD_OUT_NOTIFICATION_FAILED reason=RETRY_SCHEDULED couponEventId={} fallback=RETRY requestTraceIds={} exceptionType={} httpStatus={} sqlState={} sqlErrorCode={} origin=\"{}\"",
                             eventId, CouponLogContext.requestTraceIds(), details.exceptionType(), details.httpStatus(),
@@ -128,5 +136,23 @@ public class CouponSoldOutNotificationService implements SmartLifecycle {
         return running;
     }
 
-    private record Pending(Instant retryAt, Instant expiresAt, CouponLogContext logContext) { }
+    // 공통 지표에 통보 대기열을 등록한다(-obs2 #1443). 이 버전은 생성자를 Lombok 이 만들어 기동 뒤에 등록한다.
+    @PostConstruct
+    void registerBacklogMetrics() {
+        backlogMetrics.worker(BACKLOG_NAME, this::pendingCount, this::oldestPendingRequestedAt);
+    }
+
+    // 통보를 기다리는 이벤트 수를 돌려준다(-obs2 #1443).
+    int pendingCount() {
+        return pending.size();
+    }
+
+    // 처음 접수한 뒤 가장 오래 통보를 기다린 이벤트의 접수 시각을 돌려주며 기다리는 이벤트가 없으면 null이다.
+    LocalDateTime oldestPendingRequestedAt() {
+        return pending.values().stream().map(Pending::requestedAt).min(Instant::compareTo)
+                .map(requestedAt -> LocalDateTime.ofInstant(requestedAt, ClockConfig.ZONE)).orElse(null);
+    }
+
+    // requestedAt 은 처음 접수한 시각이며 재시도해도 바꾸지 않는다.
+    private record Pending(Instant requestedAt, Instant retryAt, Instant expiresAt, CouponLogContext logContext) { }
 }

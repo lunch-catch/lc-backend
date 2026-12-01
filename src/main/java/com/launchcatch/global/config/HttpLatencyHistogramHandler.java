@@ -28,6 +28,9 @@ public class HttpLatencyHistogramHandler implements ObservationHandler<ServerReq
     static final int MAX_URIS = 200;
     // k6 의 시간 초과가 60초라 그보다 느린 요청이 마지막 버킷에 뭉치지 않게 한다
     private static final Duration MAX_EXPECTED = Duration.ofSeconds(60);
+    // 5ms 아래 버킷을 내지 않는다. 기대 범위를 좁혀 버킷 수, 곧 시계열 수를 줄인다(Spring Boot 의
+    // minimum-expected-value, Prometheus 의 "버킷 하나가 시계열 하나"). 판정 기준(0.3초, 0.5초)과 분위수는 이보다 한참 위다
+    static final Duration MIN_EXPECTED = Duration.ofMillis(5);
 
     private final MeterRegistry registry;
     private final OverrunThresholdProperties targets;
@@ -61,6 +64,7 @@ public class HttpLatencyHistogramHandler implements ObservationHandler<ServerReq
                 .description("API 별 요청 시간. p99 를 계산하는 버킷을 내보낸다")
                 .tag("uri", uri)
                 .publishPercentileHistogram()
+                .minimumExpectedValue(MIN_EXPECTED)
                 .maximumExpectedValue(MAX_EXPECTED)
                 .register(registry));
         String method = context.getLowCardinalityKeyValue("method").getValue();
