@@ -227,8 +227,9 @@ case "${LOCAL:+local-}${1:-}" in
     [ -n "$apps" ] || die "떠 있는 API 서버가 없다"
     aws ssm put-parameter --name "/$PROJECT/current-sha" --type String --overwrite --value "$sha" > /dev/null
     # 앱과 배치를 모두 새 이미지로 함께 다시 띄운다. 마이그레이션은 Flyway 가 먼저 뜬 쪽에서 한 번 돈다
-    # 다시 뜨는 동안 헬스체크가 실패해 오토스케일링 그룹이 서버를 바꾸지 않게 교체를 멈춰 둔다
-    aws autoscaling suspend-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+    # 다시 뜨는 동안 헬스체크가 실패해 오토스케일링 그룹이 서버를 바꾸지 않게 헬스체크와 교체를 멈춰 둔다(#1427)
+    # shellcheck disable=SC2086
+    aws autoscaling suspend-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
     #
     # 트레이싱을 켜거나 풀을 끄면 compose 덮어쓰기 파일을 두고, 둘 다 아니면 그 파일을 지운다.
     # compose 가 같은 디렉터리의 compose.override.yaml 을 함께 읽어 lc-infra 의 설정을 고치지 않는다.
@@ -278,7 +279,8 @@ curl -fs localhost:8081/actuator/health/readiness" &
     done
     # 서버 하나라도 새 이미지나 추적 설정으로 뜨지 못했으면 교체를 다시 켠 뒤 실패로 끝난다
     if [ "$rc" -ne 0 ]; then
-      aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+      # shellcheck disable=SC2086
+      aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
       die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
     fi
     # 모두 떴으면 대상 그룹에서 healthy 가 된 뒤에 교체를 켠다(#1409)
