@@ -5,7 +5,9 @@ import com.launchcatch.coupon.exception.CouponException;
 import com.launchcatch.coupon.model.CouponIssuanceOutcome;
 import com.launchcatch.coupon.model.CouponIssuanceRequest;
 import com.launchcatch.coupon.model.CouponIssuanceResult;
+import com.launchcatch.global.config.BacklogMetrics;
 import com.launchcatch.global.config.ClockConfig;
+import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -49,6 +51,9 @@ public class CouponIssueBatcher implements SmartLifecycle {
     private final CouponSequenceService sequenceService;
     private final CouponSoldOutNotificationService soldOutNotifications;
     private final Clock clock;
+    private final BacklogMetrics backlogMetrics;
+    // develop 과 같은 공통 지표의 워커 이름이다(-obs2 #1443)
+    static final String BACKLOG_NAME = "coupon.issue";
     private final List<Thread> workers = new ArrayList<>();
     // 요청 스레드가 넣고 작업자가 꺼내는 대기열이며 start에서 만든다.
     private BlockingQueue<Pending> queue;
@@ -148,7 +153,7 @@ public class CouponIssueBatcher implements SmartLifecycle {
         if (!running || !admission.tryAcquire()) {
             throw new CouponException(CouponErrorCode.ISSUANCE_BUSY);
         }
-        Pending pending = new Pending(request, new CompletableFuture<>(), deadlineNanos);
+        Pending pending = new Pending(request, new CompletableFuture<>(), deadlineNanos, queuedAt());
         active.add(pending);
         pending.future().whenComplete((result, error) -> {
             active.remove(pending);
@@ -385,6 +390,7 @@ public class CouponIssueBatcher implements SmartLifecycle {
                         new CouponException(CouponErrorCode.INVENTORY_EXHAUSTED)));
             } else if (availability == 1) {
                 for (Pending pending : requests) {
+                    pending.markQueued(queuedAt());
                     if (!expireBeforeStart(pending) && (!running || !queue.offer(pending))) {
                         pending.future().completeExceptionally(new CouponException(CouponErrorCode.ISSUANCE_BUSY));
                     }
@@ -481,6 +487,29 @@ public class CouponIssueBatcher implements SmartLifecycle {
     // 대기열에 들어간 요청 한 건과 그 결과를 요청 스레드에 넘겨줄 통로다.
     private record Completion(Pending pending, CouponIssuanceOutcome outcome) { }
 
+    // 공통 지표에 발급 대기열을 등록한다(-obs2 #1443). 이름은 lunchcatch.observability.targets.worker 의 키다.
+    @PostConstruct
+    void registerBacklogMetrics() {
+        backlogMetrics.worker(BACKLOG_NAME, this::queuedCount, this::oldestQueuedAt);
+    }
+
+    // 작업자를 기다리는 발급 요청 수를 돌려준다.
+    int queuedCount() {
+        BlockingQueue<Pending> current = queue;
+        return current == null ? 0 : current.size();
+    }
+
+    // 작업자를 가장 오래 기다린 발급 요청이 대기열에 들어간 시각을 돌려주며 기다리는 요청이 없으면 null이다.
+    LocalDateTime oldestQueuedAt() {
+        BlockingQueue<Pending> current = queue;
+        Pending head = current == null ? null : current.peek();
+        return head == null ? null : head.queuedAt();
+    }
+
+    private LocalDateTime queuedAt() {
+        return LocalDateTime.now(clock.withZone(ClockConfig.ZONE));
+    }
+
     private static final class Pending {
         private final CouponIssuanceRequest request;
         private final CompletableFuture<CouponIssuanceResult> future;
@@ -489,12 +518,21 @@ public class CouponIssueBatcher implements SmartLifecycle {
         private boolean cancelled;
         private CouponBatchDeadline deadline;
 
-        private Pending(CouponIssuanceRequest request, CompletableFuture<CouponIssuanceResult> future, long deadlineNanos) {
+        // 작업자 대기열에 마지막으로 들어간 시각이다(-obs2 #1443)
+        private volatile LocalDateTime queuedAt;
+
+        private Pending(CouponIssuanceRequest request, CompletableFuture<CouponIssuanceResult> future, long deadlineNanos,
+                LocalDateTime queuedAt) {
+            this.queuedAt = queuedAt;
             this.request = request;
             this.future = future;
             this.deadlineNanos = deadlineNanos;
             this.logContext = CouponLogContext.capture();
         }
+
+        LocalDateTime queuedAt() { return queuedAt; }
+
+        void markQueued(LocalDateTime at) { queuedAt = at; }
 
         CouponLogContext logContext() { return logContext; }
         CouponIssuanceRequest request() { return request; }

@@ -52,7 +52,7 @@ class ImpressionWriteBufferTest {
     private final RecordingTransactions transactions = new RecordingTransactions();
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final ImpressionWriteBuffer buffer = new ImpressionWriteBuffer(impressions, counts, publisher, transactions,
-            meterRegistry);
+            meterRegistry, new com.launchcatch.global.config.BacklogMetrics(meterRegistry, java.time.Clock.systemUTC()));
 
     @AfterEach
     void stop() {

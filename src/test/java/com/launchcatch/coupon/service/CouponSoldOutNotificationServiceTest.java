@@ -32,7 +32,8 @@ class CouponSoldOutNotificationServiceTest {
     private final CouponLookUpService lookUp = mock(CouponLookUpService.class);
     private final CandidateStateUpdater candidates = mock(CandidateStateUpdater.class);
     private final Clock clock = mock(Clock.class);
-    private final CouponSoldOutNotificationService service = new CouponSoldOutNotificationService(lookUp, candidates, clock);
+    private final CouponSoldOutNotificationService service = new CouponSoldOutNotificationService(lookUp, candidates, clock,
+            org.mockito.Mockito.mock(com.launchcatch.global.config.BacklogMetrics.class));
     private final CouponLookUpService.SoldOut soldOut = new CouponLookUpService.SoldOut(91L, DATE, DATE.atTime(12, 0));
 
     @BeforeEach
