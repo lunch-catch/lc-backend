@@ -11,10 +11,12 @@ import com.launchcatch.coupon.repository.CouponDailyLimitRepository;
 import com.launchcatch.coupon.repository.MemberCouponRepository;
 import com.launchcatch.coupon.model.CouponIssuanceResult;
 import com.launchcatch.coupon.model.CouponIssuanceRequest;
+import com.launchcatch.global.config.BacklogMetrics;
 import com.launchcatch.global.config.ClockConfig;
 import com.launchcatch.member.contract.MemberInfo;
 import com.launchcatch.member.contract.MemberQueryService;
 import com.launchcatch.member.contract.MemberStatus;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -50,12 +52,15 @@ public class CouponCommandService {
     private final CouponSequenceRecoveryService sequenceRecoveryService;
     private final CouponIssueBatcher batcher;
     private final CouponIssuanceMetrics issuanceMetrics;
+    private final BacklogMetrics backlogMetrics;
 
     private final AtomicInteger activeIssueRequests = new AtomicInteger();
 
     // 복구가 필요한 오류만 처리하며 정상 발급 결과를 기다리는 요청별 스레드는 만들지 않는다.
     private final ThreadPoolExecutor issuanceRecovery = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(2000), Thread.ofPlatform().name("coupon-http-recovery-", 0).factory());
+    // develop 과 같은 공통 지표의 워커 이름이다(-obs2 #1443)
+    static final String BACKLOG_NAME = "coupon.issue-recovery";
 
     @Value("${coupon.issue.batch.queue-capacity:2000}")
     private int requestCapacity = 2000;
@@ -154,7 +159,7 @@ public class CouponCommandService {
                         } catch (Throwable recoveryError) {
                             recovered.completeExceptionally(recoveryError);
                         }
-                    }, recovered));
+                    }, recovered, LocalDateTime.now(clock.withZone(ClockConfig.ZONE))));
                 } catch (java.util.concurrent.RejectedExecutionException rejected) {
                     recovered.completeExceptionally(original);
                 }
@@ -194,7 +199,25 @@ public class CouponCommandService {
                 .completeExceptionally(new CouponException(CouponErrorCode.ISSUANCE_BUSY)));
     }
 
-    private record RecoveryTask(Runnable action, CompletableFuture<CouponIssueResponse> result) implements Runnable {
+    // 공통 지표에 복구 대기열을 등록한다(-obs2 #1443). 이 버전은 생성자를 Lombok 이 만들어 빈이 준비된 뒤 등록한다.
+    @PostConstruct
+    void registerBacklogMetrics() {
+        backlogMetrics.worker(BACKLOG_NAME, this::recoveryQueueSize, this::oldestRecoveryQueuedAt);
+    }
+
+    // 복구 작업자를 기다리는 작업 수를 돌려준다(-obs2 #1443).
+    int recoveryQueueSize() {
+        return issuanceRecovery.getQueue().size();
+    }
+
+    // 복구 작업자를 가장 오래 기다린 작업이 대기열에 들어간 시각을 돌려주며 기다리는 작업이 없으면 null이다(-obs2 #1443).
+    LocalDateTime oldestRecoveryQueuedAt() {
+        return issuanceRecovery.getQueue().peek() instanceof RecoveryTask task ? task.queuedAt() : null;
+    }
+
+    // queuedAt 은 복구 대기열에 넣은 시각이다(-obs2 #1443).
+    private record RecoveryTask(Runnable action, CompletableFuture<CouponIssueResponse> result, LocalDateTime queuedAt)
+            implements Runnable {
         @Override
         public void run() {
             action.run();
