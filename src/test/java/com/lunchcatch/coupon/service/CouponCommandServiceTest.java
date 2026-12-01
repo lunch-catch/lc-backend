@@ -99,6 +99,7 @@ class CouponCommandServiceTest {
     @Mock CouponSequenceRecoveryService sequenceRecoveryService;
     @Mock CouponIssueBatcher batcher;
     @Mock CouponIssuanceMetrics issuanceMetrics;
+    @Mock com.lunchcatch.global.config.BacklogMetrics backlogMetrics;
     @Spy CouponProperties properties = CouponTestProperties.defaults();
     @InjectMocks CouponCommandService service;
 
@@ -439,7 +440,7 @@ class CouponCommandServiceTest {
             service = new CouponCommandService(CouponTestProperties.defaults(), repository, couponDailyLimitRepository, memberQuery,
                     new CouponQrImageEncoder(CouponTestProperties.defaults()),
                     Clock.fixed(Instant.parse("2026-10-10T03:00:00Z"), ZoneOffset.UTC), mock(CouponSoldOutNotificationService.class), mock(CouponSequenceService.class), mock(CouponSequenceRecoveryService.class),
-                    mock(CouponIssueBatcher.class), mock(CouponIssuanceMetrics.class));
+                    mock(CouponIssueBatcher.class), mock(CouponIssuanceMetrics.class), org.mockito.Mockito.mock(com.lunchcatch.global.config.BacklogMetrics.class));
         }
 
         @ParameterizedTest

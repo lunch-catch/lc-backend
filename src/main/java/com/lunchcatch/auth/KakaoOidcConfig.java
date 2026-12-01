@@ -2,6 +2,7 @@ package com.lunchcatch.auth;
 
 import static com.lunchcatch.auth.KakaoOAuth.REGISTRATION_ID;
 
+import com.lunchcatch.global.config.HttpClientLatencyHistogramHandler;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -32,6 +33,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 // 자동으로 채워 넣는다.
 @Configuration
 public class KakaoOidcConfig {
+
+    static final String KAKAO_AUTH_HOST = "kauth.kakao.com";
+    static final String KAKAO_API_HOST = "kapi.kakao.com";
 
     // ClientRegistration.ProviderDetails에도 issuer-uri를 꺼내는 방법이 있지만, application.yml에
     // 이미 우리가 적어둔 값(spring.security.oauth2.client.provider.kakao.issuer-uri)을 그대로
@@ -83,7 +87,10 @@ public class KakaoOidcConfig {
      * 유지된다 — 필터까지 다시 정의할 필요는 없다.
      */
     @Bean
-    public WebClient kakaoApiWebClient(WebClient.Builder builder) {
+    public WebClient kakaoApiWebClient(WebClient.Builder builder, HttpClientLatencyHistogramHandler clientMetrics) {
+        // 두 호스트의 실패 수를 기동 때 0 으로 만든다(#1274, -obs2 #1443)
+        clientMetrics.registerClient(KAKAO_AUTH_HOST);
+        clientMetrics.registerClient(KAKAO_API_HOST);
         return builder.build();
     }
 }

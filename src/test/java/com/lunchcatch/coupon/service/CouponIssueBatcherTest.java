@@ -40,7 +40,8 @@ class CouponIssueBatcherTest {
     private final CouponSequenceService sequenceService = mock(CouponSequenceService.class);
     private final CouponSoldOutNotificationService soldOutNotifications = mock(CouponSoldOutNotificationService.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-10-20T03:00:00Z"), ZoneOffset.ofHours(9));
-    private final CouponIssueBatcher batcher = new CouponIssueBatcher(CouponTestProperties.defaults(), batchService, sequenceService, soldOutNotifications, clock);
+    private final CouponIssueBatcher batcher = new CouponIssueBatcher(CouponTestProperties.defaults(), batchService, sequenceService, soldOutNotifications, clock,
+            org.mockito.Mockito.mock(com.lunchcatch.global.config.BacklogMetrics.class));
     private final CouponReservation reservation =
             new CouponReservation(81L, 1, "reservation");
     private final CouponIssueResponse response = new CouponIssueResponse(1001L, OffsetDateTime.now(clock));

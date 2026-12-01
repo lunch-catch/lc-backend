@@ -6,8 +6,10 @@ import com.lunchcatch.adserving.impression.entity.ImpressionLog;
 import com.lunchcatch.adserving.impression.entity.ImpressionLogId;
 import com.lunchcatch.adserving.impression.repository.ImpressionLogInsert.Row;
 import com.lunchcatch.adserving.impression.repository.ImpressionLogRepository;
+import com.lunchcatch.global.config.BacklogMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +45,8 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
 
     // 초당 1,000건의 10초 분량이다.
     static final int CAPACITY = 10_000;
+    // develop 의 노출 저장 워커와 같은 이름이다. 공통 지표의 꼬리표이자 기준 설정의 키다(-obs2 #1443)
+    static final String BACKLOG_NAME = "adserving.impression-write";
     static final int BATCH_SIZE = 500;
     static final Duration MAX_WAIT = Duration.ofMillis(200);
     static final Duration OFFER_TIMEOUT = Duration.ofMillis(100);
@@ -80,13 +84,14 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
 
     public ImpressionWriteBuffer(ImpressionLogRepository impressions, ImpressionCountRepository counts,
                                  ApplicationEventPublisher publisher, TransactionTemplate transactions,
-                                 MeterRegistry meterRegistry) {
+                                 MeterRegistry meterRegistry, BacklogMetrics backlogMetrics) {
         this.impressions = impressions;
         this.counts = counts;
         this.publisher = publisher;
         this.transactions = transactions;
         this.meterRegistry = meterRegistry;
         meterRegistry.gaugeCollectionSize(QUEUE_METRIC, List.of(), queue);
+        backlogMetrics.worker(BACKLOG_NAME, queue::size, this::oldestReceivedAt, CAPACITY);
     }
 
     // 큐가 차면 100ms 까지 기다리고 그래도 넣지 못하면 버리고 센다.
@@ -265,5 +270,11 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
     @FunctionalInterface
     interface Pause {
         void sleep(long millis) throws InterruptedException;
+    }
+
+    // 대기열의 맨 앞이 가장 오래 기다린 노출이다. 비었으면 null 이다(-obs2 #1443)
+    private LocalDateTime oldestReceivedAt() {
+        QueuedImpression head = queue.peek();
+        return head == null ? null : head.receivedAt();
     }
 }

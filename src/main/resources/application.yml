@@ -2,6 +2,11 @@ spring:
   application:
     name: lunchcatch
 
+  autoconfigure:
+    # Spring Boot 의 Lettuce 관측은 Valkey 명령 하나마다 관측을 만들어 무겁다. 명령 시간은 ValkeyConfig 의 Lettuce 자체 기록기가 남긴다(#1180, -obs2 #1443).
+    # 진단 회차에 붙이는 OpenTelemetry 에이전트의 Lettuce 계측도 이 관측이 없어야 Valkey 명령을 스팬으로 만든다
+    exclude: org.springframework.boot.data.redis.autoconfigure.observation.LettuceObservationAutoConfiguration
+
   profiles:
     # 아무도 프로필을 지정하지 않으면 local 로 본다. 배포와 테스트는 프로필을 직접 주므로 이 값이 덮인다
     default: local
@@ -51,6 +56,8 @@ spring:
       # 인스턴스 수와 DB 사양이 정해지면 다시 잡는다. 안쪽(풀)이 더 작아야 톰캣 스레드가
       # DB 를 기다리다 고갈되지 않는다. 최소를 최대와 같게 두지 않는 이유는, 새로 뜬 인스턴스가
       # 요청 하나 받기 전에 최대치를 먼저 잡아 가장 빡빡한 순간에 노는 커넥션이 생기기 때문이다
+      # 커넥션을 5초 넘게 쥐면 경고한다(#1167, -obs2 #1443). develop 과 같은 값이다
+      leak-detection-threshold: 5000
       maximum-pool-size: 8
       minimum-idle: 2
       # URL 에 붙이지 않고 여기서 준다. 어떤 URL 이 와도 값이 유지된다
@@ -141,7 +148,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info, prometheus
+        include: health, info, prometheus, threaddump
 
   endpoint:
     health:
