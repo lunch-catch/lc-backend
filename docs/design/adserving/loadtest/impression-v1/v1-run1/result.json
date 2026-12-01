@@ -1,0 +1,80 @@
+{
+ "name": "v1-run1",
+ "hold": [
+  1796092161334,
+  1796092461334
+ ],
+ "core": {
+  "/v1/impressions": {
+   "methods": [
+    "POST"
+   ],
+   "count": 360.916,
+   "errors": 113.913,
+   "p50": 2.81,
+   "p95": 3.22,
+   "p99": 3.97,
+   "tps": 1.2030533333333333,
+   "error_rate": 0.31562191756530605
+  },
+  "/v1/feed": {
+   "methods": [
+    "GET"
+   ],
+   "count": 4137.149,
+   "errors": 3600.397,
+   "p50": 5.306,
+   "p95": 11.322,
+   "p99": 13.063,
+   "tps": 13.790496666666668,
+   "error_rate": 0.870260413632673
+  }
+ },
+ "k6": {
+  "feed": {
+   "requests": 20452,
+   "failed": 19838,
+   "rate": 0.9699784862116174
+  },
+  "impression": {
+   "requests": 6140,
+   "failed": 5797,
+   "rate": 0.9441368078175896
+  }
+ },
+ "overrun": null,
+ "detail": {
+  "hikari_pending_max": 247.0,
+  "hikari_active_max": 16.0,
+  "hikari_timeout_inc": 4977.207,
+  "hikari_acquire_avg_ms": 599.932,
+  "hikari_usage_avg_ms": 46.025,
+  "mysql_commit_per_s": 116.313,
+  "mysql_insert_per_s": 229.49,
+  "mysql_threads_running_max": 16.0,
+  "app_cpu_avg": 0.746,
+  "app_cpu_max": 0.952,
+  "loadgen_cpu_max_pct": 7.889,
+  "http_5xx_inc": 4871.284,
+  "served_cards_inc": 56437.905,
+  "serve_log_failed_inc": 1396.677,
+  "serve_log_dropped_inc": null,
+  "impression_dispatch_backlog_max": null,
+  "impression_queue_max": null,
+  "impression_dropped_inc": null,
+  "impression_write_failed_inc": null,
+  "impression_write_lost_inc": null,
+  "relay_deduct_avg_s": null,
+  "relay_deduct_rows_per_s": null,
+  "rds_CPUUtilization": 52.393834644222906,
+  "rds_CPUCreditBalance": 0.0,
+  "valkey_lunchcatch-lt-cache-001_EngineCPUUtilization": 5.333333333333333,
+  "valkey_lunchcatch-lt-cache-001_CPUCreditBalance": 8.3843205,
+  "valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-002_EngineCPUUtilization": 3.932957185529373,
+  "valkey_lunchcatch-lt-cache-002_CPUCreditBalance": 8.110139216666667,
+  "valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded": 0.0
+ }
+}
