@@ -293,8 +293,13 @@ curl -fs localhost:8081/actuator/health/readiness" &
     seed
     ;;
   prepare|local-prepare)
-    loadgen 1200 "k6 run -q -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e BUSINESS_DATE=\$(TZ=Asia/Seoul date +%F) -e WAIT_SECONDS=900 \
-  loadtest/adserving/prepare.js 2>&1 | grep -E 'level=' || true"
+    out=$(loadgen 1200 "k6 run -q -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e BUSINESS_DATE=\$(TZ=Asia/Seoul date +%F) -e WAIT_SECONDS=900 \
+  loadtest/adserving/prepare.js 2>&1 | grep -E 'level=' || true") || true
+    printf '%s\n' "$out"
+    # k6 는 fail() 로도 0 으로 끝나 출력의 표시로 가른다(#1435). 실패한 채 측정하면 후보가 덜 적재된 회차가 valid 로 적힌다
+    if grep -q 'prepare-failed' <<< "$out" || ! grep -q '00:00 묶음이 끝났다' <<< "$out"; then
+      die "prepare 가 실패했다. 위의 prepare-step 줄이 실패한 단계와 원인이다"
+    fi
     ;;
   run|local-run)
     name="${2:?회차 이름을 준다}"; base="${3:?회원 시작 번호를 준다}"; rate=100; hold=5m
