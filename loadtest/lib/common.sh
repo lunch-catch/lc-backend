@@ -2781,7 +2781,8 @@ echo 'pyroscope 가 120초 안에 준비되지 않았다' >&2; exit 1" || die "�
 }
 pyroscope_down() {
   [ -z "${LOCAL:-}" ] || return 0
-  remote "$(instance monitoring)" 180 "cd /opt/$PROJECT/infra/observability && docker compose --profile profiling stop -t 110 pyroscope > /dev/null && echo 'pyroscope down'" \
+  # remote 는 실패하면 die 로 셸을 끝낸다. 내리기 실패는 경고로만 넘겨 진단 결과의 처리(캡처 뒤 종료 코드)를 지키게 서브셸에서 부른다
+  ( remote "$(instance monitoring)" 180 "cd /opt/$PROJECT/infra/observability && docker compose --profile profiling stop -t 110 pyroscope > /dev/null && echo 'pyroscope down'" ) \
     || echo "WARN: 진단 회차 뒤에 Pyroscope 를 내리지 못했다. 떠 있는 동안 모니터링 서버의 메모리를 더 쓴다" >&2
 }
 
