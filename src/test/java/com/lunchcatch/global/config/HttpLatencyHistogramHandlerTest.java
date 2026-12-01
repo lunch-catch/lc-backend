@@ -131,9 +131,12 @@ class HttpLatencyHistogramHandlerTest {
 
         Matcher le = Pattern.compile("histogram_seconds_bucket\\{[^}]*le=\"([0-9.]+)\"").matcher(registry.scrape());
         double smallest = Double.MAX_VALUE;
+        int buckets = 0;
         while (le.find()) {
             smallest = Math.min(smallest, Double.parseDouble(le.group(1)));
+            buckets++;
         }
+        assertThat(buckets).isPositive();
         assertThat(smallest).isGreaterThanOrEqualTo(0.005);
     }
 
