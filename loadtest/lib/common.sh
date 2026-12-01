@@ -2488,6 +2488,10 @@ after_run() {
       fi
       [ "$snap_rc" -eq 0 ] || { echo "SNAPSHOT-FAILED $name: 캡처가 $snap_rc 로 끝났다. 환경을 내리기 전에 같은 구간(--from $ws --to $he)으로 다시 찍는다"; return 4; }
       echo "captured $name"
+      # 진단 회차는 무효를 판정하지 않지만, 서버가 다시 떴으면 그 표본은 죽기 전까지만 담겨 알린다(#1433)
+      local again
+      again=$(restarted "$ws" "$we")
+      [ -z "$again" ] || echo "WARN: $name 의 구간에 서버가 다시 떴다. 프로파일과 트레이스는 다시 뜨기 전까지만 담겼을 수 있다:${again//$'\n'/ }" >&2
       # 프로파일링이 실패한 진단은 묶음이 빠졌을 수 있다. 캡처는 분석용으로 남기고 진단 절과 커밋은 건너뛴다. 실패는 run 이 5 로 낸다
       # 성공했으면 앞 시도의 실패 표식을 지운다. 실패 표식은 캡처 실패로 돌아가기 전에 이미 남겼다
       [ -n "${PROFILE_FAILED:-}" ] || [ -z "${SNAPSHOT_OUT:-}" ] || rm -f "$SNAPSHOT_OUT/$name/profile-failed.txt"
@@ -2504,7 +2508,7 @@ after_run() {
   # k6 가 목표 부하 구간 끝 전에 멈췄으면 유지 구간이 짧아 다른 회차와 견줄 수 없다
   [ "$we" -ge "$he" ] || invalid="$invalid
 k6 가 목표 부하 구간 끝 전에 멈췄다: window 끝 $we < hold 끝 $he"
-  invalid="$invalid$(loadgen_busy "$hs" "$he")$(cache_exhausted "$metrics_out")$(client_errors "$hs" "$he")"
+  invalid="$invalid$(loadgen_busy "$hs" "$he")$(cache_exhausted "$metrics_out")$(client_errors "$hs" "$he")$(restarted "$ws" "$we")"
   # 유효한 회차만 결과 문서에 적는다. 무효 회차와 캡처가 실패한 회차는 다시 잴 회차다
   [ -n "$invalid" ] || [ "$snap_rc" -ne 0 ] || record_result "$name" "$hs" "$he" "$metrics_out" "$out"
   rm -f "$metrics_out"
@@ -2565,6 +2569,29 @@ else:
   read -r pct n total codes over <<< "$out"
   [ "$over" != 1 ] \
     || printf '\n유지 구간의 4xx 응답이 %s%% 를 넘었다: %s%% (%s / %s, %s). 회원 대역과 시드를 본다' "$CLIENT_ERROR_MAX_PCT" "$pct" "$n" "$total" "$codes"
+}
+
+# 회차 구간에 API 서버나 배치 서버의 프로세스가 다시 떴으면 무효 사유를 출력한다(#1433).
+# 2026-12-01 #1088 v1 에서 메모리 부족으로 Java 가 회차마다 3~4번 죽고 컨테이너가 다시 떴는데, 판정이 이를 보지 않아 valid 로 적혔다.
+# 같은 수집 대상의 시작 시각이 바뀐 횟수를 센다. 확장으로 새로 뜬 서버는 새 계열이라 세지 않는다(확장과 교체는 scaling.txt 가 남긴다).
+# 다시 뜬 프로세스가 수집 간격 안에 또 죽으면 세지 못해 실제보다 적게 셀 수 있다
+restarted() {
+  local out
+  out=$(printf '%s
+' 'app_restarts sum(changes(process_start_time_seconds{job="app"}[$W]))' \
+      'batch_restarts sum(changes(process_start_time_seconds{job="batch"}[$W]))' | prom_metrics "$1" "$2" | python3 -c 'import sys, ast
+rows = dict(l.split(" ", 1) for l in sys.stdin.read().splitlines() if " " in l)
+for key, label in (("app_restarts", "API 서버"), ("batch_restarts", "배치 서버")):
+    v = ast.literal_eval(rows.get(key, "[]"))
+    print(label, int(v[0][1]) if v else "NA")') || out=""
+  if [ -z "$out" ] || grep -q ' NA$' <<< "$out"; then
+    # 표준 출력은 무효 사유로 모이므로 표준 오류에 쓴다
+    echo "WARN: 서버 프로세스의 시작 시각을 읽지 못해 다시 뜬 서버의 무효 조건을 판정하지 않았다" >&2
+  fi
+  while read -r who kind n; do
+    [ "$n" = NA ] || [ "$n" -eq 0 ] || printf '
+%s %s의 프로세스가 회차 구간에 %s 번 다시 떴다. 메모리 부족(dmesg 의 Out of memory)이나 기동 실패를 본다' "$who" "$kind" "$n"
+  done <<< "$out"
 }
 
 cache_exhausted() {
