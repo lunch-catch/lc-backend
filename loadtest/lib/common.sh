@@ -83,6 +83,12 @@ instances() {
 # 그 전에 켜면 ASG 가 ELB 헬스 체크로 그 서버를 바꾸고, 새로 뜬 서버에는 switch 가 넣은 설정이 없다.
 # 상한을 넘기면 교체를 켜지 않은 채 멈춘다. 켜 두면 바로 그 서버가 바뀐다
 APP_HEALTHY_TIMEOUT=120
+#
+# 다시 띄우는 동안 멈추는 오토스케일링 프로세스다(#1427). 교체(ReplaceUnhealthy)만 멈추면 헬스체크(HealthCheck)는 계속 돌아,
+# 다시 뜨는 동안 ELB 헬스체크가 실패한 서버를 비정상으로 표시해 둔다. 교체를 켜는 순간 그 서버가 바뀐다(2026-12-01 v1 reset).
+# 둘을 함께 멈추고 함께 켠다. 낱말을 나눠 넘기려고 따옴표 없이 쓴다
+#
+SCALING_PAUSE="HealthCheck ReplaceUnhealthy"
 resume_replace_when_healthy() {
   local apps="$1" tg deadline id state bad
   # 볼 서버가 없으면 healthy 를 확인한 것이 아니다. 교체를 켜지 않고 멈춘다
@@ -98,10 +104,20 @@ resume_replace_when_healthy() {
       [ "$state" = healthy ] || bad="$bad $id($state)"
     done
     [ -n "$bad" ] || break
-    [ "$(date +%s)" -lt "$deadline" ] || die "대상 그룹에서 ${APP_HEALTHY_TIMEOUT}초 안에 healthy 가 되지 않은 API 서버가 있다:$bad. 교체(ReplaceUnhealthy)는 멈춘 채 둔다. 서버를 확인한 뒤 aws autoscaling resume-processes --auto-scaling-group-name $PROJECT-app --scaling-processes ReplaceUnhealthy 로 켠다"
+    [ "$(date +%s)" -lt "$deadline" ] || die "대상 그룹에서 ${APP_HEALTHY_TIMEOUT}초 안에 healthy 가 되지 않은 API 서버가 있다:$bad. 교체(ReplaceUnhealthy)는 멈춘 채 둔다. 서버를 확인한 뒤 aws autoscaling resume-processes --auto-scaling-group-name $PROJECT-app --scaling-processes $SCALING_PAUSE 로 켠다"
     sleep 5
   done
-  aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+  # 대상 그룹에서 healthy 를 확인했다. 그 전에 그룹이 비정상으로 표시해 둔 서버가 있으면 되돌린다. 남겨 두면 켜는 순간 바뀐다(#1427)
+  for id in $apps; do
+    state=$(aws autoscaling describe-auto-scaling-instances --instance-ids "$id" \
+      --query 'AutoScalingInstances[0].HealthStatus' --output text 2> /dev/null || echo unknown)
+    if [ "$state" = UNHEALTHY ]; then
+      echo "health $id 가 그룹에 비정상으로 남아 있어 정상으로 되돌린다(대상 그룹은 healthy)"
+      aws autoscaling set-instance-health --instance-id "$id" --health-status Healthy
+    fi
+  done
+  # shellcheck disable=SC2086
+  aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
 }
 
 # 스크립트를 base64 로 실어 bash 로 돌린다. AWS-RunShellScript 는 sh 로 돌고 따옴표가 섞이면 깨진다
@@ -260,7 +276,8 @@ $DB_ENV
 mysql -N <<'SQL'
 $RECREATE_DATABASE
 SQL"
-  aws autoscaling suspend-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+  # shellcheck disable=SC2086
+  aws autoscaling suspend-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
   pids=""; rc=0
   for id in $apps $batches; do
     echo "restart $id"
@@ -278,7 +295,8 @@ curl -fs localhost:8081/actuator/health/readiness" &
   done
   # 다시 띄우지 못한 서버가 있으면 ASG 가 바꾸도록 교체를 바로 켜고 실패로 끝난다. 모두 떴으면 대상 그룹 healthy 를 기다린 뒤 켠다
   if [ "$rc" -ne 0 ]; then
-    aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes ReplaceUnhealthy
+    # shellcheck disable=SC2086
+    aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
     die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
   fi
   resume_replace_when_healthy "$apps"
