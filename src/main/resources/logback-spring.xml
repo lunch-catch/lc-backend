@@ -84,12 +84,16 @@
              그래서 맞바꿈을 뒤집는다. 로그를 잃느니 느려지겠다에서, 느려지느니 로그를
              버리겠다로 간다. 버려도 건수는 coupon_issue_results_total 이 정확히 센다.
 
-             queueSize 는 1024 에서 8192 로 올린다. 버리는 것은 마지막 수단이고, 순간의
-             폭주는 큐가 흡수하는 것이 낫다. 이벤트는 인코딩 전 객체라 한 건이 가볍다.
+             queueSize 는 1024 에서 8192 로 올렸다가 2048 로 내린다.
+             큐는 앱이 쓸 힙을 대가로 한다(Logback AsyncAppender 문서). 2026-12-01 부하 시험에서
+             API 서버(t3.small) 가 과부하로 서버 메모리를 다 써 커널이 Java 를 죽였고, 그동안 실패
+             로그(WARN, ERROR)가 초당 100건 넘게 나왔다. 예외를 붙든 이벤트는 가볍지 않아, 한 건을 약 10KB 로
+             어림하면 8192 건이 다 찼을 때 약 80MiB 를 쥔다. 큐가 실제로 얼마나 차는지는 재지 못했다.
+             neverBlock 이 있어 큐가 작아져도 요청 스레드는 막히지 않고 버린다.
         -->
         <appender name="ASYNC_JSON" class="ch.qos.logback.classic.AsyncAppender">
             <appender-ref ref="JSON_CONSOLE"/>
-            <queueSize>8192</queueSize>
+            <queueSize>2048</queueSize>
             <!-- 0 이면 자리가 모자랄 때 INFO 이하를 미리 버리지 않는다 -->
             <discardingThreshold>0</discardingThreshold>
             <neverBlock>true</neverBlock>
