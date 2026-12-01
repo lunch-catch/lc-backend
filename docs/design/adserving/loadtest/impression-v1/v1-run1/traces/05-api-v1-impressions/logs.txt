@@ -1,3 +1,3 @@
-트레이스 56a6514b71a80c0f097fec99a4dfefae 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "56a6514b71a80c0f097fec99a4dfefae"
+트레이스 5239c79b09831f8effd39e0edb63a2c0 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "5239c79b09831f8effd39e0edb63a2c0"
 
-{"@timestamp":"2026-12-01T11:30:30.604301537+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=6648","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-136","level":"INFO","level_value":20000,"trace_id":"56a6514b71a80c0f097fec99a4dfefae","method":"POST","uri":"/v1/impressions","clientIp":"43.201.46.206","service":"launchcatch","version":"c683f465522240ef4a0e27375822cd9c41809cc6"}
+{"@timestamp":"2026-12-01T13:09:31.830180157+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=3095","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-78","level":"INFO","level_value":20000,"trace_id":"5239c79b09831f8effd39e0edb63a2c0","method":"POST","uri":"/v1/impressions","clientIp":"3.38.104.77","service":"launchcatch","version":"c683f465522240ef4a0e27375822cd9c41809cc6"}

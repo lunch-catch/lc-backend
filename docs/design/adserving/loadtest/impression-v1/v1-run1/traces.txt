@@ -1,7 +1,7 @@
 번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
-1	traces/01-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	14.9	14700.3	3bf7cd450d7633200a727ae8bda3998f
-2	traces/02-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	14.9	13849.5	c6622e777b28b6b4ff6f7d1eab14ad69
-3	traces/03-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	14.9	13404.8	6cbc3b13f1898340f53a928a6b45171d
-4	traces/04-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	4.89	8684.9	879064b3b7fd2cd20ac725e93368bac2
-5	traces/05-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	4.89	6667.7	56a6514b71a80c0f097fec99a4dfefae
-6	traces/06-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	4.89	3410.5	4fc1d367c5eddffef4a23c39e7e88b39
+1	traces/01-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	17.7	16407.1	0c165f3aae251cba07e6e2dd91d09aff
+2	traces/02-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	17.7	15606.8	0230914d51ac0968039d2230d90e8367
+3	traces/03-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	17.7	15594.3	4bba51a28683c798f7258c9bc1d3adad
+4	traces/04-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	6.77	3096.7	3e4d5012f84e68b9f71782d8b3d1abe4
+5	traces/05-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	6.77	3096.2	5239c79b09831f8effd39e0edb63a2c0
+6	traces/06-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	6.77	3088.3	77f51d10be51f10ffb6aa433bc25fafb
