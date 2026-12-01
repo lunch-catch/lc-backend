@@ -173,6 +173,60 @@ version_bands() {
   esac
 }
 
+#
+# 배치 서버 안에서 그날 00:00 묶음을 다시 돌리고 끝날 때까지 기다린다(#1441). prepare.js 와 같은 일이다.
+# 인자는 앱 주소, 영업일, 기다릴 초다. JWT_SECRET 은 환경 변수로 받는다(인자는 프로세스 목록에 보인다)
+#
+IFS= read -r -d '' PREPARE_PY <<'PY' || true
+import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+base, day, wait = sys.argv[1], sys.argv[2], int(sys.argv[3])
+admin = 30000001
+def b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+now = int(time.time())
+head = b64(json.dumps({'alg': 'HS256', 'typ': 'JWT'}).encode())
+body = b64(json.dumps({'sub': str(admin), 'role': 'SUPER_ADMIN', 'iat': now, 'exp': now + 3600}).encode())
+sig = b64(hmac.new(os.environ['JWT_SECRET'].encode(), f'{head}.{body}'.encode(), hashlib.sha256).digest())
+cookie = f'adminAccessToken={head}.{body}.{sig}'
+def call(method, path):
+    req = urllib.request.Request(base + path, method=method, headers={'Cookie': cookie})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except OSError as e:
+        return 0, str(e).encode()
+def items(raw):
+    try:
+        return json.loads(raw).get('data', {}).get('items', []) or []
+    except ValueError:
+        return []
+def fail(reason):
+    st, raw = call('GET', f'/v1/admin/batch-executions?from={day}&to={day}&status=FAILED')
+    rows = items(raw) if st == 200 else []
+    if not rows:
+        print(f'prepare-step 실패한 실행 행을 읽지 못했다: {st}')
+    for row in rows:
+        print(f"prepare-step {row.get('jobName')} {row.get('failureReason')}")
+    print(f'prepare-failed {reason}')
+    sys.exit(1)
+st, raw = call('POST', f'/v1/admin/batch-executions/DAILY_0000/{day}:retry')
+if st != 202:
+    fail(f'재실행 접수 실패: {st} {raw[:200]!r}')
+for waited in range(5, wait + 5, 5):
+    time.sleep(5)
+    st, raw = call('GET', f'/v1/admin/batch-executions?from={day}&to={day}&jobName=DAILY_0000')
+    rows = items(raw) if st == 200 else []
+    status = rows[0].get('status') if rows else 'UNKNOWN'
+    if status == 'SUCCESS':
+        print(f'00:00 묶음이 끝났다({waited}초)')
+        sys.exit(0)
+    if status == 'FAILED':
+        fail(f"00:00 묶음이 실패했다: {rows[0].get('failureReason')}")
+fail(f'{wait}초 안에 00:00 묶음이 끝나지 않았다')
+PY
+
 case "${LOCAL:+local-}${1:-}" in
   plan|local-plan)
     # 측정 계획의 다음 걸음 하나를 간다. 상태와 멈춤은 공통의 run_plan 이 갖는다(#1307)
@@ -293,8 +347,25 @@ curl -fs localhost:8081/actuator/health/readiness" &
     seed
     ;;
   prepare|local-prepare)
-    out=$(loadgen 1200 "k6 run -q -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e BUSINESS_DATE=\$(TZ=Asia/Seoul date +%F) -e WAIT_SECONDS=900 \
+    if [ -n "${LOCAL:-}" ]; then
+      out=$(loadgen 1200 "k6 run -q -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e BUSINESS_DATE=\$(TZ=Asia/Seoul date +%F) -e WAIT_SECONDS=900 \
   loadtest/adserving/prepare.js 2>&1 | grep -E 'level=' || true") || true
+    else
+      #
+      # 부하 시험 환경은 배치 서버 안에서 그 서버에 재실행을 부른다(#1441). ALB 로 부르면 요청을 받은 API 서버가 묶음을 직접
+      # 돌리는 옛 버전(v1 ~ v3c)이 있어, 요청용 시간 제한(--app-env 의 쿼리 5초)에 묶음이 걸린다. 2026-12-01 v3c 에서
+      # 후보 예약액 UPDATE 500건 묶음이 5초 만에 취소돼 세 번 모두 실패했다. 운영의 00:00 묶음은 배치 서버가 배치용 제한으로 돈다.
+      # 부하 생성기에서 배치 서버로는 보안 그룹이 닫혀 있어 배치 서버에서 localhost 로 부른다. 배치 서버에 k6 가 없어 prepare.js 와
+      # 같은 일을 python 으로 한다(PREPARE_PY). 출력의 표시(prepare-step, prepare-failed, 끝났다)는 prepare.js 와 같다
+      #
+      batch=$(instances batch | awk '{print $1}') || die "배치 서버를 찾지 못했다"
+      [ -n "$batch" ] || die "떠 있는 배치 서버가 없다"
+      out=$(remote "$batch" 1200 "cat > /tmp/lt-prepare.py <<'PY'
+$PREPARE_PY
+PY
+JWT=\$(docker inspect $PROJECT --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^JWT_SECRET=//p')
+JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia/Seoul date +%F) 900") || true
+    fi
     printf '%s\n' "$out"
     # k6 는 fail() 로도 0 으로 끝나 출력의 표시로 가른다(#1435). 실패한 채 측정하면 후보가 덜 적재된 회차가 valid 로 적힌다
     if grep -q 'prepare-failed' <<< "$out" || ! grep -q '00:00 묶음이 끝났다' <<< "$out"; then
