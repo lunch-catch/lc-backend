@@ -11,6 +11,7 @@ import com.lunchcatch.global.config.ClockConfig;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,9 +27,28 @@ public class EventLogWriter {
         this.clock = clock;
     }
 
-    @Transactional
-    public EventWriteResult write(EventRecord record) {
-        return writeValidated(List.of(record));
+    /*
+     * 퍼널 기록기가 모은 묶음을 문장 하나로 넣는다(#1429). 문장 하나가 커밋 하나라 트랜잭션을 따로 열지 않는다.
+     * 식별자 조합이 틀린 이벤트는 그것만 빼고 센다. 묶음 전체를 거절하면 맞는 이벤트까지 잃는다.
+     */
+    public BatchResult writeBatch(List<EventRecord> records) {
+        Instant receivedAt = clock.instant();
+        List<EventLogEntry> entries = new ArrayList<>(records.size());
+        for (EventRecord record : records) {
+            if (isValid(record)) {
+                entries.add(toEntry(record, receivedAt));
+            }
+        }
+        int invalid = records.size() - entries.size();
+        if (entries.isEmpty()) {
+            return new BatchResult(0, 0, invalid);
+        }
+        int inserted = repository.insertIgnoringDuplicates(entries);
+        return new BatchResult(inserted, entries.size() - inserted, invalid);
+    }
+
+    // 묶음 하나를 넣은 결과다. duplicated 는 같은 event_id 가 있어 넣지 않은 수이고 invalid 는 식별자 조합이 틀려 뺀 수다
+    public record BatchResult(int inserted, int duplicated, int invalid) {
     }
 
     @Transactional
@@ -74,6 +94,15 @@ public class EventLogWriter {
         validateTarget(record);
         validateWish(record);
         validateCoupon(record);
+    }
+
+    private boolean isValid(EventRecord record) {
+        try {
+            validate(record);
+            return true;
+        } catch (AnalyticsException invalid) {
+            return false;
+        }
     }
 
     private void validateMember(EventRecord record) {

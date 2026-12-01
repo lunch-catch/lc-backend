@@ -3,6 +3,8 @@ package com.lunchcatch.analytics.event.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -63,8 +65,8 @@ class EventLogWriterTest {
     void 같은_이벤트_식별자가_있으면_중복으로_센다() {
         when(repository.insert(any())).thenReturn(false);
 
-        EventWriteResult result = writer.write(screenEvent(
-                EventType.MAP_VIEW, RECEIVED_AT.minusSeconds(1), null, null, null));
+        EventWriteResult result = writer.write(List.of(screenEvent(
+                EventType.MAP_VIEW, RECEIVED_AT.minusSeconds(1), null, null, null)));
 
         assertThat(result).isEqualTo(new EventWriteResult(0, 1));
     }
@@ -82,7 +84,7 @@ class EventLogWriterTest {
     void 지도_조회에_대상_식별자가_있으면_거절한다() {
         EventRecord record = screenEvent(EventType.MAP_VIEW, RECEIVED_AT, 12L, 3L, null);
 
-        assertInvalidRequest(() -> writer.write(record));
+        assertInvalidRequest(() -> writer.write(List.of(record)));
         verifyNoInteractions(repository);
     }
 
@@ -91,7 +93,7 @@ class EventLogWriterTest {
         when(repository.insert(any())).thenReturn(true);
         EventRecord record = screenEvent(EventType.WISHLIST_VIEW, RECEIVED_AT, null, null, 31L);
 
-        EventWriteResult result = writer.write(record);
+        EventWriteResult result = writer.write(List.of(record));
 
         assertThat(result).isEqualTo(new EventWriteResult(1, 0));
     }
@@ -103,7 +105,7 @@ class EventLogWriterTest {
                 EVENT_ID, EventType.ISSUE_OPEN, RECEIVED_AT, null, null, null,
                 null, null, 41L, null);
 
-        EventWriteResult result = writer.write(record);
+        EventWriteResult result = writer.write(List.of(record));
 
         assertThat(result.accepted()).isEqualTo(1);
     }
@@ -113,9 +115,54 @@ class EventLogWriterTest {
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("db unavailable");
         when(repository.insert(any())).thenThrow(failure);
 
-        assertThatThrownBy(() -> writer.write(
-                screenEvent(EventType.MAP_VIEW, RECEIVED_AT, null, null, null)))
+        assertThatThrownBy(() -> writer.write(List.of(
+                screenEvent(EventType.MAP_VIEW, RECEIVED_AT, null, null, null))))
                 .isSameAs(failure);
+    }
+
+    @Test
+    void 묶음을_한_번에_넣고_넣지_못한_행을_중복으로_센다() {
+        when(repository.insertIgnoringDuplicates(anyList())).thenReturn(2);
+        List<EventRecord> batch = List.of(impression(), impression(), impression());
+
+        EventLogWriter.BatchResult result = writer.writeBatch(batch);
+
+        assertThat(result).isEqualTo(new EventLogWriter.BatchResult(2, 1, 0));
+        verify(repository).insertIgnoringDuplicates(argThat(entries -> entries.size() == 3));
+    }
+
+    @Test
+    void 묶음에_식별자_조합이_틀린_이벤트가_있으면_그것만_빼고_넣는다() {
+        when(repository.insertIgnoringDuplicates(anyList())).thenReturn(2);
+        EventRecord invalid = screenEvent(EventType.POSTER_OPEN, RECEIVED_AT, 12L, null, null);
+
+        EventLogWriter.BatchResult result = writer.writeBatch(List.of(impression(), invalid, impression()));
+
+        assertThat(result).isEqualTo(new EventLogWriter.BatchResult(2, 0, 1));
+        verify(repository).insertIgnoringDuplicates(argThat(entries -> entries.size() == 2));
+    }
+
+    @Test
+    void 묶음이_모두_틀리면_저장소를_부르지_않는다() {
+        EventRecord invalid = screenEvent(EventType.POSTER_OPEN, RECEIVED_AT, 12L, null, null);
+
+        EventLogWriter.BatchResult result = writer.writeBatch(List.of(invalid));
+
+        assertThat(result).isEqualTo(new EventLogWriter.BatchResult(0, 0, 1));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void 묶음_저장이_실패하면_전파한다() {
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("db unavailable");
+        when(repository.insertIgnoringDuplicates(anyList())).thenThrow(failure);
+
+        assertThatThrownBy(() -> writer.writeBatch(List.of(impression()))).isSameAs(failure);
+    }
+
+    private EventRecord impression() {
+        return new EventRecord(UUID.randomUUID(), EventType.IMPRESSION, RECEIVED_AT, 7L, 11L, 13L,
+                UUID.randomUUID(), null, null, null);
     }
 
     private EventRecord screenEvent(

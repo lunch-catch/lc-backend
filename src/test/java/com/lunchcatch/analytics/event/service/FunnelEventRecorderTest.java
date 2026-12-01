@@ -2,40 +2,42 @@ package com.lunchcatch.analytics.event.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.lunchcatch.analytics.event.EventRecord;
 import com.lunchcatch.analytics.event.EventType;
-import com.lunchcatch.analytics.event.EventWriteResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.MDC;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class FunnelEventRecorderTest {
 
-    private static final Executor CALLER = Runnable::run;
+    private static final Duration SHORT_FLUSH = Duration.ofMillis(20);
 
     @Mock
     private EventLogWriter writer;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final AtomicLong nanos = new AtomicLong();
+    private final List<Duration> slept = new ArrayList<>();
 
     private static EventRecord record() {
         return new EventRecord(UUID.randomUUID(), EventType.IMPRESSION, Instant.parse("2026-10-17T00:30:15Z"),
@@ -46,9 +48,18 @@ class FunnelEventRecorderTest {
         return registry.counter("analytics_funnel_event_total", "result", result).count();
     }
 
+    // 스레드를 띄우지 않고 테스트가 processNext 로 한 묶음씩 돌린다. 쉬는 시간은 가짜 시계를 그만큼 민다
+    private FunnelEventRecorder manual(int batchSize) {
+        return new FunnelEventRecorder(writer, registry, batchSize, SHORT_FLUSH, FunnelEventRecorder.Timing.DEFAULT,
+                duration -> {
+                    slept.add(duration);
+                    nanos.addAndGet(duration.toNanos());
+                }, nanos::get, false);
+    }
+
     @Test
     void 기록_전에도_결과_라벨마다_카운터가_0으로_있다() {
-        new FunnelEventRecorder(writer, registry, CALLER);
+        manual(200);
 
         for (String result : List.of("recorded", "duplicate", "rejected", "failed")) {
             assertThat(registry.get("analytics_funnel_event_total").tag("result", result).counter().count())
@@ -57,141 +68,158 @@ class FunnelEventRecorderTest {
     }
 
     @Test
-    void 기록에_성공하면_recorded로_센다() {
-        when(writer.write(any(EventRecord.class))).thenReturn(new EventWriteResult(1, 0));
+    void 모인_이벤트를_묶음_하나로_쓴다() throws Exception {
+        when(writer.writeBatch(anyList())).thenReturn(new EventLogWriter.BatchResult(3, 0, 0));
+        FunnelEventRecorder recorder = manual(200);
+        List<EventRecord> records = List.of(record(), record(), record());
+        records.forEach(recorder::record);
 
-        new FunnelEventRecorder(writer, registry, CALLER).record(record());
+        recorder.processNext();
 
-        assertThat(count("recorded")).isEqualTo(1);
+        verify(writer).writeBatch(records);
+        assertThat(count("recorded")).isEqualTo(3);
     }
 
     @Test
-    void 이미_있는_이벤트면_duplicate로_센다() {
-        when(writer.write(any(EventRecord.class))).thenReturn(new EventWriteResult(0, 1));
+    void 묶음_크기를_넘는_이벤트는_다음_묶음으로_넘긴다() throws Exception {
+        when(writer.writeBatch(anyList())).thenReturn(new EventLogWriter.BatchResult(2, 0, 0),
+                new EventLogWriter.BatchResult(1, 0, 0));
+        FunnelEventRecorder recorder = manual(2);
+        for (int i = 0; i < 3; i++) {
+            recorder.record(record());
+        }
 
-        new FunnelEventRecorder(writer, registry, CALLER).record(record());
+        recorder.processNext();
+        recorder.processNext();
 
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EventRecord>> batches = ArgumentCaptor.forClass(List.class);
+        verify(writer, times(2)).writeBatch(batches.capture());
+        assertThat(batches.getAllValues()).extracting(List::size).containsExactly(2, 1);
+    }
+
+    @Test
+    void 넣은_행과_중복과_틀린_이벤트를_결과대로_센다() throws Exception {
+        when(writer.writeBatch(anyList())).thenReturn(new EventLogWriter.BatchResult(2, 1, 1));
+        FunnelEventRecorder recorder = manual(200);
+        for (int i = 0; i < 4; i++) {
+            recorder.record(record());
+        }
+
+        recorder.processNext();
+
+        assertThat(count("recorded")).isEqualTo(2);
         assertThat(count("duplicate")).isEqualTo(1);
-        assertThat(count("recorded")).isZero();
-    }
-
-    @Test
-    void 기록이_실패해도_예외를_밖으로_던지지_않고_failed로_센다() {
-        when(writer.write(any(EventRecord.class))).thenThrow(new IllegalStateException("db down"));
-        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry, CALLER);
-
-        assertThatCode(() -> recorder.record(record())).doesNotThrowAnyException();
-
         assertThat(count("failed")).isEqualTo(1);
     }
 
     @Test
-    void 실행기가_거절하면_예외를_밖으로_던지지_않고_rejected로_센다() {
-        Executor rejecting = task -> {
-            throw new RejectedExecutionException("queue full");
-        };
-        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry, rejecting);
+    void 쓰기가_실패하면_1초와_2초를_쉬고_다시_쓴다() throws Exception {
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("db down");
+        when(writer.writeBatch(anyList())).thenThrow(failure, failure)
+                .thenReturn(new EventLogWriter.BatchResult(1, 0, 0));
+        FunnelEventRecorder recorder = manual(200);
+        recorder.record(record());
 
-        assertThatCode(() -> recorder.record(record())).doesNotThrowAnyException();
+        recorder.processNext();
 
-        assertThat(count("rejected")).isEqualTo(1);
+        verify(writer, times(3)).writeBatch(anyList());
+        assertThat(slept).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(2));
+        assertThat(count("recorded")).isEqualTo(1);
+        assertThat(count("failed")).isZero();
     }
 
     @Test
-    void 큐가_차면_넘치는_이벤트를_버리고_발행한_쪽은_막히지_않는다() throws Exception {
-        CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch started = new CountDownLatch(1);
-        when(writer.write(any(EventRecord.class))).thenAnswer(call -> {
-            started.countDown();
-            release.await(5, TimeUnit.SECONDS);
-            return new EventWriteResult(1, 0);
+    void 세_번_모두_실패하면_예외를_던지지_않고_묶음의_건수만큼_failed로_센다() {
+        when(writer.writeBatch(anyList())).thenThrow(new DataAccessResourceFailureException("db down"));
+        FunnelEventRecorder recorder = manual(200);
+        recorder.record(record());
+        recorder.record(record());
+
+        assertThatCode(recorder::processNext).doesNotThrowAnyException();
+
+        verify(writer, times(3)).writeBatch(anyList());
+        assertThat(count("failed")).isEqualTo(2);
+    }
+
+    @Test
+    void 첫_시도부터_10초가_지나면_다시_쓰지_않는다() throws Exception {
+        when(writer.writeBatch(anyList())).thenAnswer(call -> {
+            nanos.addAndGet(Duration.ofMillis(9_500).toNanos());
+            throw new DataAccessResourceFailureException("query timeout");
         });
-        ThreadPoolExecutor bounded = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.AbortPolicy());
-        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry, bounded);
-
-        recorder.record(record());
-        started.await(5, TimeUnit.SECONDS);
-        recorder.record(record());
+        FunnelEventRecorder recorder = manual(200);
         recorder.record(record());
 
-        assertThat(count("rejected")).isEqualTo(1);
-        release.countDown();
-        bounded.shutdown();
-        assertThat(bounded.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        recorder.processNext();
+
+        verify(writer, times(1)).writeBatch(anyList());
+        assertThat(slept).isEmpty();
+        assertThat(count("failed")).isEqualTo(1);
     }
 
     @Test
-    void 종료하면_실행기를_닫는다() {
-        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry);
+    void 대기열이_차면_넘치는_이벤트를_버리고_rejected로_센다() {
+        FunnelEventRecorder recorder = manual(200);
+
+        for (int i = 0; i < FunnelEventRecorder.QUEUE_CAPACITY + 1; i++) {
+            recorder.record(record());
+        }
+
+        assertThat(count("rejected")).isEqualTo(1);
+        verify(writer, never()).writeBatch(anyList());
+    }
+
+    @Test
+    void 종료하면_모아_둔_이벤트를_모두_쓰고_그_뒤의_이벤트는_받지_않는다() {
+        List<EventRecord> written = new CopyOnWriteArrayList<>();
+        when(writer.writeBatch(anyList())).thenAnswer(call -> {
+            List<EventRecord> batch = call.getArgument(0);
+            written.addAll(batch);
+            return new EventLogWriter.BatchResult(batch.size(), 0, 0);
+        });
+        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry, 200, Duration.ofSeconds(1),
+                FunnelEventRecorder.Timing.DEFAULT, duration -> { }, System::nanoTime, true);
+        for (int i = 0; i < 5; i++) {
+            recorder.record(record());
+        }
 
         recorder.shutdown();
         recorder.record(record());
 
+        assertThat(written).hasSize(5);
+        assertThat(count("recorded")).isEqualTo(5);
         assertThat(count("rejected")).isEqualTo(1);
     }
 
     @Test
-    void 기록하는_동안_부른_쪽의_MDC가_보인다() throws Exception {
-        AtomicReference<String> seen = new AtomicReference<>();
-        when(writer.write(any(EventRecord.class))).thenAnswer(call -> {
-            seen.set(MDC.get("trace_id"));
-            return new EventWriteResult(1, 0);
+    void 종료할_때_상한_안에_쓰지_못한_이벤트는_failed로_센다() throws Exception {
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(writer.writeBatch(anyList())).thenAnswer(call -> {
+            writing.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return new EventLogWriter.BatchResult(1, 0, 0);
         });
-        ExecutorService worker = Executors.newSingleThreadExecutor();
-        try {
-            MDC.put("trace_id", "request-trace");
-            new FunnelEventRecorder(writer, registry, worker).record(record());
-            MDC.clear();
+        FunnelEventRecorder.Timing shortDrain = new FunnelEventRecorder.Timing(
+                FunnelEventRecorder.Timing.DEFAULT.retryDelays(), FunnelEventRecorder.Timing.DEFAULT.retryDeadline(),
+                Duration.ofMillis(100));
+        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry, 1, SHORT_FLUSH, shortDrain,
+                duration -> { }, System::nanoTime, true);
+        recorder.record(record());
+        recorder.record(record());
+        recorder.record(record());
+        assertThat(writing.await(5, TimeUnit.SECONDS)).isTrue();
 
-            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
-            assertThat(seen.get()).isEqualTo("request-trace");
-        } finally {
-            MDC.clear();
-            worker.shutdownNow();
-        }
-    }
+        recorder.shutdown();
+        release.countDown();
 
-    @Test
-    void 기록이_끝나면_실행한_스레드의_MDC를_되돌린다() throws Exception {
-        when(writer.write(any(EventRecord.class))).thenReturn(new EventWriteResult(1, 0));
-        ExecutorService worker = Executors.newSingleThreadExecutor();
-        try {
-            worker.submit(() -> MDC.put("trace_id", "worker-trace")).get(5, TimeUnit.SECONDS);
-            MDC.put("trace_id", "request-trace");
-            new FunnelEventRecorder(writer, registry, worker).record(record());
-            MDC.clear();
-
-            assertThat(worker.submit(() -> MDC.get("trace_id")).get(5, TimeUnit.SECONDS)).isEqualTo("worker-trace");
-        } finally {
-            MDC.clear();
-            worker.shutdownNow();
-        }
-    }
-
-    @Test
-    void 부른_쪽의_MDC가_비어_있으면_실행한_스레드에_남은_값을_쓰지_않는다() throws Exception {
-        AtomicReference<String> seen = new AtomicReference<>("not-called");
-        when(writer.write(any(EventRecord.class))).thenAnswer(call -> {
-            seen.set(MDC.get("trace_id"));
-            return new EventWriteResult(1, 0);
-        });
-        ExecutorService worker = Executors.newSingleThreadExecutor();
-        try {
-            worker.submit(() -> MDC.put("trace_id", "stale-trace")).get(5, TimeUnit.SECONDS);
-            MDC.clear();
-            new FunnelEventRecorder(writer, registry, worker).record(record());
-
-            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
-            assertThat(seen.get()).isNull();
-        } finally {
-            worker.shutdownNow();
-        }
+        assertThat(count("failed")).isGreaterThanOrEqualTo(1);
     }
 
     /*
-     * 퍼널 기록 스레드는 데몬이어야 한다. 아니면 이 풀이 JVM 종료를 붙잡아, 배포 때 프로세스가
-     * 내려가지 않는다. 이름을 붙이는 것은 스레드 덤프에서 이 풀을 가려내려는 것이다.
+     * 퍼널 기록 스레드는 데몬이어야 한다. 아니면 이 스레드가 JVM 종료를 붙잡아, 배포 때 프로세스가
+     * 내려가지 않는다. 이름을 붙이는 것은 스레드 덤프에서 이 스레드를 가려내려는 것이다.
      */
     @Test
     void 기록_스레드는_데몬이고_번호가_붙는다() {
