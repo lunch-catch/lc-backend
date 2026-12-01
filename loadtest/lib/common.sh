@@ -2588,6 +2588,8 @@ for key, label in (("app_restarts", "API 서버"), ("batch_restarts", "배치 �
     # 표준 출력은 무효 사유로 모이므로 표준 오류에 쓴다
     echo "WARN: 서버 프로세스의 시작 시각을 읽지 못해 다시 뜬 서버의 무효 조건을 판정하지 않았다" >&2
   fi
+  # 읽지 못해 비었으면 빈 줄 하나를 읽어 이름과 횟수가 없는 사유를 내므로 여기서 끝낸다
+  [ -n "$out" ] || return 0
   while read -r who kind n; do
     [ "$n" = NA ] || [ "$n" -eq 0 ] || printf '
 %s %s의 프로세스가 회차 구간에 %s 번 다시 떴다. 메모리 부족(dmesg 의 Out of memory)이나 기동 실패를 본다' "$who" "$kind" "$n"
