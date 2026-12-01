@@ -116,6 +116,11 @@ resume_replace_when_healthy() {
       aws autoscaling set-instance-health --instance-id "$id" --health-status Healthy
     fi
   done
+  # 대수를 묶은 측정 중이면 켜지 않는다. 묶은 동안은 start_app_count 가 멈춰 두고 되돌릴 때 켠다(#1430)
+  if [ -n "${APP_PIN:-}" ]; then
+    echo "app pinned: reset 과 switch 뒤에도 헬스체크 교체를 멈춘 채 둔다"
+    return 0
+  fi
   # shellcheck disable=SC2086
   aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
 }
@@ -680,7 +685,23 @@ start_app_count() {
       --query 'length(AutoScalingGroups[0].Instances[?LifecycleState==`InService` && HealthStatus==`Healthy`])' --output text)
     all=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \
       --query 'length(AutoScalingGroups[0].Instances)' --output text)
-    [ "$n" = "$min" ] && [ "$all" = "$min" ] && { echo "app count $n (min $min, max $max)"; return 0; }
+    if [ "$n" = "$min" ] && [ "$all" = "$min" ]; then
+      echo "app count $n (min $min, max $max)"
+      #
+      # 대수를 묶은 동안에는 그룹이 과부하 서버를 바꾸지 않게 헬스체크와 교체를 멈춰 둔다(#1430). 과부하로 ELB 헬스체크에
+      # 늦으면 그룹이 서버를 바꾸고, 새 서버에는 switch 가 넣은 설정(트레이싱, --app-env)이 없어 회차의 조건이 바뀐다
+      # (2026-12-01 #1088 v1-run1). ALB 의 헬스체크는 그대로라 응답 못 하는 서버로 덜 보내는 것은 운영과 같다.
+      # 운영 값으로 되돌릴 때는 다시 켠다
+      #
+      # shellcheck disable=SC2086
+      if [ -n "${APP_PIN:-}" ]; then
+        aws autoscaling suspend-processes --auto-scaling-group-name "$asg" --scaling-processes $SCALING_PAUSE
+        echo "app pinned $min: 헬스체크 교체를 멈춰 둔다"
+      else
+        aws autoscaling resume-processes --auto-scaling-group-name "$asg" --scaling-processes $SCALING_PAUSE
+      fi
+      return 0
+    fi
     sleep 10
   done
   die "앱이 $min 대로 서지 않았다(서비스 중 $n 대, 전체 $all 대). 오토스케일링 그룹 $asg 를 본다"
