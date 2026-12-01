@@ -2767,6 +2767,25 @@ SH
 # 배치 서버에도 붙인다(#1234). 노출 릴레이와 묶음 차감, 00:00 묶음, 재조회와 재예약 워커는 스케줄러가 켜진 배치 서버에서만 돈다.
 # 고르지 않고 늘 둘 다 붙인다. 프로파일링 회차는 결과에 쓰지 않아 배치에 붙는 비용이 측정에 섞이지 않는다.
 #
+#
+# 부하 시험 환경의 Pyroscope 는 늘 떠 있지 않다. 진단 회차 앞에서 띄우고 캡처가 끝나면 내린다(lunch-catch/lc-infra#292).
+# 측정 회차 동안 쓰지 않는 메모리(70~90MB)를 모니터링 서버(t4g.small)의 다른 저장소에 돌려준다. 2026-12-01 v4 회차에서
+# 그 서버가 메모리가 모자라 디스크를 되읽으며(major fault 9배) 지표 수집이 빠졌다. 받은 프로파일은 볼륨에 남아 앞 버전과의 Diff 도 된다.
+# 로컬은 늘 띄운다
+#
+pyroscope_up() {
+  [ -z "${LOCAL:-}" ] || return 0
+  remote "$(instance monitoring)" 180 "cd /opt/$PROJECT/infra/observability && docker compose --profile profiling up -d pyroscope > /dev/null
+for i in \$(seq 1 60); do curl -fs http://localhost:4040/ready > /dev/null && { echo 'pyroscope up'; exit 0; }; sleep 2; done
+echo 'pyroscope 가 120초 안에 준비되지 않았다' >&2; exit 1" || die "진단 회차 앞에서 Pyroscope 를 띄우지 못했다"
+}
+pyroscope_down() {
+  [ -z "${LOCAL:-}" ] || return 0
+  # remote 는 실패하면 die 로 셸을 끝낸다. 내리기 실패는 경고로만 넘겨 진단 결과의 처리(캡처 뒤 종료 코드)를 지키게 서브셸에서 부른다
+  ( remote "$(instance monitoring)" 180 "cd /opt/$PROJECT/infra/observability && docker compose --profile profiling stop -t 110 pyroscope > /dev/null && echo 'pyroscope down'" ) \
+    || echo "WARN: 진단 회차 뒤에 Pyroscope 를 내리지 못했다. 떠 있는 동안 모니터링 서버의 메모리를 더 쓴다" >&2
+}
+
 profile() {
   local name="${1:?회차 이름을 준다}" secs="${2:-60}" mode="${3:-wall}" pyro id ids role trim pids="" pid rc=0 outs
   case "$mode" in cpu|wall|both) ;; *) die "모드는 cpu, wall, both 다" ;; esac
