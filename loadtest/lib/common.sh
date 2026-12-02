@@ -1111,24 +1111,44 @@ for key, v in metrics.items():
 print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 PY
 
-# ALB 대상 그룹 이름의 끝과 그 대상 그룹이 받는 API 다(#1463). lc-infra modules/edge/alb.tf 의 api_target_groups 와 같다. 나머지 API 는 대상 그룹 app 으로 간다
-ALB_API_ROUTES='feed=GET /v1/feed,swipes=POST /v1/swipes,impressions=POST /v1/impressions,wishlist=GET /v1/wishlist,coupons=POST /v1/coupons'
+# 리스너 규칙을 대상 그룹마다의 API 로 바꾼다(#1463). 규칙의 메서드와 경로가 곧 API 이름("GET /v1/feed")이다.
+# 대상 그룹과 경로는 lc-infra 의 modules/edge/alb.tf 가 갖고, 여기서는 떠 있는 ALB 에서 읽어 목록을 따로 두지 않는다
+IFS= read -r -d '' ALB_ROUTES_PY <<'PY' || true
+import json, sys
+out = {}
+for rule in json.load(sys.stdin):
+    methods, paths, tgs = [], [], [a.get('TargetGroupArn') for a in rule.get('Actions', []) if a.get('TargetGroupArn')]
+    for c in rule.get('Conditions', []):
+        methods += (c.get('HttpRequestMethodConfig') or {}).get('Values', [])
+        paths += (c.get('PathPatternConfig') or {}).get('Values', [])
+    for tg in tgs:
+        if not rule.get('IsDefault') and len(methods) == 1 and len(paths) == 1:
+            out[tg] = '%s %s' % (methods[0], paths[0])
+print('\n'.join('%s %s' % kv for kv in out.items()))
+PY
 
 # 기준 초과의 API 판정 값이다(#1463). 모니터링(API 대시보드의 기준을 넘은 그래프, ApiLatencyHigh, AlbLatencyHigh)과 같게 ALB 가 잰 대상 그룹별 p99 를 쓴다.
-# 유지 구간 안에 다 든 분을 한 기간으로 묻는다. 백분위는 분마다의 값을 합칠 수 없어서다. {"feed": 0.56, "app": 0.12} 꼴의 한 줄 JSON 이고 로컬은 ALB 가 없어 빈 JSON 이다
+# 유지 구간 안에 다 든 분을 한 기간으로 묻는다. 백분위는 분마다의 값을 합칠 수 없어서다.
+# {"GET /v1/feed": 0.56, "app": 0.12} 꼴의 한 줄 JSON 이다. 따로 규칙이 있는 대상 그룹은 API 이름, 나머지를 받는 대상 그룹은 app 이다. 로컬은 ALB 가 없어 빈 JSON 이다
 alb_hold() {
   [ -z "${LOCAL:-}" ] || { echo '{}'; return 0; }
-  local s=$(( ($1 / 1000 + 59) / 60 * 60 )) e=$(( $2 / 1000 / 60 * 60 )) tgs tg lb key v out=""
+  local s=$(( ($1 / 1000 + 59) / 60 * 60 )) e=$(( $2 / 1000 / 60 * 60 )) tgs tg arn lb key v out="" routes="" listener
   [ "$e" -gt "$s" ] || { echo '{}'; return 0; }
   tgs=$(app_target_groups 2> /dev/null) || return 1
-  for tg in $tgs; do
-    lb=$(aws elbv2 describe-target-groups --target-group-arns "$tg" --query 'TargetGroups[0].LoadBalancerArns[0]' --output text) || return 1
-    tg=${tg##*:}; lb=${lb##*:loadbalancer/}; key=${tg#targetgroup/$PROJECT-}; key=${key%%/*}
+  lb=$(aws elbv2 describe-target-groups --target-group-arns $(printf '%s\n' $tgs | head -1) --query 'TargetGroups[0].LoadBalancerArns[0]' --output text) || return 1
+  for listener in $(aws elbv2 describe-listeners --load-balancer-arn "$lb" --query 'Listeners[].ListenerArn' --output text); do
+    routes+=$(aws elbv2 describe-rules --listener-arn "$listener" --query 'Rules' --output json | python3 -c "$ALB_ROUTES_PY")$'\n' || return 1
+  done
+  for arn in $tgs; do
+    tg=${arn##*:}
+    key=$(printf '%s\n' "$routes" | awk -v a="$arn" '$1 == a { $1 = ""; sub(/^ /, ""); print; exit }')
+    key=${key:-app}
     v=$(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
-      --dimensions "Name=TargetGroup,Value=$tg" "Name=LoadBalancer,Value=$lb" --start-time "$(utc_iso "$s")" --end-time "$(utc_iso "$e")" \
+      --dimensions "Name=TargetGroup,Value=$tg" "Name=LoadBalancer,Value=${lb##*:loadbalancer/}" --start-time "$(utc_iso "$s")" --end-time "$(utc_iso "$e")" \
       --period $(( e - s )) --extended-statistics p99 --query 'Datapoints[0].ExtendedStatistics.p99' --output text) || return 1
-    # 요청이 없던 대상 그룹은 점이 없어 None 이다. 판정하지 않는다
-    [ "$v" = None ] || out="$out${out:+,}\"$key\":$v"
+    # 요청이 없던 대상 그룹은 점이 없어 None 이다. 그 API 는 null 로 두어 판정하지 않는다. 나머지 API 로 넘기지 않는다
+    [ "$v" != None ] || v=null
+    out="$out${out:+,}\"$key\":$v"
   done
   echo "{$out}"
 }
@@ -1422,7 +1442,6 @@ def b64json(i):
 measured, alb = b64json(6), b64json(7)
 # 판정 값의 출처다. 부하 시험 환경은 ALB 값이 비어도(온전한 분이 없거나 점이 없음) k6 로 대신하지 않고 판정을 비운다
 judge_by_alb = len(sys.argv) > 7 and sys.argv[7] != ''
-alb_key = {name: key for key, name in (x.split('=', 1) for x in (sys.argv[8] if len(sys.argv) > 8 else '').split(',') if '=' in x)}
 w, at = max(int((he - hs) / 1000), 1), he / 1000
 RELAY_JOBS = 'ImpressionDispatchJob.dispatchPending|PaymentRecheckWorker.recheckUnknownPayments|RechargeReservationWorker.reserveCharged'
 STATUS_JOBS = ('DailyJobScheduler.sendHeartbeat()', 'DailyJobScheduler.takeOverStale()')
@@ -1516,11 +1535,12 @@ for m, _ in sorted(counts, key=lambda r: (r[0].get('uri', ''), r[0].get('method'
     v = measured.get(name)
     if judge_by_alb:
         # 대상 그룹이 따로 없는 API 는 모니터링처럼 대상 그룹 app 을 기본 기준과 견준다
-        own = alb_key.get(name)
-        if own is None:
+        if name in alb:
+            judged = alb[name]
+        else:
             t, default = threshold('api', 'default')
             default = True
-        judged = alb.get(own or 'app')
+            judged = alb.get('app')
     else:
         judged = v
     row = {'name': name, 'threshold': t, 'default': default, 'p99': v,
@@ -1596,7 +1616,7 @@ overrun() {
 $OVERRUN_PY
 PY
 ip=\$(docker inspect tempo --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 2> /dev/null || true)
-python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$measured' '$alb' '$ALB_API_ROUTES'" | sed '/^[[:space:]]*$/d'
+python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$measured' '$alb'" | sed '/^[[:space:]]*$/d'
 }
 
 #
