@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /*
  * 판정을 마친 노출을 응답 뒤에 묶어 impression_log 에 저장하는 큐다(노출 수집 v3, 요청 중 쓰기 설계 4장).
- * 클라이언트는 노출의 응답을 쓰지 않는다. 응답 뒤 저장에서 빠지는 몫은 유실 목표 0.1% 안에 둔다(feed-api-design.md 유실 목표).
+ * 클라이언트는 노출의 응답을 쓰지 않는다. 응답 뒤 저장에서 빠지는 몫은 유실 목표 1% 안에 둔다(feed-api-design.md 유실 목표).
  *
  * 큐가 차면 요청이 100ms 까지 기다리고 그래도 차 있으면 버리고 센다. 상한 없이 기다리면 DB 가 멈춘 동안
  * 노출 요청이 웹 서버의 스레드를 모두 잡아 같은 서버의 다른 API 도 멈춘다(장애 처리 설계 "DB 쓰기: 응답 뒤의 impression_log").
