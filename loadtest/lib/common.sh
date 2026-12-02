@@ -1762,6 +1762,9 @@ def render(doc, version_dir):
     for r in runs:
         try:
             for line in open(os.path.join(r['dir'], 'hold-split.txt'), encoding='utf-8'):
+                # 원격 조회의 출력에 빈 줄이 섞인다
+                if not line.strip():
+                    continue
                 key, _, rest = line.strip().partition(' ')
                 for labels, v in ast.literal_eval(rest):
                     split.setdefault(labels.get('api', '-'), {}).setdefault(r['name'], {})[key] = v
