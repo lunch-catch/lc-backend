@@ -1848,12 +1848,13 @@ def render(doc, version_dir):
     # ALB 가 잰 서버 응답 시간(#1463). 대상 그룹이 곧 API 다. 유지 구간 안에 다 든 분을 한 기간으로 물은 통계다
     out += ['', '#### ALB 가 잰 서버 응답 시간(유지 구간)', '', 'ALB 가 요청을 API 서버에 넘긴 뒤 응답 머리를 받을 때까지다. 톰캣 대기열에서 기다린 시간이 들고, 부하 생성기와 ALB 사이의 망 시간은 들지 않는다. 대상 그룹 app 은 따로 나누지 않은 나머지 API 를 합친 값이다. 5xx 는 API 서버가 낸 것이다. 로컬은 ALB 가 없어 비운다.',
             '', '| API(대상 그룹) | 회차 | 요청 | p50 / p95 / p99 | 5xx 비율 |', '|---|---|---|---|---|']
-    groups = sorted({g for r in runs for g in ((r.get('overrun') or {}).get('alb') or {})})
+    groups = sorted({g for r in runs for g, a in ((r.get('overrun') or {}).get('alb') or {}).items() if a.get('requests')})
     for g in groups:
         cells = []
         for r in runs:
             a = ((r.get('overrun') or {}).get('alb') or {}).get(g)
-            if not a:
+            # 그 회차에 요청을 받지 않은 대상 그룹은 적지 않는다
+            if not a or not a.get('requests'):
                 continue
             req = a.get('requests')
             # CloudWatch 는 5xx 가 없던 기간에 점을 내지 않는다. 요청이 있었으면 0 이다
