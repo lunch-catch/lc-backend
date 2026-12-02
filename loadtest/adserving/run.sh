@@ -48,8 +48,10 @@ POST /v1/impressions=ImpressionController.record
 adserving.impression=ImpressionDispatchJob.dispatchPending
 adserving.impression-write=ImpressionWriteBuffer.runWorker
 adserving.serve-log-write=ServeLogBuffer.runWorker'
-# 회차의 램프업 초다. 0 에서 목표 부하까지 이 시간에 걸쳐 올리며 데운다. 회차마다 reset 으로 다시 띄운 앱을 이것으로 데운다(#1361)
-RAMP_SECONDS=300
+# 회차의 데우기와 램프업 초다(#1457). 데우기는 목표의 절반으로 일정하게 돌아 reset 으로 다시 띄운 앱을 데우고, 램프업이 목표까지 올린다.
+# 유지가 램프업의 5배 이상이어야 한다(k6 Average-load). 데우기 길이는 run 의 --warmup 으로 바꾼다. 첫 회차에서 길게 돌려 요청당 CPU 가 더 줄지 않는 때를 본다
+WARMUP_SECONDS=180
+RAMP_SECONDS=60
 # run 이 시작 번호부터 쓰는 회원 수다. 한 회원은 60초에 6번까지 피드를 받아 초당 피드 x 10 보다 커야 한다(feed_common.js)
 RUN_MEMBERS=10000
 # version 이 쓰는 값이다(#1306). 그날 00:00 묶음을 다시 돌린다
@@ -374,7 +376,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
     ;;
   run|local-run)
     name="${2:?회차 이름을 준다}"; base="${3:?회원 시작 번호를 준다}"; rate=100; hold=5m
-    prof=""; scenario=feed_impression
+    prof=""; scenario=feed_impression; warmup="$WARMUP_SECONDS"
     shift 3
     # 초당 피드와 유지 시간은 생략할 수 있어 -- 로 시작하는 선택지가 나오기 전까지만 위치 인자로 읽는다
     [ $# -eq 0 ] || [ "${1#--}" != "$1" ] || { rate="$1"; shift; }
@@ -383,6 +385,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
       case "$1" in
         --profile) prof="${2:?--profile 뒤에 cpu, wall, both 가운데 하나를 준다}"; shift 2 ;;
         --scenario) scenario="${2:?--scenario 뒤에 feed 를 준다}"; shift 2 ;;
+        --warmup) warmup=$(k6_seconds "${2:?--warmup 뒤에 데우기 길이를 준다. 예: 6m}"); shift 2 ;;
         *) die "모르는 선택지다: $1" ;;
       esac
     done
@@ -394,7 +397,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
     # 유지 시간은 k6 의 DURATION 그대로 넘기고, 유지 구간의 경계를 출력하려고 밀리초로도 바꾼다(#1092)
     hold_ms=$(( $(k6_seconds "$hold") * 1000 ))
     # 실행 상한, 회원 범위, DB 의 EBS 대역폭 잔고가 맞을 때만 띄운다(#1413)
-    run_precheck $(( RAMP_SECONDS + hold_ms / 1000 )) "$base" "$RUN_MEMBERS"
+    run_precheck $(( warmup + RAMP_SECONDS + hold_ms / 1000 )) "$base" "$RUN_MEMBERS"
     #
     # 프로파일링은 램프업과 유지 구간 내내 붙인다. 표본을 뜨는 비용이 들어 그 회차는 결과에 적지 않는다.
     # 프로파일링 회차라는 것이 이름에 남게 -profile 로 끝나는 이름을 받는다.
@@ -410,7 +413,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
       fi
       export PROFILE_BATCHES
       pyroscope_up
-      profile "$name" $(( RAMP_SECONDS + hold_ms / 1000 + 10 )) "$prof" &
+      profile "$name" $(( warmup + RAMP_SECONDS + hold_ms / 1000 + 10 )) "$prof" &
       prof_pid=$!
     fi
     require_snapshot "$name"
@@ -423,15 +426,15 @@ start=\$(ms)
 # 원격의 OUT 은 회차 사이에 남는다. 같은 이름으로 다시 돌다 k6 가 요약을 쓰기 전에 멈추면 앞 회차의 요약을 읽게 되어 먼저 지운다(#1329)
 rm -f \$OUT/summary-$name.json
 k6 run -q -o experimental-prometheus-rw --tag testid=adserving-$name \\
-  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e FEED_RATE=$rate -e RAMP_UP_SECONDS=$RAMP_SECONDS -e DURATION=$hold \\
+  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e FEED_RATE=$rate -e WARMUP_SECONDS=$warmup -e RAMP_UP_SECONDS=$RAMP_SECONDS -e DURATION=$hold \\
   -e MEMBERS=$RUN_MEMBERS -e MEMBER_BASE=$base -e PRE_VUS=200 -e MAX_VUS=2000 \\
   --summary-export \$OUT/summary-$name.json loadtest/adserving/$scenario.js > \$OUT/k6-$name.log 2>&1 || true
 echo \"window \$start \$(ms)\"
-# 유지 구간의 경계는 k6 가 남긴 시나리오 시작 시각에 램프업(RAMP_SECONDS)을 더해 낸다.
+# 유지 구간의 경계는 k6 가 남긴 시나리오 시작 시각에 데우기와 램프업을 더해 낸다(#1457).
 # 그 줄이 없으면 k6 를 띄우기 전 시각으로 대신한다. 그때는 k6 가 뜨는 몇 초만큼 실제보다 이르다
 s0=\$(grep -m1 -o 'scenario_start [0-9]*' \$OUT/k6-$name.log | cut -d' ' -f2 || true)
 s0=\${s0:-\$start}
-echo \"hold \$((s0 + $((RAMP_SECONDS * 1000)))) \$((s0 + $((RAMP_SECONDS * 1000)) + $hold_ms))\"
+echo \"hold \$((s0 + $(((warmup + RAMP_SECONDS) * 1000)))) \$((s0 + $(((warmup + RAMP_SECONDS) * 1000)) + $hold_ms))\"
 # 유지 구간의 실패를 결과 문서에 적으려고 k6 요약을 한 줄로 남긴다(#1329). 화면에는 내지 않는다
 echo \"k6-summary \$(tr -d '\\n' < \$OUT/summary-$name.json 2> /dev/null || true)\"
 grep -E '✓|✗|↳|impression_results|http_reqs|http_req_duration|http_req_failed|iterations|vus_max' \$OUT/k6-$name.log | head -40 || true
