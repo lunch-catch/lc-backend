@@ -187,6 +187,16 @@ class EventLogWriterTest {
         verify(repository, never()).insertIgnoringDuplicates(anyList());
     }
 
+    @Test
+    void 다시_쓸_묶음이_모두_틀리면_저장소를_부르지_않는다() {
+        EventRecord invalid = screenEvent(EventType.POSTER_OPEN, RECEIVED_AT, 12L, null, null);
+
+        EventLogWriter.BatchResult result = writer.rewriteBatch(List.of(invalid));
+
+        assertThat(result).isEqualTo(new EventLogWriter.BatchResult(0, 0, 1));
+        verifyNoInteractions(repository);
+    }
+
     private EventRecord impression() {
         return new EventRecord(UUID.randomUUID(), EventType.IMPRESSION, RECEIVED_AT, 7L, 11L, 13L,
                 UUID.randomUUID(), null, null, null);
