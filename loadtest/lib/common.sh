@@ -90,18 +90,20 @@ APP_HEALTHY_TIMEOUT=120
 #
 SCALING_PAUSE="HealthCheck ReplaceUnhealthy"
 resume_replace_when_healthy() {
-  local apps="$1" tg deadline id state bad
+  local apps="$1" tgs tg deadline id state bad
   # 볼 서버가 없으면 healthy 를 확인한 것이 아니다. 교체를 켜지 않고 멈춘다
   [ -n "$apps" ] || die "healthy 를 기다릴 API 서버 목록이 비었다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
-  tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text) \
-    || die "대상 그룹 $PROJECT-app 을 찾지 못했다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
+  tgs=$(app_target_groups) || die "API 서버 그룹의 대상 그룹을 찾지 못했다. 교체(ReplaceUnhealthy)는 멈춘 채 둔다"
   deadline=$(( $(date +%s) + APP_HEALTHY_TIMEOUT ))
   while :; do
     bad=""
+    # 대상 그룹마다 healthy 여야 한다. 한 곳이라도 아니면 그 대상 그룹의 API 요청이 그 서버로 가지 않거나 실패한다
     for id in $apps; do
-      state=$(aws elbv2 describe-target-health --target-group-arn "$tg" --targets "Id=$id" \
-        --query 'TargetHealthDescriptions[0].TargetHealth.State' --output text 2> /dev/null || echo unknown)
-      [ "$state" = healthy ] || bad="$bad $id($state)"
+      for tg in $tgs; do
+        state=$(aws elbv2 describe-target-health --target-group-arn "$tg" --targets "Id=$id" \
+          --query 'TargetHealthDescriptions[0].TargetHealth.State' --output text 2> /dev/null || echo unknown)
+        [ "$state" = healthy ] || bad="$bad $id(${tg##*/targetgroup/}:$state)"
+      done
     done
     [ -n "$bad" ] || break
     [ "$(date +%s)" -lt "$deadline" ] || die "대상 그룹에서 ${APP_HEALTHY_TIMEOUT}초 안에 healthy 가 되지 않은 API 서버가 있다:$bad. 교체(ReplaceUnhealthy)는 멈춘 채 둔다. 서버를 확인한 뒤 aws autoscaling resume-processes --auto-scaling-group-name $PROJECT-app --scaling-processes $SCALING_PAUSE 로 켠다"
@@ -710,18 +712,32 @@ start_app_count() {
   die "앱이 $min 대로 서지 않았다(서비스 중 $n 대, 전체 $all 대). 오토스케일링 그룹 $asg 를 본다"
 }
 
-# 대상 그룹의 healthy 대상 수가 주어진 대수가 될 때까지 기다린다(#1444). 대상 그룹은 10초 간격으로 두 번 연달아 성공해야 healthy 로 돌린다
+# API 서버 그룹에 붙은 대상 그룹의 ARN 을 한 줄에 하나씩 낸다(#1451). lc-infra #299 가 목표가 있는 API 마다 대상 그룹을 나눴다.
+# 그룹에서 읽어 대상 그룹이 늘거나 줄어도 따라간다. liveness 는 외부 감시용이라 요청을 받지 않아 뺀다
+app_target_groups() {
+  local out
+  out=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$PROJECT-app" \
+    --query 'AutoScalingGroups[0].TargetGroupARNs[]' --output text) || return 1
+  out=$(printf '%s\n' $out | grep -v -- '-liveness/' || true)
+  [ -n "$out" ] || return 1
+  printf '%s\n' "$out"
+}
+
+# 대상 그룹마다 healthy 대상 수가 주어진 대수가 될 때까지 기다린다(#1444, #1451). 대상 그룹은 10초 간격으로 두 번 연달아 성공해야 healthy 로 돌린다
 wait_targets_healthy() {
-  local want="$1" tg i n
-  tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text) \
-    || die "대상 그룹 $PROJECT-app 을 찾지 못했다"
+  local want="$1" tgs tg i n short
+  tgs=$(app_target_groups) || die "API 서버 그룹 $PROJECT-app 의 대상 그룹을 찾지 못했다"
   for i in $(seq 1 60); do
-    n=$(aws elbv2 describe-target-health --target-group-arn "$tg" \
-      --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text)
-    [ "$n" = "$want" ] && { echo "app targets healthy $n"; return 0; }
+    short=""
+    for tg in $tgs; do
+      n=$(aws elbv2 describe-target-health --target-group-arn "$tg" \
+        --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text)
+      [ "$n" = "$want" ] || short="$short ${tg##*/targetgroup/}($n)"
+    done
+    [ -z "$short" ] && { echo "app targets healthy $want ($(printf '%s\n' $tgs | wc -l | tr -d ' ') target groups)"; return 0; }
     sleep 10
   done
-  die "API 서버 $want 대가 10분 안에 대상 그룹에서 healthy 가 되지 않았다(healthy $n 대). 막 뜬 서버의 초기 설치를 본다"
+  die "API 서버 $want 대가 10분 안에 모든 대상 그룹에서 healthy 가 되지 않았다:$short. 막 뜬 서버의 초기 설치를 본다"
 }
 
 # 회차 구간의 API 서버 오토스케일링 활동(확장, 축소, 교체)을 출력하고 회차 폴더에 남긴다(#1415)
@@ -969,11 +985,22 @@ def pick(k, f):
         return 'FAIL'
     v = cw.get(k) or []
     return round(f(v), 1) if v else ''
+def req_per_target():
+    keys = [k for k in cw if k == 'req_per_target' or k.startswith('req_per_target:')]
+    if not keys:
+        return ''
+    parts = [mean(k) for k in keys]
+    if 'FAIL' in parts:
+        return 'FAIL'
+    if all(p == '' for p in parts):
+        return ''
+    return round(sum(p for p in parts if p != ''), 1)
 row = {
     'name': name, 'servers': servers, 'rate': rate,
     'apis': {k: {x: (round(y, 4) if isinstance(y, float) else y) for x, y in a.items()} for k, a in sorted(apis.items())},
-    # 대상당 분당 요청은 유지 구간 안에 다 든 분의 평균이다. CloudWatch 의 RequestCountPerTarget 을 60초 합으로 묻는다
-    'req_per_target_min': mean('req_per_target'),
+    # 대상당 분당 요청은 유지 구간 안에 다 든 분의 평균이다. CloudWatch 의 RequestCountPerTarget 을 60초 합으로 묻는다.
+    # 대상 그룹이 여럿이면(#1451) 대상 그룹마다의 평균을 더한다. 하나라도 조회에 실패하면 실패로 적는다
+    'req_per_target_min': req_per_target(),
     'app_cpu_avg': mean('app_cpu'), 'app_cpu_points': len(cw.get('app_cpu') or []),
     'lookup_failed': sorted(k for k, v in cw.items() if v is None),
     'rds_cpu_max': pick('rds_cpu', max), 'ebs_min': pick('ebs', min),
@@ -1041,13 +1068,17 @@ cw_points() {
 # 유지 구간의 CloudWatch 값을 "이름 값..." 으로 낸다. 대상당 분당 요청은 유지 구간 안에 다 든 분만 센다. 로컬은 CloudWatch 가 없다
 capacity_cloudwatch() {
   [ -z "${LOCAL:-}" ] || return 0
-  local hs=$(( $1 / 1000 )) he=$(( $2 / 1000 )) tg
-  tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text 2> /dev/null | sed 's#.*:##' || true)
-  if [ -z "$tg" ] || [ "$tg" = None ]; then
-    echo "WARN: 대상 그룹 $PROJECT-app 을 찾지 못해 대상당 분당 요청을 조회 실패로 적는다" >&2
+  local hs=$(( $1 / 1000 )) he=$(( $2 / 1000 )) tgs tg
+  # 대상 그룹마다 따로 낸다. 표가 대상 그룹마다의 평균을 더해 서버 한 대가 받은 분당 요청으로 적는다(#1451).
+  # 오토스케일링 정책(lc-infra #299)과 같은 합이다. 모든 대상 그룹에 같은 서버가 등록돼 있다
+  if ! tgs=$(app_target_groups 2> /dev/null); then
+    echo "WARN: API 서버 그룹 $PROJECT-app 의 대상 그룹을 찾지 못해 대상당 분당 요청을 조회 실패로 적는다" >&2
     echo "req_per_target FAIL"
   else
-    echo "req_per_target $(cw_points AWS/ApplicationELB RequestCountPerTarget "Name=TargetGroup,Value=$tg" Sum $(( (hs + 59) / 60 * 60 )) $(( he / 60 * 60 )))"
+    for tg in $tgs; do
+      tg=${tg##*:}
+      echo "req_per_target:${tg#targetgroup/} $(cw_points AWS/ApplicationELB RequestCountPerTarget "Name=TargetGroup,Value=$tg" Sum $(( (hs + 59) / 60 * 60 )) $(( he / 60 * 60 )))"
+    done
   fi
   # 상세 모니터링(lc-infra #272)이 없으면 5분마다만 점이 있다. 표가 점 수를 함께 적는다
   echo "app_cpu $(cw_points AWS/EC2 CPUUtilization "Name=AutoScalingGroupName,Value=$PROJECT-app" Average "$hs" "$he")"
