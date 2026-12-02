@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,6 +160,31 @@ class EventLogWriterTest {
         when(repository.insertIgnoringDuplicates(anyList())).thenThrow(failure);
 
         assertThatThrownBy(() -> writer.writeBatch(List.of(impression()))).isSameAs(failure);
+    }
+
+    @Test
+    void 다시_쓸_때는_이미_있는_행을_빼고_넣고_이미_있던_행을_넣은_것으로_센다() {
+        EventRecord written = impression();
+        EventRecord missing = impression();
+        when(repository.findExistingEventIds(anyList())).thenReturn(Set.of(written.eventId()));
+        when(repository.insertIgnoringDuplicates(anyList())).thenReturn(1);
+
+        EventLogWriter.BatchResult result = writer.rewriteBatch(List.of(written, missing));
+
+        assertThat(result).isEqualTo(new EventLogWriter.BatchResult(2, 0, 0));
+        verify(repository).insertIgnoringDuplicates(
+                argThat(entries -> entries.size() == 1 && entries.get(0).eventId().equals(missing.eventId())));
+    }
+
+    @Test
+    void 다시_쓸_때_모두_이미_있으면_넣지_않는다() {
+        EventRecord written = impression();
+        when(repository.findExistingEventIds(anyList())).thenReturn(Set.of(written.eventId()));
+
+        EventLogWriter.BatchResult result = writer.rewriteBatch(List.of(written));
+
+        assertThat(result).isEqualTo(new EventLogWriter.BatchResult(1, 0, 0));
+        verify(repository, never()).insertIgnoringDuplicates(anyList());
     }
 
     private EventRecord impression() {

@@ -115,16 +115,18 @@ class FunnelEventRecorderTest {
     }
 
     @Test
-    void 쓰기가_실패하면_1초와_2초를_쉬고_다시_쓴다() throws Exception {
+    void 쓰기가_실패하면_1초와_2초를_쉬고_앞_시도에_들어간_행을_빼는_쓰기로_다시_쓴다() throws Exception {
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("db down");
-        when(writer.writeBatch(anyList())).thenThrow(failure, failure)
+        when(writer.writeBatch(anyList())).thenThrow(failure);
+        when(writer.rewriteBatch(anyList())).thenThrow(failure)
                 .thenReturn(new EventLogWriter.BatchResult(1, 0, 0));
         FunnelEventRecorder recorder = manual(200);
         recorder.record(record());
 
         recorder.processNext();
 
-        verify(writer, times(3)).writeBatch(anyList());
+        verify(writer, times(1)).writeBatch(anyList());
+        verify(writer, times(2)).rewriteBatch(anyList());
         assertThat(slept).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(2));
         assertThat(count("recorded")).isEqualTo(1);
         assertThat(count("failed")).isZero();
@@ -133,13 +135,15 @@ class FunnelEventRecorderTest {
     @Test
     void 세_번_모두_실패하면_예외를_던지지_않고_묶음의_건수만큼_failed로_센다() {
         when(writer.writeBatch(anyList())).thenThrow(new DataAccessResourceFailureException("db down"));
+        when(writer.rewriteBatch(anyList())).thenThrow(new DataAccessResourceFailureException("db down"));
         FunnelEventRecorder recorder = manual(200);
         recorder.record(record());
         recorder.record(record());
 
         assertThatCode(recorder::processNext).doesNotThrowAnyException();
 
-        verify(writer, times(3)).writeBatch(anyList());
+        verify(writer, times(1)).writeBatch(anyList());
+        verify(writer, times(2)).rewriteBatch(anyList());
         assertThat(count("failed")).isEqualTo(2);
     }
 
