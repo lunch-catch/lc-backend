@@ -415,7 +415,7 @@ w = f'{int(e - s)}s'
 def q(expr):
     u = base + '/api/v1/query?' + urllib.parse.urlencode({'query': expr, 'time': e})
     r = json.load(urllib.request.urlopen(u))['data']['result']
-    return [({k: v for k, v in x['metric'].items() if k in ('uri', 'status', 'method')}, round(float(x['value'][1]), 3)) for x in r]
+    return [({k: v for k, v in x['metric'].items() if k in ('uri', 'status', 'method', 'api')}, round(float(x['value'][1]), 3)) for x in r]
 for line in sys.stdin:
     line = line.strip()
     if not line or line.startswith('#'):
