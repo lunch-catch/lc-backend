@@ -40,7 +40,9 @@ class TomcatQueuedRequestsMetricsTest {
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final CountDownLatch release = new CountDownLatch(1);
-    private final HttpClient client = HttpClient.newHttpClient();
+    // HTTP/1.1 로 고정해 요청마다 연결을 따로 맺게 한다(#1453). 기본값(HTTP/2)은 http 에서 h2c 업그레이드를 먼저 시도해
+    // 동시에 보낸 요청이 한꺼번에 톰캣에 닿지 않을 수 있고, 그러면 기다리는 요청 수가 2 에 못 미친다
+    private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private TomcatWebServer server;
 
     // 고른 포트를 닫은 뒤 서버가 묶기 전에 다른 프로세스가 가져가면 새 포트로 다시 띄운다
