@@ -1,0 +1,1 @@
+{"rate": "90", "hold": "30s", "members": "30000001", "scenario": "feed_impression", "pool": "on", "servers": "2-3", "env COUPON_ISSUE_START_TIME": "값 dca40a01", "env COUPON_ISSUE_END_TIME": "값 cd02bfe3"}
