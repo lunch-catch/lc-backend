@@ -159,6 +159,7 @@ select group_concat(coupon_event_id order by campaign_id) from coupon_event wher
         : > "$PROFILE_BATCHES"
       fi
       export PROFILE_BATCHES
+      pyroscope_up
       profile "$name" $(( RAMP_SECONDS + hold_ms / 1000 + 10 )) "$prof" &
       prof_pid=$!
     fi
@@ -187,6 +188,8 @@ grep 'level=error' \$OUT/k6-$name.log | tail -5 || true" ) > "$out" || rc=$?
     wait
     arc=0; PROFILE_FAILED="$([ "$prc" -eq 0 ] || echo 1)" after_run "$name" "$out" || arc=$?
     [ "$rc" -ne 0 ] || rc=$arc
+    # 캡처(Call Tree, 프로파일 보관)가 Pyroscope 를 읽은 뒤에 내린다
+    [ -z "$prof" ] || pyroscope_down
     if [ "$prc" -ne 0 ] && [ "$rc" -eq 0 ]; then
       echo "PROFILE-FAILED $name: 프로파일링이 $prc 로 끝났다. 빠진 묶음이 있을 수 있어 진단을 끝난 것으로 적지 않는다" >&2
       rc=5
@@ -197,6 +200,8 @@ grep 'level=error' \$OUT/k6-$name.log | tail -5 || true" ) > "$out" || rc=$?
     metrics "${2:-}" "${3:-}"
     ;;
   profile)
+    # 회차 없이 붙일 때도 받을 곳이 있어야 한다. 끝난 뒤 그라파나에서 보게 내리지 않는다
+    pyroscope_up
     profile "${2:-}" "${3:-60}" "${4:-wall}"
     ;;
   rows)
