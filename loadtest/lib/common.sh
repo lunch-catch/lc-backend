@@ -954,8 +954,12 @@ for key, v in metrics.items():
     if tags.get('phase') != 'hold' or 'api' not in tags:
         continue
     a = apis.setdefault(tags['api'], {})
+    # 지연은 성공한 요청의 p99 로 판정한다(#1449). 성공으로 거른 칸이 없는 옛 요약은 실패까지 든 칸을 쓴다
     if m.group(1) == 'http_req_duration':
-        a['p99'] = v.get('p(99)')
+        if tags.get('expected_response') == 'true':
+            a['p99'] = v.get('p(99)')
+        elif 'expected_response' not in tags:
+            a.setdefault('p99', v.get('p(99)'))
     elif isinstance(v.get('passes'), int) and isinstance(v.get('fails'), int):
         total = v['passes'] + v['fails']
         a['rps'] = total / hold if hold > 0 else None
@@ -1556,14 +1560,24 @@ def detail_value(name, rows):
 
 def k6_failed(path):
     # k6 요약의 유지 구간 실패 칸(http_req_failed{api:...,phase:hold})이다. passes 가 실패한 요청 수, passes + fails 가 요청 수다
+    # 지연 칸(http_req_duration{...,expected_response:true|false})에서 성공한 요청과 실패한 요청의 p99 를 함께 읽는다(#1449).
+    # 그 칸이 없는 옛 요약은 p99 를 비운다
     # 요약이 깨졌거나 꼴이 다르면 k6 의 표만 비운다. 핵심 수치와 상세는 그대로 남긴다
-    out = {}
+    out, p99 = {}, {}
     try:
         metrics = json.load(open(path, encoding='utf-8')).get('metrics')
     except (OSError, ValueError, AttributeError):
         return out
     if not isinstance(metrics, dict):
         return out
+    for key, v in metrics.items():
+        m = re.fullmatch(r'http_req_duration\{(.*)\}', key)
+        if not m or not isinstance(v, dict):
+            continue
+        tags = dict(t.split(':', 1) for t in m.group(1).split(',') if ':' in t)
+        q = v.get('p(99)')
+        if tags.get('phase') == 'hold' and tags.get('expected_response') in ('true', 'false') and isinstance(q, (int, float)) and not isinstance(q, bool):
+            p99[(tags.get('api', '-'), tags['expected_response'])] = q / 1000
     for key, v in metrics.items():
         m = re.fullmatch(r'http_req_failed\{(.*)\}', key)
         if not m or not isinstance(v, dict):
@@ -1573,7 +1587,9 @@ def k6_failed(path):
         if tags.get('phase') != 'hold' or not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in (passes, fails)):
             continue
         total = passes + fails
-        out[tags.get('api', '-')] = {'requests': total, 'failed': passes, 'rate': passes / total if total else None}
+        api = tags.get('api', '-')
+        out[api] = {'requests': total, 'failed': passes, 'rate': passes / total if total else None,
+                    'p99_ok': p99.get((api, 'true')), 'p99_failed': p99.get((api, 'false'))}
     return out
 
 def read_overrun(path):
@@ -1731,9 +1747,28 @@ def render(doc, version_dir):
     rel = os.path.relpath(version_dir, os.path.dirname(os.path.abspath(doc)))
     version = re.sub(r'-run\d+$', '', runs[0]['name']) if runs else tag
     out = ['<!-- result:%s -->' % tag, '### %s' % version, '']
-    out.append('`run` 이 회차마다 적는다(#1326). 핵심 수치는 앱이 잰 API 별 요청 시간으로 유지 구간만 센다. 오류율은 5xx 의 비율이다. 분위수는 같은 uri 의 메서드를 합쳐 센다.')
+    out.append('`run` 이 회차마다 적는다(#1326). 유지 구간만 센다. 지연은 k6 가 본 성공한 요청의 p99 로, 오류는 k6 가 본 실패율로 판정한다(#1449). 분위수는 같은 uri 의 메서드를 합쳐 센다.')
     out.append('3회 묶음은 핵심 수치와 상세의 평균, 시간, 초당 값은 평균이고, 이름이 `_max`, `_inc`(건수)로 끝나거나 CPU 최대, 허용량 초과인 값은 가장 큰 값, 크레딧과 `_min` 은 가장 작은 값이다.')
-    out += ['', '#### 핵심 수치', '', '| API | 회차 | 초당 | p50 / p95 / p99 | 오류율 |', '|---|---|---|---|---|']
+    # 판정은 k6 값으로 한다(#1329, #1449). 성공한 요청의 p99 가 지연 판정, 실패율이 오류 판정이다. 실패한 요청의 p99 는 실패가 빠른지(바로 돌아온 5xx) 느린지(시간 초과)를 가른다
+    out += ['', '#### 핵심 수치(k6, 유지 구간)', '', '통과 기준은 이 표로 판정한다. 성공 p99 는 성공한 요청(상태 200~399)만으로 낸 지연이고, 실패율에는 아래 앱의 5xx 에 들지 않는 시간 초과와 앱에 닿기 전의 실패가 든다. 실패 p99 는 판정에 쓰지 않는다.',
+            '', '| API(k6 꼬리표) | 회차 | 요청 | 성공 p99 | 실패 | 실패율 | 실패 p99 |', '|---|---|---|---|---|---|---|']
+    apis = sorted({a for r in runs for a in r.get('k6', {})})
+    for a in apis:
+        cells = []
+        for r in runs:
+            k = r.get('k6', {}).get(a)
+            if not k:
+                continue
+            cells.append(k)
+            out.append('| %s | %s | %s | %s | %s | %s | %s |' % (a, r['name'], fmt_n(k['requests']), fmt_s(k.get('p99_ok')), fmt_n(k['failed']), fmt_pct(k['rate']), fmt_s(k.get('p99_failed'))))
+        if len(cells) > 1:
+            avg = lambda key: reduce([c.get(key) for c in cells], 'avg')
+            out.append('| %s | **%d회 평균** | %s | %s | %s | %s | %s |' % (a, len(cells), fmt_n(round(avg('requests'), 1)), fmt_s(avg('p99_ok')),
+                       fmt_n(round(avg('failed'), 1)), fmt_pct(avg('rate')), fmt_s(avg('p99_failed'))))
+    if not apis:
+        out.append('| 요약 없음 | - | - | - | - | - | - |')
+    out += ['', '#### 앱이 잰 요청 시간(유지 구간)', '', '앱이 작업 스레드를 잡은 뒤부터 잰 시간이다. Tomcat 대기열에서 기다린 시간과 앱에 닿기 전의 실패가 빠져, 서버가 밀릴수록 위의 k6 값보다 짧다. 둘의 차이로 앱 밖(대기열)에서 막혔는지 가른다. 오류율은 5xx 의 비율이다.',
+            '', '| API | 회차 | 초당 | p50 / p95 / p99 | 오류율 |', '|---|---|---|---|---|']
     uris = sorted({u for r in runs for u in r['core']})
     for u in uris:
         methods = sorted({m for r in runs if u in r['core'] for m in r['core'][u]['methods']})
@@ -1753,23 +1788,6 @@ def render(doc, version_dir):
                        fmt_s(avg('p50')), fmt_s(avg('p95')), fmt_s(avg('p99')), fmt_pct(avg('error_rate'))))
     if not uris:
         out.append('| 요청 없음 | - | - | - | - |')
-    # 통과 기준의 오류율은 k6 가 본 실패로 판정한다(#1329). 시간 초과와 앱에 닿기 전의 실패가 든다
-    out += ['', '#### k6 가 본 실패(유지 구간)', '', '통과 기준의 오류율은 이 실패율로 판정한다. 위의 오류율(앱의 5xx)에 들지 않는 시간 초과와 앱에 닿기 전의 실패가 든다.',
-            '', '| API(k6 꼬리표) | 회차 | 요청 | 실패 | 실패율 |', '|---|---|---|---|---|']
-    apis = sorted({a for r in runs for a in r.get('k6', {})})
-    for a in apis:
-        cells = []
-        for r in runs:
-            k = r.get('k6', {}).get(a)
-            if not k:
-                continue
-            cells.append(k)
-            out.append('| %s | %s | %s | %s | %s |' % (a, r['name'], fmt_n(k['requests']), fmt_n(k['failed']), fmt_pct(k['rate'])))
-        if len(cells) > 1:
-            out.append('| %s | **%d회 평균** | %s | %s | %s |' % (a, len(cells), fmt_n(round(reduce([c['requests'] for c in cells], 'avg'), 1)),
-                       fmt_n(round(reduce([c['failed'] for c in cells], 'avg'), 1)), fmt_pct(reduce([c['rate'] for c in cells], 'avg'))))
-    if not apis:
-        out.append('| 요약 없음 | - | - | - | - |')
     names = []
     for r in runs:
         for n in r['detail']:
