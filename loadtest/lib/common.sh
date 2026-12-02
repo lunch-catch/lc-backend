@@ -7,7 +7,7 @@
 #   DOMAIN_EVENT_PREFIX  그 도메인 로그의 event 접두사다. 예: ADSERVING_
 #   RESULT_DOC           경고 로그 건수를 적을 결과 문서다. 저장소 루트에서의 경로다
 #   DOMAIN_METRICS       metrics 가 공통 지표 뒤에 더 묻는 지표다. 한 줄에 "이름 PromQL" 이고 구간은 $W 로 쓴다
-#   K6_API_ROUTES        기준 초과를 판정할 k6 의 api 꼬리표와 그 API 다. 예: feed=GET /v1/feed,impression=POST /v1/impressions
+#   K6_API_ROUTES        기준 초과 표에 적을 k6 의 api 꼬리표와 그 API 다(로컬은 이 값으로 판정한다). 예: feed=GET /v1/feed,impression=POST /v1/impressions
 #
 
 # lc-infra 의 member-env.sh 가 어느 계정에서나 이 접두사로 띄운다 (lunch-catch/lc-infra#53). 리소스, SSM 경로, 컨테이너 이름이 모두 이것이다
@@ -1090,8 +1090,9 @@ cw_points() {
   printf '%s\n' "$out"
 }
 
-# 기준 초과의 판정 값이다(#1463). k6 요약(--summary-export)에서 유지 구간의 성공한 요청 p99 를 API 이름마다 낸다.
-# 인자는 요약 파일과 K6_API_ROUTES(k6 의 api 꼬리표=API 이름)다. 결과 문서의 핵심 수치와 같은 값이라 두 표가 어긋나지 않는다
+# 기준 초과 표에 적는 API 의 대표 값이다(#1463). k6 요약(--summary-export)에서 유지 구간의 성공한 요청 p99 를 API 이름마다 낸다.
+# 인자는 요약 파일과 K6_API_ROUTES(k6 의 api 꼬리표=API 이름)다. 결과 문서의 핵심 수치와 같은 값이라 두 표가 어긋나지 않는다.
+# 판정은 모니터링과 같게 ALB 값(alb_hold)으로 한다. ALB 가 없는 로컬만 이 값으로 판정한다
 IFS= read -r -d '' K6_P99_PY <<'PY' || true
 import json, re, sys
 routes = dict(x.split('=', 1) for x in sys.argv[2].split(',') if '=' in x)
@@ -1109,6 +1110,28 @@ for key, v in metrics.items():
         out[routes[tags['api']]] = v['p(99)'] / 1000
 print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 PY
+
+# ALB 대상 그룹 이름의 끝과 그 대상 그룹이 받는 API 다(#1463). lc-infra modules/edge/alb.tf 의 api_target_groups 와 같다. 나머지 API 는 대상 그룹 app 으로 간다
+ALB_API_ROUTES='feed=GET /v1/feed,swipes=POST /v1/swipes,impressions=POST /v1/impressions,wishlist=GET /v1/wishlist,coupons=POST /v1/coupons'
+
+# 기준 초과의 API 판정 값이다(#1463). 모니터링(API 대시보드의 기준을 넘은 그래프, ApiLatencyHigh, AlbLatencyHigh)과 같게 ALB 가 잰 대상 그룹별 p99 를 쓴다.
+# 유지 구간 안에 다 든 분을 한 기간으로 묻는다. 백분위는 분마다의 값을 합칠 수 없어서다. {"feed": 0.56, "app": 0.12} 꼴의 한 줄 JSON 이고 로컬은 ALB 가 없어 빈 JSON 이다
+alb_hold() {
+  [ -z "${LOCAL:-}" ] || { echo '{}'; return 0; }
+  local s=$(( ($1 / 1000 + 59) / 60 * 60 )) e=$(( $2 / 1000 / 60 * 60 )) tgs tg lb key v out=""
+  [ "$e" -gt "$s" ] || { echo '{}'; return 0; }
+  tgs=$(app_target_groups 2> /dev/null) || return 1
+  for tg in $tgs; do
+    lb=$(aws elbv2 describe-target-groups --target-group-arns "$tg" --query 'TargetGroups[0].LoadBalancerArns[0]' --output text) || return 1
+    tg=${tg##*:}; lb=${lb##*:loadbalancer/}; key=${tg#targetgroup/$PROJECT-}; key=${key%%/*}
+    v=$(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
+      --dimensions "Name=TargetGroup,Value=$tg" "Name=LoadBalancer,Value=$lb" --start-time "$(utc_iso "$s")" --end-time "$(utc_iso "$e")" \
+      --period $(( e - s )) --extended-statistics p99 --query 'Datapoints[0].ExtendedStatistics.p99' --output text) || return 1
+    # 요청이 없던 대상 그룹은 점이 없어 None 이다. 판정하지 않는다
+    [ "$v" = None ] || out="$out${out:+,}\"$key\":$v"
+  done
+  echo "{$out}"
+}
 
 # 유지 구간의 CloudWatch 값을 "이름 값..." 으로 낸다. 대상당 분당 요청은 유지 구간 안에 다 든 분만 센다. 로컬은 CloudWatch 가 없다
 capacity_cloudwatch() {
@@ -1391,9 +1414,13 @@ core_p99 histogram_quantile(0.99, sum by (uri, le) (increase(http_server_request
 IFS= read -r -d '' OVERRUN_PY <<'PY' || true
 import base64, json, math, sys, urllib.parse, urllib.request
 prom, tempo, auth, hs, he = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
-# 판정 값이다(#1463). k6 가 본 유지 구간의 성공한 요청 p99 를 API 이름마다 받는다(K6_P99_PY). 결과 문서는 k6 값으로 적는다.
-# 앱이 잰 시간은 톰캣 대기열의 대기가 빠져 쓰지 않는다. k6 가 부르지 않은 API 는 값이 없어 판정하지 않는다
-measured = json.loads(base64.b64decode(sys.argv[6]).decode()) if len(sys.argv) > 6 and sys.argv[6] else {}
+# API 의 값이다(#1463). 표에 적는 대표 값은 k6 가 본 유지 구간의 성공한 요청 p99 다(K6_P99_PY).
+# 넘었는지는 모니터링과 같게 ALB 대상 그룹별 p99 로 판정한다(alb_hold). 대상 그룹이 따로 없는 API 는 대상 그룹 app 의 값을 기본 기준과 견준다.
+# ALB 값이 없는 로컬은 k6 의 p99 로 판정한다. 앱이 잰 시간은 톰캣 대기열의 대기가 빠져 쓰지 않는다
+def b64json(i):
+    return json.loads(base64.b64decode(sys.argv[i]).decode()) if len(sys.argv) > i and sys.argv[i] else {}
+measured, alb = b64json(6), b64json(7)
+alb_key = {name: key for key, name in (x.split('=', 1) for x in (sys.argv[8] if len(sys.argv) > 8 else '').split(',') if '=' in x)}
 w, at = max(int((he - hs) / 1000), 1), he / 1000
 RELAY_JOBS = 'ImpressionDispatchJob.dispatchPending|PaymentRecheckWorker.recheckUnknownPayments|RechargeReservationWorker.reserveCharged'
 STATUS_JOBS = ('DailyJobScheduler.sendHeartbeat()', 'DailyJobScheduler.takeOverStale()')
@@ -1485,8 +1512,20 @@ for m, _ in sorted(counts, key=lambda r: (r[0].get('uri', ''), r[0].get('method'
     name = '%s %s' % (m.get('method'), m.get('uri'))
     t, default = threshold('api', name)
     v = measured.get(name)
+    if alb:
+        # 대상 그룹이 따로 없는 API 는 모니터링처럼 대상 그룹 app 을 기본 기준과 견준다
+        own = alb_key.get(name)
+        if own is None:
+            t, default = threshold('api', 'default')
+            default = True
+        judged = alb.get(own or 'app')
+    else:
+        judged = v
     row = {'name': name, 'threshold': t, 'default': default, 'p99': v,
-           'over': None if v is None or t is None else v > t, 'trace': None}
+           'over': None if judged is None or t is None else judged > t, 'trace': None}
+    # k6 가 부르지 않은 API 는 대표 값이 없어 판정을 적지 않는다
+    if v is None:
+        row['over'] = None
     if traced and row['over']:
         pick(row, 'name = "%s"' % name, t)
     apis.append(row)
@@ -1537,9 +1576,14 @@ PY
 # 그 회차의 기준 초과를 묻는다. 로컬은 로컬 Prometheus 와 그라파나 프록시의 Tempo 를, 부하 시험 환경은 모니터링 서버에서 묻는다.
 # 모니터링 서버는 Tempo 포트를 호스트에 열지 않아 컨테이너의 내부 주소로 묻는다. 트레이싱을 켜지 않은 환경이면 Tempo 가 없어 비운다
 overrun() {
-  local start="$1" end="$2" summary="${3:-}" measured=""
+  local start="$1" end="$2" summary="${3:-}" measured="" alb=""
   # 판정 값은 k6 요약의 성공한 요청 p99 다(#1463). 요약이 없으면 API 는 판정하지 않고 백그라운드 작업만 본다
   [ -z "$summary" ] || measured=$(python3 -c "$K6_P99_PY" "$summary" "${K6_API_ROUTES:-}" | base64 | tr -d '\n')
+  # 판정은 모니터링과 같게 ALB 대상 그룹별 p99 로 한다. 묻지 못하면 판정을 비운다. k6 나 앱 값으로 대신하지 않는다
+  if [ -z "${LOCAL:-}" ]; then
+    alb=$(alb_hold "$start" "$end") || { echo "WARN: ALB 값을 묻지 못해 API 의 기준 초과를 판정하지 않는다" >&2; alb='{"_":null}'; }
+    alb=$(printf '%s' "$alb" | base64 | tr -d '\n')
+  fi
   if [ -n "${LOCAL:-}" ]; then
     python3 -c "$OVERRUN_PY" "http://localhost:${PROMETHEUS_PORT:-19090}" \
       "http://localhost:${GRAFANA_PORT:-13000}/api/datasources/proxy/uid/tempo" admin:admin "$start" "$end" "$measured"
@@ -1550,7 +1594,7 @@ overrun() {
 $OVERRUN_PY
 PY
 ip=\$(docker inspect tempo --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 2> /dev/null || true)
-python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$measured'" | sed '/^[[:space:]]*$/d'
+python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$measured' '$alb' '$ALB_API_ROUTES'" | sed '/^[[:space:]]*$/d'
 }
 
 #
@@ -1749,12 +1793,12 @@ def basis(t, default):
 
 def render_overrun(o):
     # 회차의 기준 초과 표다(#1339). 기준은 앱의 overrun_threshold_seconds 이고 값은 유지 구간으로 센다.
-    # API 의 p99 는 k6 가 본 성공한 요청의 값이다(#1463). 넘은 API 만 트레이스를 고른다
+    # API 의 p99 는 k6 가 본 성공한 요청의 값이고, 판정은 모니터링과 같은 ALB 기준이다(#1463). 넘은 API 만 트레이스를 고른다
     out = ['', '### 기준 초과(유지 구간)', '']
     if o is None:
         return out + ['기준 초과를 묻지 못했다']
-    out += ['#### API', '', 'p99 는 k6 가 본 유지 구간의 성공한 요청 p99 다(위 핵심 수치와 같은 값). k6 가 부르지 않은 API 는 값이 없어 판정하지 않는다.',
-            '', '| API | 기준 | p99 | 판정 | 가장 오래 걸린 트레이스 |', '|---|---|---|---|---|']
+    out += ['#### API', '', 'p99 는 k6 가 본 유지 구간의 성공한 요청 p99 다(위 핵심 수치와 같은 값). 판정은 API 대시보드의 기준을 넘은 그래프와 같은 기준이다. 곧 ALB 가 잰 API(대상 그룹)별 p99 가 목표를 넘었는지로 정하고, 대상 그룹이 따로 없는 API 는 대상 그룹 app 의 값을 기본 기준과 견준다. 로컬은 ALB 가 없어 k6 의 p99 로 정한다. k6 가 부르지 않은 API 는 판정하지 않는다.',
+            '', '| API | 기준 | p99(k6) | 판정 | 가장 오래 걸린 트레이스 |', '|---|---|---|---|---|']
     for a in o['apis']:
         tr = '`%s` %s' % (a['trace']['id'], fmt_s((a['trace'].get('ms') or 0) / 1000)) if a.get('trace') else '-'
         if a.get('trace') and a.get('partial'):
