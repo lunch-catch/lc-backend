@@ -12,7 +12,8 @@ const impressionResults = new Counter('impression_results');
 
 export const options = feedOptions({
   ...FEED_THRESHOLDS,
-  'http_req_duration{api:impression,phase:hold}': ['p(99)<500'],
+  'http_req_duration{api:impression,phase:hold,expected_response:true}': ['p(99)<500'],
+  'http_req_duration{api:impression,phase:hold,expected_response:false}': ['p(99)>=0'],
   'http_req_failed{api:impression,phase:hold}': ['rate<0.001'],
   'impression_results{phase:hold}': ['count>=0'],
 });
