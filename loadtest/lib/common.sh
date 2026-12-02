@@ -1106,17 +1106,24 @@ PY
 # {"GET /v1/feed": 0.56, "app": 0.12} 꼴의 한 줄 JSON 이다. 따로 규칙이 있는 대상 그룹은 API 이름, 나머지를 받는 대상 그룹은 app 이다. 로컬은 ALB 가 없어 빈 JSON 이다
 alb_hold() {
   [ -z "${LOCAL:-}" ] || { echo '{}'; return 0; }
-  local s=$(( ($1 / 1000 + 59) / 60 * 60 )) e=$(( $2 / 1000 / 60 * 60 )) tgs tg arn lb key v out="" routes="" listener
+  # 시작은 밀리초에서 바로 분으로 올린다. 초로 먼저 버리면 직전 램프업의 몇십 초가 섞일 수 있다
+  local s=$(( ($1 + 59999) / 60000 * 60 )) e=$(( $2 / 60000 * 60 )) tgs tg arn lb key v out="" routes="" listeners listener apps=0
   [ "$e" -gt "$s" ] || { echo '{}'; return 0; }
   tgs=$(app_target_groups 2> /dev/null) || return 1
   lb=$(aws elbv2 describe-target-groups --target-group-arns $(printf '%s\n' $tgs | head -1) --query 'TargetGroups[0].LoadBalancerArns[0]' --output text) || return 1
-  for listener in $(aws elbv2 describe-listeners --load-balancer-arn "$lb" --query 'Listeners[].ListenerArn' --output text); do
+  listeners=$(aws elbv2 describe-listeners --load-balancer-arn "$lb" --query 'Listeners[].ListenerArn' --output text) || return 1
+  for listener in $listeners; do
     routes+=$(aws elbv2 describe-rules --listener-arn "$listener" --query 'Rules' --output json | python3 -c "$ALB_ROUTES_PY")$'\n' || return 1
   done
   for arn in $tgs; do
     tg=${arn##*:}
     key=$(printf '%s\n' "$routes" | awk -v a="$arn" '$1 == a { $1 = ""; sub(/^ /, ""); print; exit }')
     key=${key:-app}
+    # 경로 규칙이 없는 대상 그룹은 나머지를 받는 app 하나뿐이어야 한다. 둘 이상이면 규칙을 읽지 못한 것이라 판정하지 않는다
+    if [ "$key" = app ]; then
+      apps=$(( apps + 1 ))
+      [ "$apps" -eq 1 ] || { echo "WARN: 경로 규칙이 없는 대상 그룹이 둘 이상이다. 리스너 규칙을 읽지 못한 것으로 보고 ALB 판정을 비운다" >&2; return 1; }
+    fi
     v=$(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
       --dimensions "Name=TargetGroup,Value=$tg" "Name=LoadBalancer,Value=${lb##*:loadbalancer/}" --start-time "$(utc_iso "$s")" --end-time "$(utc_iso "$e")" \
       --period $(( e - s )) --extended-statistics p99 --query 'Datapoints[0].ExtendedStatistics.p99' --output text) || return 1
