@@ -2,6 +2,7 @@ import http from 'k6/http';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
 import { BASE_URL, FEED_THRESHOLDS, feedOptions, feedSetup, requestFeed } from './feed_common.js';
+import { holdThresholds } from '../lib/phases.js';
 
 /*
  * 피드를 받고 받은 카드마다 노출을 보낸다(#997). 쓰기 구조의 버전을 같은 조건으로 비교하는 시나리오다.
@@ -12,9 +13,7 @@ const impressionResults = new Counter('impression_results');
 
 export const options = feedOptions({
   ...FEED_THRESHOLDS,
-  'http_req_duration{api:impression,phase:hold,expected_response:true}': ['p(99)<500'],
-  'http_req_duration{api:impression,phase:hold,expected_response:false}': ['p(99)>=0'],
-  'http_req_failed{api:impression,phase:hold}': ['rate<0.001'],
+  ...holdThresholds('impression', 500),
   'impression_results{phase:hold}': ['count>=0'],
 });
 

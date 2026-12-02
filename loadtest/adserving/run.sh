@@ -51,10 +51,9 @@ adserving.serve-log-write=ServeLogBuffer.runWorker'
 
 # 로컬 회차의 기준 초과는 ALB 가 없어 k6 가 본 성공 요청 p99 로 판정한다(#1463). k6 의 api 꼬리표를 그 API 로 잇는다
 K6_API_ROUTES='feed=GET /v1/feed,impression=POST /v1/impressions'
-# 회차의 데우기와 램프업 초다(#1457). 데우기는 목표의 절반으로 일정하게 돌아 reset 으로 다시 띄운 앱을 데우고, 램프업이 목표까지 올린다.
-# 유지가 램프업의 5배 이상이어야 한다(k6 Average-load). 데우기 길이는 run 의 --warmup 으로 바꾼다. 첫 회차에서 길게 돌려 요청당 CPU 가 더 줄지 않는 때를 본다
+# 광고 서빙의 데우기 초다(#1457). 단계와 램프업은 공통(loadtest/lib/phases.js, common.sh)이 갖고 데우기 길이는 도메인이 정한다(#1468).
+# 4분은 v1 을 3대로 묶어 --warmup 6m 으로 돌린 회차에서 요청당 앱 CPU 와 JIT 컴파일 시간이 평평해진 때다(2026-12-02). run 의 --warmup 으로 바꾼다
 WARMUP_SECONDS=240
-RAMP_SECONDS=60
 # run 이 시작 번호부터 쓰는 회원 수다. 한 회원은 60초에 6번까지 피드를 받아 초당 피드 x 10 보다 커야 한다(feed_common.js)
 RUN_MEMBERS=10000
 # version 이 쓰는 값이다(#1306). 그날 00:00 묶음을 다시 돌린다
@@ -379,7 +378,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
     ;;
   run|local-run)
     name="${2:?회차 이름을 준다}"; base="${3:?회원 시작 번호를 준다}"; rate=100; hold=5m
-    prof=""; scenario=feed_impression; warmup="$WARMUP_SECONDS"
+    prof=""; scenario=feed_impression; warmup=$(warmup_seconds)
     shift 3
     # 초당 피드와 유지 시간은 생략할 수 있어 -- 로 시작하는 선택지가 나오기 전까지만 위치 인자로 읽는다
     [ $# -eq 0 ] || [ "${1#--}" != "$1" ] || { rate="$1"; shift; }
@@ -433,11 +432,7 @@ k6 run -q -o experimental-prometheus-rw --tag testid=adserving-$name \\
   -e MEMBERS=$RUN_MEMBERS -e MEMBER_BASE=$base -e PRE_VUS=200 -e MAX_VUS=2000 \\
   --summary-export \$OUT/summary-$name.json loadtest/adserving/$scenario.js > \$OUT/k6-$name.log 2>&1 || true
 echo \"window \$start \$(ms)\"
-# 유지 구간의 경계는 k6 가 남긴 시나리오 시작 시각에 데우기와 램프업을 더해 낸다(#1457).
-# 그 줄이 없으면 k6 를 띄우기 전 시각으로 대신한다. 그때는 k6 가 뜨는 몇 초만큼 실제보다 이르다
-s0=\$(grep -m1 -o 'scenario_start [0-9]*' \$OUT/k6-$name.log | cut -d' ' -f2 || true)
-s0=\${s0:-\$start}
-echo \"hold \$((s0 + $(((warmup + RAMP_SECONDS) * 1000)))) \$((s0 + $(((warmup + RAMP_SECONDS) * 1000)) + $hold_ms))\"
+$(hold_line_cmd "\$OUT/k6-$name.log" "$warmup" "$hold_ms")
 # 유지 구간의 실패를 결과 문서에 적으려고 k6 요약을 한 줄로 남긴다(#1329). 화면에는 내지 않는다
 echo \"k6-summary \$(tr -d '\\n' < \$OUT/summary-$name.json 2> /dev/null || true)\"
 grep -E '✓|✗|↳|impression_results|http_reqs|http_req_duration|http_req_failed|iterations|vus_max' \$OUT/k6-$name.log | head -40 || true
