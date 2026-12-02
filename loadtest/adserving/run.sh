@@ -50,7 +50,7 @@ adserving.impression-write=ImpressionWriteBuffer.runWorker
 adserving.serve-log-write=ServeLogBuffer.runWorker'
 # 회차의 데우기와 램프업 초다(#1457). 데우기는 목표의 절반으로 일정하게 돌아 reset 으로 다시 띄운 앱을 데우고, 램프업이 목표까지 올린다.
 # 유지가 램프업의 5배 이상이어야 한다(k6 Average-load). 데우기 길이는 run 의 --warmup 으로 바꾼다. 첫 회차에서 길게 돌려 요청당 CPU 가 더 줄지 않는 때를 본다
-WARMUP_SECONDS=180
+WARMUP_SECONDS=240
 RAMP_SECONDS=60
 # run 이 시작 번호부터 쓰는 회원 수다. 한 회원은 60초에 6번까지 피드를 받아 초당 피드 x 10 보다 커야 한다(feed_common.js)
 RUN_MEMBERS=10000

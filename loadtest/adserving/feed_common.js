@@ -13,7 +13,7 @@ import { memberCookie } from '../lib/token.js';
  *   유지(phase:hold)     DURATION 동안 FEED_RATE 건을 유지한다
  * 결과는 유지 구간만 센다. 회차마다 reset 으로 앱을 다시 띄워 JIT 가 처음부터 시작하므로 일정한 부하로 데운 뒤 잰다(IBM, Repeatable measurements).
  * 데워지지 않은 JVM 에 첫 초부터 목표 부하를 걸면 처음 쌓인 줄이 끝까지 남아(#1361) 데우기도 처음 30초에 걸쳐 올린다.
- * 데우기 3분, 30초, 목표의 50% 는 작성자가 정한 처음 값이다. 데우기가 끝나는 때는 요청당 CPU 가 더 줄지 않는 때라 첫 회차에서 바로잡는다
+ * 데우기 4분은 요청당 앱 CPU 가 평평해지는 때로 정했다(loadtest/README.md 의 데우기와 램프업 절). 30초와 목표의 50% 는 작성자가 정한 처음 값이다
  * 회원은 반복 번호로 돌려 쓴다.
  * 한 회원은 60초에 6번까지 피드를 받으므로 MEMBERS 가 FEED_RATE x 10 보다 커야 429 가 나지 않는다.
  * 같은 캠페인은 한 세션에 한 번만 나와 회원 한 명이 카드 10장을 받는 피드는 캠페인 수 / 10 번뿐이다.
@@ -24,7 +24,7 @@ const SECRET = __ENV.JWT_SECRET;
 const FEED_RATE = Number(__ENV.FEED_RATE || 100);
 const DURATION = __ENV.DURATION || '5m';
 const RAMP_UP_SECONDS = Number(__ENV.RAMP_UP_SECONDS || 60);
-const WARMUP_SECONDS = Number(__ENV.WARMUP_SECONDS || 180);
+const WARMUP_SECONDS = Number(__ENV.WARMUP_SECONDS || 240);
 // 데우기를 처음 값까지 올리는 시간이다. 데우기가 이보다 짧으면 데우기 내내 올린다
 const WARMUP_CLIMB_SECONDS = Math.min(30, WARMUP_SECONDS);
 const WARMUP_RATE = Number(__ENV.WARMUP_RATE || Math.ceil(FEED_RATE / 2));
