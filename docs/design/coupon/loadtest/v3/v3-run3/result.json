@@ -1,20 +1,20 @@
 {
  "name": "v3-run3",
  "hold": [
-  1796231919899,
-  1796231949899
+  1796234881002,
+  1796234911002
  ],
  "core": {
   "/v1/coupons": {
    "methods": [
     "POST"
    ],
-   "count": 1930.0,
+   "count": 2563.639,
    "errors": 0.0,
-   "p50": 0.003,
-   "p95": 0.005,
-   "p99": 0.007,
-   "tps": 64.33333333333333,
+   "p50": 0.007,
+   "p95": 0.038,
+   "p99": 0.092,
+   "tps": 85.45463333333333,
    "error_rate": 0.0
   }
  },
@@ -23,8 +23,8 @@
    "requests": 5000,
    "failed": 0,
    "rate": 0.0,
-   "p99_ok": null,
-   "p99_failed": null
+   "p99_ok": 0.57982065669,
+   "p99_failed": 0.0
   }
  },
  "overrun": {
@@ -37,7 +37,7 @@
     "name": "POST /v1/coupons",
     "threshold": 1.0,
     "default": false,
-    "p99": 0.006650210048297054,
+    "p99": 0.09249838383499985,
     "over": false,
     "trace": null,
     "partial": false
@@ -100,10 +100,10 @@
     "name": "coupon.sold-out-notification",
     "threshold": 6.0,
     "default": false,
-    "value": 0.0,
+    "value": 0.097207367,
     "value_label": "가장 오래 기다린 일",
     "over": false,
-    "note": "대기열 최대 0"
+    "note": "대기열 최대 16"
    },
    {
     "kind": "cron 배치",
@@ -200,7 +200,7 @@
     "name": "DailyJobScheduler.sendHeartbeat()",
     "threshold": null,
     "default": true,
-    "value": 0.07395352,
+    "value": 0.01432934,
     "value_label": "실행 한 번",
     "over": null,
     "note": "판정하지 않는다"
@@ -210,7 +210,7 @@
     "name": "DailyJobScheduler.takeOverStale()",
     "threshold": null,
     "default": true,
-    "value": 0.009751524,
+    "value": 0.013467754,
     "value_label": "실행 한 번",
     "over": null,
     "note": "판정하지 않는다"
@@ -270,31 +270,31 @@
  },
  "detail": {
   "hikari_pending_max": 0.0,
-  "hikari_active_max": 4.0,
+  "hikari_active_max": 3.0,
   "hikari_timeout_inc": 0.0,
-  "hikari_acquire_avg_ms": 0.146,
-  "hikari_usage_avg_ms": 30.582,
-  "mysql_commit_per_s": 33.921,
-  "mysql_insert_per_s": 70.13,
+  "hikari_acquire_avg_ms": 0.157,
+  "hikari_usage_avg_ms": 30.579,
+  "mysql_commit_per_s": 33.852,
+  "mysql_insert_per_s": 70.033,
   "mysql_threads_running_max": 4.0,
   "app_cpu_avg": 0.231,
-  "app_cpu_max": 0.431,
-  "loadgen_cpu_max_pct": 6.444,
+  "app_cpu_max": 0.415,
+  "loadgen_cpu_max_pct": 6.4,
   "http_5xx_inc": null,
-  "issue_success_inc": 15883.895,
-  "issue_sold_out_inc": 3074.509,
+  "issue_success_inc": 15818.896,
+  "issue_sold_out_inc": 3061.567,
   "issue_system_error_inc": 0.0,
   "issue_rejected_inc": 0.0,
   "issue_queue_max": 0.0,
   "recovery_queue_max": 0.0,
-  "rds_CPUUtilization": 25.730945439400248,
+  "rds_CPUUtilization": 27.091746487334376,
   "rds_CPUCreditBalance": 0.0,
-  "valkey_lunchcatch-lt-cache-001_EngineCPUUtilization": 4.0792540792540795,
-  "valkey_lunchcatch-lt-cache-001_CPUCreditBalance": 9.500791716666667,
+  "valkey_lunchcatch-lt-cache-001_EngineCPUUtilization": 3.8666666666666667,
+  "valkey_lunchcatch-lt-cache-001_CPUCreditBalance": 15.29756005,
   "valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded": 0.0,
   "valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded": 0.0,
-  "valkey_lunchcatch-lt-cache-002_EngineCPUUtilization": 1.920507682030728,
-  "valkey_lunchcatch-lt-cache-002_CPUCreditBalance": 10.344146716666666,
+  "valkey_lunchcatch-lt-cache-002_EngineCPUUtilization": 2.0003333888981496,
+  "valkey_lunchcatch-lt-cache-002_CPUCreditBalance": 16.754330966666668,
   "valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded": 0.0,
   "valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded": 0.0
  }
