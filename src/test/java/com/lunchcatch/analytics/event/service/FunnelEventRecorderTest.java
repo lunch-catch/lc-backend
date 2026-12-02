@@ -218,6 +218,32 @@ class FunnelEventRecorderTest {
     }
 
     @Test
+    void 모으는_중에_멈추면_꺼내_둔_묶음을_failed로_센다() throws Exception {
+        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry, 200, Duration.ofSeconds(10),
+                FunnelEventRecorder.Timing.DEFAULT, duration -> { }, System::nanoTime, false);
+        recorder.record(record());
+        CountDownLatch interrupted = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            try {
+                recorder.processNext();
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+        });
+        worker.start();
+        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (worker.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < limit) {
+            Thread.onSpinWait();
+        }
+
+        worker.interrupt();
+
+        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(count("failed")).isEqualTo(1);
+        verify(writer, never()).writeBatch(anyList());
+    }
+
+    @Test
     void 종료할_때_상한_안에_쓰지_못한_이벤트는_failed로_센다() throws Exception {
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

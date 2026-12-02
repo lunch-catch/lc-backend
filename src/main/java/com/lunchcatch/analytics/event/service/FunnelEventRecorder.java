@@ -85,8 +85,12 @@ public class FunnelEventRecorder {
         }
     }
 
+    /*
+     * 받는지 확인한 뒤 넣기 전에 종료가 대기열을 비우고 끝났으면 그 이벤트를 아무도 꺼내지 않는다.
+     * 넣은 뒤 다시 확인해 아직 대기열에 남아 있으면 빼고 rejected 로 센다.
+     */
     public void record(EventRecord record) {
-        if (!accepting || !queue.offer(record)) {
+        if (!accepting || !queue.offer(record) || (!accepting && queue.remove(record))) {
             count("rejected", 1);
         }
     }
@@ -114,17 +118,23 @@ public class FunnelEventRecorder {
         List<EventRecord> batch = new ArrayList<>(batchSize);
         batch.add(first);
         long deadline = nanoTime.getAsLong() + flushNanos;
-        while (batch.size() < batchSize) {
-            queue.drainTo(batch, batchSize - batch.size());
-            long left = deadline - nanoTime.getAsLong();
-            if (batch.size() >= batchSize || !accepting || left <= 0) {
-                break;
+        try {
+            while (batch.size() < batchSize) {
+                queue.drainTo(batch, batchSize - batch.size());
+                long left = deadline - nanoTime.getAsLong();
+                if (batch.size() >= batchSize || !accepting || left <= 0) {
+                    break;
+                }
+                EventRecord next = queue.poll(left, TimeUnit.NANOSECONDS);
+                if (next == null) {
+                    break;
+                }
+                batch.add(next);
             }
-            EventRecord next = queue.poll(left, TimeUnit.NANOSECONDS);
-            if (next == null) {
-                break;
-            }
-            batch.add(next);
+        } catch (InterruptedException e) {
+            // 종료가 상한을 넘겨 모으는 중에 멈추면 꺼내 둔 묶음은 대기열에 없어 종료가 세지 못한다
+            drop(batch.size(), 0, e.getClass().getSimpleName());
+            throw e;
         }
         write(batch);
         return true;

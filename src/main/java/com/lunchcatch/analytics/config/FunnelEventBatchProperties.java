@@ -2,6 +2,7 @@ package com.lunchcatch.analytics.config;
 
 import jakarta.validation.constraints.Positive;
 import java.time.Duration;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -18,6 +19,6 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "analytics.funnel-event")
 public record FunnelEventBatchProperties(
         @Positive @DefaultValue("200") int batchSize,
-        @DefaultValue("1s") Duration flushInterval
+        @DurationMin(millis = 1) @DefaultValue("1s") Duration flushInterval
 ) {
 }
