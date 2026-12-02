@@ -1,0 +1,96 @@
+13:08:43
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 54.5%
+scenario c96db1a
+window 1796184538691 1796185440203
+hold 1796184838777 1796185438777
+    http_req_duration{api:feed,phase:hold}
+    ✗ 'p(99)<300' p(99)=534ms
+    http_req_duration{api:impression,phase:hold}
+    ✓ 'p(99)<500' p(99)=163.53ms
+    http_req_failed{api:feed,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    http_req_failed{api:impression,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=599780
+    ✓ feed 200
+    ✓ impression 202
+    impression_results................: 749770 832.190792/s
+    http_req_duration.................: avg=66.92ms  p(50)=102.67ms p(95)=123.83ms p(99)=208.76ms max=2.71s
+    http_req_failed...................: 0.00%  0 out of 824747
+    http_reqs.........................: 824747 915.409872/s
+    dropped_iterations................: 22     0.024418/s
+    iterations........................: 74977  83.219079/s
+    vus_max...........................: 222    min=200         max=222
+time="2026-12-02T04:24:00Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold}' have been crossed"
+errors
+time="2026-12-02T04:24:00Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 0
+수집 BATCH_SCRAPE_MISSED 0
+warnings
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED 47
+ERROR ADSERVING_FEED_SERVE_LOG_WRITE_FAILED 2
+WARN: docs/design/billing/loadtest/묶음_차감_부하_시험_결과.md 에 제목이 '경고 로그' 인 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+scale (활동 없음)
+metrics inflow-a-after window 1796184538691 1796185440203
+hikari_pending_max [({}, 13.0)]
+hikari_active_max [({}, 22.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 4.878)]
+hikari_usage_avg_ms [({}, 85.181)]
+mysql_commit_per_s [({}, 98.615)]
+mysql_insert_per_s [({}, 19.651)]
+mysql_threads_running_max [({}, 26.0)]
+app_cpu_avg [({}, 0.554)]
+app_cpu_max [({}, 0.887)]
+loadgen_cpu_max_pct [({}, 15.211)]
+http_5xx_inc []
+served_cards_inc [({}, 749176.936)]
+serve_log_failed_inc [({}, 1015.658)]
+serve_log_dropped_inc [({}, 194099.226)]
+impression_dispatch_backlog_max [({}, 400032.0)]
+impression_queue_max [({}, 30000.0)]
+impression_dropped_inc [({}, 402474.325)]
+impression_write_failed_inc [({}, 45.622)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 1.083)]
+relay_deduct_rows_per_s [({}, 113.864)]
+
+rds_CPUUtilization 6.682442341021197	8.286233515063605	29.207904295378047	35.303146584804296	43.96702473145141	47.66908514719373	42.531759377965734	41.8688005334667	40.72567876131269	40.39696438995914	40.025	39.029061537180446	40.766666666666666	40.99166666666666
+rds_CPUCreditBalance 0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 0.8168028004667445	2.2337056176029337	6.666666666666667	10.183333333333334	12.984206151288445	15.653190778483127	15.785964327387898	16.43083069751956	15.636969192339716	16.069344890815135	15.917821947553032	15.688562854284761	15.19746708881853	15.169194865810969	14.985830971828639	15.246338215712383
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 2.8506447666666666	2.1689986	1.6576970166666667
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 0.7653910149750416	1.3529313512610657	3.0151590871231053	4.027962716378163	4.676018704074816	5.044115198934576	4.730967849408629	4.524962431123726	4.334055675945991	4.933333333333334	4.284047341223538	4.3449309139337435	3.9372706039372707	3.8954553021474947	3.7854889589905363	3.8210155857214683
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 6.28697815	6.672724	7.09471645
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot inflow-a-after 1796184538691 ~ 1796185438777
+[13:24:52] 1. 터널 13000 -> i-0baddb6f0b1e35383:3000
+[13:24:54]    열렸다
+[13:24:56] 2. 대시보드 1796184538691 ~ 1796185438777 (12 장, 로컬 브라우저)
+[13:25:22]    lc-overview  1600x1698  381856 바이트  22s
+[13:25:26]    lc-sli  1600x1470  118406 바이트  4s
+[13:25:30]    lc-api  1600x2192  191794 바이트  4s
+[13:25:35]    lc-background  1600x2344  260854 바이트  5s
+[13:25:41]    lc-adserving  1600x2458  299441 바이트  6s
+[13:25:45]    lc-app-jvm  1600x2762  485387 바이트  4s
+[13:25:49]    lc-rdb  1600x1546  146488 바이트  4s
+[13:25:53]    lc-in-memory-db  1600x1584  180177 바이트  4s
+[13:25:58]    lc-external  1600x1432  92381 바이트  4s
+[13:26:02]    lc-hosts  1600x1698  227751 바이트  4s
+[13:26:06]    lc-monitoring  1600x976  170709 바이트  4s
+[13:26:10]    lc-loadtest  1600x1052  148895 바이트  4s
+[13:26:11] 2-1. 트레이스 (0 개를 받았고, 0 이면 기준을 넘은 줄마다 3 개를 고른다)
+traces.txt  0 개  기준을 넘은 것은 있지만 그 트레이스가 없다. 트레이싱을 켰는지 본다
+[13:26:14] 3. /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/inflow-1446/inflow-a-after
+[13:26:14]    성공 13 / 실패 0
+WARN: docs/design/billing/loadtest/묶음_차감_부하_시험_결과.md 에 제목에 '회차별 결과' 가 든 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+valid inflow-a-after
+rc=0
+13:27:05
+
+[exited with code 0]

@@ -1,0 +1,18 @@
+row_lock_waits [({}, 16.41)]
+row_lock_time_ms [({}, 1752.821)]
+deadlocks []
+funnel_by_result [({'result': 'duplicate'}, 0.0), ({'result': 'failed'}, 0.0), ({'result': 'recorded'}, 59358.974), ({'result': 'rejected'}, 396194.872)]
+relay_published_total [({'relay': 'adserving.impression'}, 235032.821)]
+relay_published_per_s [({'relay': 'adserving.impression'}, 391.721)]
+relay_delay_p99_s [({'relay': 'adserving.impression'}, 285.902)]
+relay_backlog_max [({'relay': 'adserving.impression'}, 176410.0)]
+impression_dispatch_backlog_max [({}, 331320.0)]
+impression_dropped_inc [({}, 115186.142)]
+impression_requests [({}, 599425.641)]
+mysql_commit_per_s [({}, 201.226)]
+mysql_insert_per_s [({}, 125.436)]
+	
+rds_EBSByteBalance% 83.5 69.5
+rds_CPUCreditBalance 0.0 0.0
+rds_CPUSurplusCreditBalance 6.808802616666667 11.24771155
+rds_CPUUtilization 52.49166666666667 54.05 55.833333333333336 53.4 48.74166666666667 52.09911905277357 58.08993818624102 53.535673763598744 53.925 48.16899532048827

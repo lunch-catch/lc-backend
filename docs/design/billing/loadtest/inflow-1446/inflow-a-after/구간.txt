@@ -1,0 +1,4 @@
+label   inflow-a-after
+from    1796184538691  (-)
+to      1796185438777  (-)
+size    1600x대시보드 높이
