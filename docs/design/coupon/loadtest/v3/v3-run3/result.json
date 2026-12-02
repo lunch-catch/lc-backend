@@ -1,0 +1,61 @@
+{
+ "name": "v3-run3",
+ "hold": [
+  1796231919899,
+  1796231949899
+ ],
+ "core": {
+  "/v1/coupons": {
+   "methods": [
+    "POST"
+   ],
+   "count": 1930.0,
+   "errors": 0.0,
+   "p50": 0.003,
+   "p95": 0.005,
+   "p99": 0.007,
+   "tps": 64.33333333333333,
+   "error_rate": 0.0
+  }
+ },
+ "k6": {
+  "coupon": {
+   "requests": 5000,
+   "failed": 0,
+   "rate": 0.0,
+   "p99_ok": null,
+   "p99_failed": null
+  }
+ },
+ "overrun": null,
+ "detail": {
+  "hikari_pending_max": 0.0,
+  "hikari_active_max": 4.0,
+  "hikari_timeout_inc": 0.0,
+  "hikari_acquire_avg_ms": 0.146,
+  "hikari_usage_avg_ms": 30.582,
+  "mysql_commit_per_s": 33.921,
+  "mysql_insert_per_s": 70.13,
+  "mysql_threads_running_max": 4.0,
+  "app_cpu_avg": 0.231,
+  "app_cpu_max": 0.431,
+  "loadgen_cpu_max_pct": 6.444,
+  "http_5xx_inc": null,
+  "issue_success_inc": 15883.895,
+  "issue_sold_out_inc": 3074.509,
+  "issue_system_error_inc": 0.0,
+  "issue_rejected_inc": 0.0,
+  "issue_queue_max": 0.0,
+  "recovery_queue_max": 0.0,
+  "rds_CPUUtilization": 25.730945439400248,
+  "rds_CPUCreditBalance": 0.0,
+  "valkey_lunchcatch-lt-cache-001_EngineCPUUtilization": 4.0792540792540795,
+  "valkey_lunchcatch-lt-cache-001_CPUCreditBalance": 9.500791716666667,
+  "valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-002_EngineCPUUtilization": 1.920507682030728,
+  "valkey_lunchcatch-lt-cache-002_CPUCreditBalance": 10.344146716666666,
+  "valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded": 0.0
+ }
+}
