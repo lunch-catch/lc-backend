@@ -63,6 +63,9 @@ export const options = {
   thresholds: {
     'coupon_issued_duration{phase:hold}': ['p(95)<=700', 'p(99)<=1000'],
     'http_req_failed{api:coupon,phase:hold}': ['rate<=0.001'],
+    // 결과 문서의 핵심 수치 칸이 읽는다. 성공에는 기대한 소진(409)이 섞이고, 발급만의 지연은 coupon_issued_duration 이 판정한다
+    'http_req_duration{api:coupon,phase:hold,expected_response:true}': ['p(99)<=1000'],
+    'http_req_duration{api:coupon,phase:hold,expected_response:false}': ['p(99)>=0'],
     'coupon_issued{phase:hold}': [`count==${EXPECTED_ISSUED}`],
     'coupon_sold_out{phase:hold}': [`count==${MEMBERS - EXPECTED_ISSUED}`],
     'coupon_unexpected{phase:hold}': ['rate==0'],
