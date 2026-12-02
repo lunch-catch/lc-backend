@@ -1394,6 +1394,8 @@ prom, tempo, auth, hs, he = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[
 def b64json(i):
     return json.loads(base64.b64decode(sys.argv[i]).decode()) if len(sys.argv) > i and sys.argv[i] else {}
 measured, alb = b64json(6), b64json(7)
+# 판정 값의 출처다. 부하 시험 환경은 ALB 값이 비어도(온전한 분이 없거나 점이 없음) k6 로 대신하지 않고 판정을 비운다
+judge_by_alb = len(sys.argv) > 7 and sys.argv[7] != ''
 alb_key = {name: key for key, name in (x.split('=', 1) for x in (sys.argv[8] if len(sys.argv) > 8 else '').split(',') if '=' in x)}
 w, at = max(int((he - hs) / 1000), 1), he / 1000
 RELAY_JOBS = 'ImpressionDispatchJob.dispatchPending|PaymentRecheckWorker.recheckUnknownPayments|RechargeReservationWorker.reserveCharged'
@@ -1486,7 +1488,7 @@ for m, _ in sorted(counts, key=lambda r: (r[0].get('uri', ''), r[0].get('method'
     name = '%s %s' % (m.get('method'), m.get('uri'))
     t, default = threshold('api', name)
     v = measured.get(name)
-    if alb:
+    if judge_by_alb:
         # 대상 그룹이 따로 없는 API 는 모니터링처럼 대상 그룹 app 을 기본 기준과 견준다
         own = alb_key.get(name)
         if own is None:
@@ -1555,7 +1557,7 @@ overrun() {
   [ -z "$summary" ] || measured=$(python3 -c "$K6_P99_PY" "$summary" "${K6_API_ROUTES:-}" | base64 | tr -d '\n')
   # 판정은 모니터링과 같게 ALB 대상 그룹별 p99 로 한다. 묻지 못하면 판정을 비운다. k6 나 앱 값으로 대신하지 않는다
   if [ -z "${LOCAL:-}" ]; then
-    alb=$(alb_hold "$start" "$end") || { echo "WARN: ALB 값을 묻지 못해 API 의 기준 초과를 판정하지 않는다" >&2; alb='{"_":null}'; }
+    alb=$(alb_hold "$start" "$end") || { echo "WARN: ALB 값을 묻지 못해 API 의 기준 초과를 판정하지 않는다" >&2; alb='{}'; }
     alb=$(printf '%s' "$alb" | base64 | tr -d '\n')
   fi
   if [ -n "${LOCAL:-}" ]; then
