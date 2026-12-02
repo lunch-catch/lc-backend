@@ -1757,18 +1757,18 @@ def render(doc, version_dir):
                        fmt_s(avg('p50')), fmt_s(avg('p95')), fmt_s(avg('p99')), fmt_pct(avg('error_rate'))))
     if not uris:
         out.append('| 요청 없음 | - | - | - | - |')
-    # 데우기 확인(#1457). 유지 구간의 첫 1분과 나머지의 앱 p99 다. 데우기가 모자라면 첫 1분이 크다. 판정에는 쓰지 않는다
+    # 데우기 확인(#1457). 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 다. 데우기가 모자라면 첫 1분이 크다. 판정에는 쓰지 않는다
     split = {}
     for r in runs:
         try:
             for line in open(os.path.join(r['dir'], 'hold-split.txt'), encoding='utf-8'):
                 key, _, rest = line.strip().partition(' ')
                 for labels, v in ast.literal_eval(rest):
-                    split.setdefault(labels.get('uri', '-'), {}).setdefault(r['name'], {})[key] = v
+                    split.setdefault(labels.get('api', '-'), {}).setdefault(r['name'], {})[key] = v
         except (OSError, ValueError, SyntaxError):
             continue
     if split:
-        out += ['', '#### 데우기 확인(유지 구간의 첫 1분과 나머지, 앱 p99)', '', '데우기가 모자라면 첫 1분이 나머지보다 크다. 판정에는 쓰지 않는다(#1457).',
+        out += ['', '#### 데우기 확인(유지 구간의 첫 1분과 나머지, k6 성공 요청 p99)', '', '데우기가 모자라면 첫 1분이 나머지보다 크다. 판정에는 쓰지 않는다(#1457).',
                 '', '| API | 회차 | 첫 1분 | 나머지 | 첫 1분 ÷ 나머지 |', '|---|---|---|---|---|']
         for u in sorted(split):
             for name, v in sorted(split[u].items()):
@@ -2244,9 +2244,9 @@ record_result() {
     return 0
   fi
   rm -f "$core" "$k6" "$over"
-  # 데우기가 모자랐는지 보려고 유지 구간의 첫 1분과 나머지의 앱 p99 를 회차 폴더에 남긴다(#1457). 판정에는 쓰지 않는다.
-  # 데우기가 모자라면 첫 1분이 나머지보다 크다. 묻지 못하면 표만 비운다
-  local p99q; p99q=$(printf '%s\n' "$CORE_METRICS" | grep '^core_p99 ')
+  # 데우기가 모자랐는지 보려고 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 를 회차 폴더에 남긴다(#1457). 판정에는 쓰지 않는다.
+  # 판정과 같은 값으로 본다. 앱이 잰 시간은 톰캣 대기열의 대기가 빠진다. 데우기가 모자라면 첫 1분이 나머지보다 크다. 묻지 못하면 표만 비운다
+  local p99q='core_p99 histogram_quantile(0.99, sum by (api) (increase(k6_http_req_duration_seconds{phase="hold", expected_response="true"}[$W])))'
   if [ $(( he - hs )) -gt 120000 ]; then
     { printf '%s\n' "$p99q" | prom_metrics "$hs" $(( hs + 60000 )) | sed 's/^core_p99 /first /'
       printf '%s\n' "$p99q" | prom_metrics $(( hs + 60000 )) "$he" | sed 's/^core_p99 /rest /'; } > "$run_dir/hold-split.txt" 2> /dev/null \
