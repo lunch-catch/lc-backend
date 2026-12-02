@@ -9,7 +9,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,6 +27,15 @@ public class EventLogRepository {
                 occurred_at, created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
             """;
+
+    private static final String INSERT_IGNORE_HEAD = """
+            INSERT IGNORE INTO event_log (
+                event_id, event_type, member_id, campaign_id, store_id, serve_id,
+                wish_id, issue_id, coupon_event_id, member_coupon_id,
+                occurred_at, created_at, updated_at
+            ) VALUES\s""";
+    private static final String INSERT_VALUES = "(?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)";
+    private static final int INSERT_COLUMNS = 12;
 
     private static final String COUNT_DISTINCT_MEMBERS = """
             SELECT COUNT(DISTINCT member_id)
@@ -117,19 +128,40 @@ public class EventLogRepository {
         }
     }
 
+    /*
+     * 여러 행을 INSERT IGNORE 문장 하나로 넣고 실제로 넣은 행 수를 돌려준다(#1429).
+     * JDBC 배치는 드라이버가 여러 행으로 다시 써도 행마다의 결과를 돌려주지 않아 문장을 직접 만든다.
+     * IGNORE 는 같은 event_id 말고 CHECK 위반도 그 행만 건너뛴다. 넣기 전에 EventLogWriter 가 식별자 조합을 검사한다.
+     */
+    public int insertIgnoringDuplicates(List<EventLogEntry> entries) {
+        if (entries.isEmpty()) {
+            return 0;
+        }
+        String sql = INSERT_IGNORE_HEAD + String.join(",", Collections.nCopies(entries.size(), INSERT_VALUES));
+        return jdbc.update(sql, statement -> {
+            for (int i = 0; i < entries.size(); i++) {
+                bind(statement, entries.get(i), i * INSERT_COLUMNS);
+            }
+        });
+    }
+
     private void bind(PreparedStatement statement, EventLogEntry entry) throws SQLException {
-        statement.setString(1, entry.eventId().toString());
-        statement.setString(2, entry.eventType().value());
-        setNullableLong(statement, 3, entry.memberId());
-        setNullableLong(statement, 4, entry.campaignId());
-        setNullableLong(statement, 5, entry.storeId());
-        setNullableBytes(statement, 6, entry.serveId());
-        setNullableLong(statement, 7, entry.wishId());
-        setNullableLong(statement, 8, entry.couponEventId());
-        setNullableLong(statement, 9, entry.memberCouponId());
-        statement.setTimestamp(10, Timestamp.valueOf(entry.occurredAt()));
-        statement.setTimestamp(11, Timestamp.valueOf(entry.createdAt()));
-        statement.setTimestamp(12, Timestamp.valueOf(entry.updatedAt()));
+        bind(statement, entry, 0);
+    }
+
+    private void bind(PreparedStatement statement, EventLogEntry entry, int offset) throws SQLException {
+        statement.setString(offset + 1, entry.eventId().toString());
+        statement.setString(offset + 2, entry.eventType().value());
+        setNullableLong(statement, offset + 3, entry.memberId());
+        setNullableLong(statement, offset + 4, entry.campaignId());
+        setNullableLong(statement, offset + 5, entry.storeId());
+        setNullableBytes(statement, offset + 6, entry.serveId());
+        setNullableLong(statement, offset + 7, entry.wishId());
+        setNullableLong(statement, offset + 8, entry.couponEventId());
+        setNullableLong(statement, offset + 9, entry.memberCouponId());
+        statement.setTimestamp(offset + 10, Timestamp.valueOf(entry.occurredAt()));
+        statement.setTimestamp(offset + 11, Timestamp.valueOf(entry.createdAt()));
+        statement.setTimestamp(offset + 12, Timestamp.valueOf(entry.updatedAt()));
     }
 
     private void setNullableLong(PreparedStatement statement, int index, Long value) throws SQLException {

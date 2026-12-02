@@ -171,9 +171,9 @@ billing은 `BillingStatsQueryService`를 공개했고 `SettlementMetricsStep`과
 
 화면 조회 이벤트 `poster_open`, `map_view`, `wishlist_view`는 A-13 HTTP 요청으로 받는다.
 
-현재 수신자는 광고 서빙과 쿠폰의 여섯 이벤트 타입을 받는다. `SwipedEvent`가 wish와 pass를 나눠 쓰므로 서버 이벤트 유형은 일곱 개다. 원본에서 제외한 알림 발송 이벤트는 수신 메서드가 없고, 스키마의 `notification_sent` 값만으로 구현됐다고 보지 않는다. 실행기와 실패·거절 지표의 상세는 PR #459가 보완하는 구조와 동작 설계의 "퍼널 이벤트 수신과 비동기 기록"이 갖는다.
+현재 수신자는 광고 서빙과 쿠폰의 여섯 이벤트 타입을 받는다. `SwipedEvent`가 wish와 pass를 나눠 쓰므로 서버 이벤트 유형은 일곱 개다. 원본에서 제외한 알림 발송 이벤트는 수신 메서드가 없고, 스키마의 `notification_sent` 값만으로 구현됐다고 보지 않는다. 기록 스레드와 실패·거절 지표의 상세는 PR #459가 보완하는 구조와 동작 설계의 "퍼널 이벤트 수신과 비동기 기록"이 갖는다.
 
-- 리스너는 `@TransactionalEventListener(AFTER_COMMIT)`과 전용 비동기 실행기를 사용한다.
+- 리스너는 `@TransactionalEventListener(AFTER_COMMIT)`으로 받고, 전용 기록 스레드가 이벤트를 묶어 쓴다.
 - 퍼널 기록은 유실을 허용한다. 돈과 맞아야 하는 건수는 원천 도메인의 집계 조회로 센다.
 - 같은 `event_id`는 한 건만 저장하고 중복은 오류 없이 무시한다.
 - `issue_open`은 회원이 없는 시스템 이벤트라 `member_id`가 없다.
