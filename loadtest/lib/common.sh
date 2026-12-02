@@ -1561,11 +1561,12 @@ overrun() {
   # 판정은 ALB 값으로 한다(#1463). 묻지 못하면 판정을 비운다. 앱 값으로 대신하지 않는다
   alb=$(alb_hold "$start" "$end") || { echo "WARN: ALB 값을 묻지 못해 API 의 기준 초과를 판정하지 않는다" >&2; alb='{}'; }
   alb=$(printf '%s' "$alb" | base64 | tr -d '\n')
+  # SSM 이 출력 끝에 빈 줄을 붙일 때가 있다. 부르는 쪽이 마지막 줄(JSON)을 읽으므로 빈 줄을 거른다
   remote "$(instance monitoring)" 300 "cat > /tmp/lt-overrun.py <<'PY'
 $OVERRUN_PY
 PY
 ip=\$(docker inspect tempo --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 2> /dev/null || true)
-python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$alb' '$ALB_API_ROUTES'"
+python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$alb' '$ALB_API_ROUTES'" | sed '/^[[:space:]]*$/d'
 }
 
 #
