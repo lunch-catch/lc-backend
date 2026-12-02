@@ -195,10 +195,15 @@ class FunnelEventRecorderTest {
 
     @Test
     void 설정의_묶음_크기대로_스레드가_묶어_쓴다() throws Exception {
-        CountDownLatch done = new CountDownLatch(2);
+        // 작업 스레드가 둘이라 어느 스레드가 몇 건을 꺼내는지는 그때그때 다르다([2, 2] 도 [2, 1, 1] 도 된다).
+        // 그래서 순서와 상관없이 늘 참인 것만 본다. 모두 쓰고, 묶음마다 설정한 크기를 넘지 않는다(#1453).
+        // 묶음을 정확히 어떻게 나누는지는 스레드 없이 돌리는 묶음_크기를_넘는_이벤트는_다음_묶음으로_넘긴다 가 본다
+        CountDownLatch done = new CountDownLatch(4);
+        List<Integer> sizes = new CopyOnWriteArrayList<>();
         when(writer.writeBatch(anyList())).thenAnswer(call -> {
             List<EventRecord> batch = call.getArgument(0);
-            done.countDown();
+            sizes.add(batch.size());
+            batch.forEach(r -> done.countDown());
             return new EventLogWriter.BatchResult(batch.size(), 0, 0);
         });
         FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry,
@@ -210,10 +215,8 @@ class FunnelEventRecorderTest {
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
         recorder.shutdown();
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<EventRecord>> batches = ArgumentCaptor.forClass(List.class);
-        verify(writer, times(2)).writeBatch(batches.capture());
-        assertThat(batches.getAllValues()).extracting(List::size).containsExactly(2, 2);
+        assertThat(sizes).allSatisfy(size -> assertThat(size).isBetween(1, 2));
+        assertThat(sizes.stream().mapToInt(Integer::intValue).sum()).isEqualTo(4);
         assertThat(count("recorded")).isEqualTo(4);
     }
 

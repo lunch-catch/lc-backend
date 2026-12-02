@@ -1,0 +1,79 @@
+12:37:21
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 98.0%
+scenario 14eeeb0
+window 1796182659626 1796183560656
+hold 1796182959715 1796183559715
+    http_req_duration{api:feed,phase:hold}
+    ✗ 'p(99)<300' p(99)=397.73ms
+    http_req_duration{api:impression,phase:hold}
+    ✓ 'p(99)<500' p(99)=128.93ms
+    http_req_failed{api:feed,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    http_req_failed{api:impression,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=599840
+    ✓ feed 200
+    ✓ impression 202
+    impression_results................: 749830 832.709155/s
+    http_req_duration.................: avg=28.74ms  p(50)=7.19ms   p(95)=109.53ms p(99)=141.58ms max=2.03s
+    http_req_failed...................: 0.00%  0 out of 824813
+    http_reqs.........................: 824813 915.98007/s
+    dropped_iterations................: 16     0.017768/s
+    iterations........................: 74983  83.270915/s
+    vus_max...........................: 216    min=200         max=216
+time="2026-12-02T03:52:40Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold}' have been crossed"
+errors
+time="2026-12-02T03:52:40Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 0
+수집 BATCH_SCRAPE_MISSED 0
+warnings
+없음
+WARN: docs/design/billing/loadtest/묶음_차감_부하_시험_결과.md 에 제목이 '경고 로그' 인 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+scale (활동 없음)
+metrics inflow-a-before window 1796182659626 1796183560656
+hikari_pending_max [({}, 12.0)]
+hikari_active_max [({}, 18.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 0.931)]
+hikari_usage_avg_ms [({}, 45.191)]
+mysql_commit_per_s [({}, 219.972)]
+mysql_insert_per_s [({}, 160.678)]
+mysql_threads_running_max [({}, 22.0)]
+app_cpu_avg [({}, 0.572)]
+app_cpu_max [({}, 0.77)]
+loadgen_cpu_max_pct [({}, 14.711)]
+http_5xx_inc []
+served_cards_inc [({}, 749569.504)]
+serve_log_failed_inc [({}, 0.0)]
+serve_log_dropped_inc [({}, 0.0)]
+impression_dispatch_backlog_max [({}, 331320.0)]
+impression_queue_max [({}, 30000.0)]
+impression_dropped_inc [({}, 114902.213)]
+impression_write_failed_inc [({}, 0.0)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 0.546)]
+relay_deduct_rows_per_s [({}, 431.006)]
+
+rds_CPUUtilization 5.23935859571841	17.51931787903011	33.764307969143104	46.975	50.1977207882135	52.49166666666667	54.05	55.833333333333336	53.4	48.74166666666667	52.09911905277357	58.08993818624102	53.535673763598744	53.925	48.16899532048827
+rds_CPUCreditBalance 0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 0.7832027995334111	3.826318416236899	7.597261646351645	11.51414309484193	14.949225903113035	17.14333500585382	18.986497749624938	20.466666666666665	19.233333333333334	17.886314385730955	18.383333333333333	18.059478318657586	19.33433684562636	18.61976996166028	16.783333333333335
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 2.6426742333333335	1.9815533333333333	1.2568140833333334
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 0.7507507507507507	1.9336556092682113	3.4339056509418238	4.632561239793368	5.474209650582362	5.561122244488978	5.767627937989665	6.598900183302783	5.5342557092848805	5.252659574468085	5.278984296692282	5.403602401601067	6.683333333333334	4.9825029161806365	4.95
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 3.2886856166666667	3.5851653833333335	3.89851115
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot inflow-a-before 1796182659626 ~ 1796183559715
+[12:53:28] 1. 터널 13000 -> i-0baddb6f0b1e35383:3000
+[12:53:30]    열렸다
+[12:53:31] 2. 대시보드 1796182659626 ~ 1796183559715 (12 장, 로컬 브라우저)
+ERROR: 캡처 이미지를 짓지 못했다
+SNAPSHOT-FAILED inflow-a-before: 캡처가 1 로 끝났다. 환경을 내리기 전에 같은 구간(--from 1796182659626 --to 1796183559715)으로 다시 찍는다
+rc=4
+12:53:58
+
+[exited with code 0]
