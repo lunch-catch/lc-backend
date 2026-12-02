@@ -22,6 +22,8 @@ const MEMBERS = Number(__ENV.MEMBERS || 5000);
 const MEMBER_BASE = Number(__ENV.MEMBER_BASE || 30000001);
 const WARM_MEMBER_BASE = Number(__ENV.WARM_MEMBER_BASE || 30010001);
 const TIMEOUT_SECONDS = 60;
+// run.sh 가 정한 유지 구간의 길이다. 몰림이 일찍 끝나도 k6 가 이 구간 끝까지 돌아야 회차가 유효하다
+const HOLD_MS = Number(__ENV.HOLD_MS || 30000);
 // run.sh 가 DB 에서 읽어 캠페인 번호 순으로 넘긴다. 측정 회원 i 는 i mod 20 번째 이벤트를 찜했다(gen_data.py)
 const EVENT_IDS = (__ENV.EVENT_IDS || '').split(',').filter(Boolean).map(Number);
 const WARM_EVENT_IDS = (__ENV.WARM_EVENT_IDS || '').split(',').filter(Boolean).map(Number);
@@ -118,4 +120,7 @@ export function spike() {
   const waitMs = exec.scenario.startTime + offsetMs - Date.now();
   if (waitMs > 0) sleep(waitMs / 1000);
   issue(MEMBER_BASE + index, EVENT_IDS[index % EVENT_IDS.length]);
+  // 응답을 받은 뒤 유지 구간 끝까지 기다린다. 요청은 더 보내지 않고 k6 가 구간 끝 전에 끝나 무효가 되는 것만 막는다
+  const restMs = exec.scenario.startTime + HOLD_MS + 1000 - Date.now();
+  if (restMs > 0) sleep(restMs / 1000);
 }

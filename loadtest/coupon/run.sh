@@ -169,7 +169,7 @@ $(ship loadtest/coupon/issue.js)
 start=\$(ms)
 rm -f \$OUT/summary-$name.json
 k6 run -q -o experimental-prometheus-rw --tag testid=coupon-$name \\
-  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e WARM_RATE=$rate -e MEMBER_BASE=$base \\
+  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e WARM_RATE=$rate -e MEMBER_BASE=$base -e HOLD_MS=$hold_ms \\
   -e EVENT_IDS=$events -e WARM_EVENT_IDS=$warm_events \\
   --summary-export \$OUT/summary-$name.json loadtest/coupon/issue.js > \$OUT/k6-$name.log 2>&1 || true
 echo \"window \$start \$(ms)\"
