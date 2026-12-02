@@ -414,7 +414,7 @@ w = f'{int(e - s)}s'
 def q(expr):
     u = base + '/api/v1/query?' + urllib.parse.urlencode({'query': expr, 'time': e})
     r = json.load(urllib.request.urlopen(u))['data']['result']
-    return [({k: v for k, v in x['metric'].items() if k in ('uri', 'status', 'method')}, round(float(x['value'][1]), 3)) for x in r]
+    return [({k: v for k, v in x['metric'].items() if k in ('uri', 'status', 'method', 'api')}, round(float(x['value'][1]), 3)) for x in r]
 for line in sys.stdin:
     line = line.strip()
     if not line or line.startswith('#'):
@@ -1502,7 +1502,7 @@ python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" ''
 # 절이 없으면 3 으로 끝난다.
 #
 IFS= read -r -d '' RESULT_PY <<'PY' || true
-import glob, json, os, re, sys
+import ast, glob, json, os, re, sys
 
 def parse(lines):
     # metrics 의 출력이다. Prometheus 는 "이름 [(꼬리표, 값), ...]", CloudWatch 는 "이름 값 값 ..." 이다
@@ -1788,6 +1788,27 @@ def render(doc, version_dir):
                        fmt_s(avg('p50')), fmt_s(avg('p95')), fmt_s(avg('p99')), fmt_pct(avg('error_rate'))))
     if not uris:
         out.append('| 요청 없음 | - | - | - | - |')
+    # 데우기 확인(#1457). 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 다. 데우기가 모자라면 첫 1분이 크다. 판정에는 쓰지 않는다
+    split = {}
+    for r in runs:
+        try:
+            for line in open(os.path.join(r['dir'], 'hold-split.txt'), encoding='utf-8'):
+                # 원격 조회의 출력에 빈 줄이 섞인다
+                if not line.strip():
+                    continue
+                key, _, rest = line.strip().partition(' ')
+                for labels, v in ast.literal_eval(rest):
+                    split.setdefault(labels.get('api', '-'), {}).setdefault(r['name'], {})[key] = v
+        except (OSError, ValueError, SyntaxError):
+            continue
+    if split:
+        out += ['', '#### 데우기 확인(유지 구간의 첫 1분과 나머지, k6 성공 요청 p99)', '', '데우기가 모자라면 첫 1분이 나머지보다 크다. 판정에는 쓰지 않는다(#1457).',
+                '', '| API | 회차 | 첫 1분 | 나머지 | 첫 1분 ÷ 나머지 |', '|---|---|---|---|---|']
+        for u in sorted(split):
+            for name, v in sorted(split[u].items()):
+                f, rr = v.get('first'), v.get('rest')
+                ratio = ('%.2f' % (f / rr)) if f is not None and rr else '-'
+                out.append('| %s | %s | %s | %s | %s |' % (u, name, fmt_s(f), fmt_s(rr), ratio))
     names = []
     for r in runs:
         for n in r['detail']:
@@ -2257,6 +2278,14 @@ record_result() {
     return 0
   fi
   rm -f "$core" "$k6" "$over"
+  # 데우기가 모자랐는지 보려고 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 를 회차 폴더에 남긴다(#1457). 판정에는 쓰지 않는다.
+  # 판정과 같은 값으로 본다. 앱이 잰 시간은 톰캣 대기열의 대기가 빠진다. 데우기가 모자라면 첫 1분이 나머지보다 크다. 묻지 못하면 표만 비운다
+  local p99q='core_p99 histogram_quantile(0.99, sum by (api) (increase(k6_http_req_duration_seconds{phase="hold", expected_response="true"}[$W])))'
+  if [ $(( he - hs )) -gt 120000 ]; then
+    { printf '%s\n' "$p99q" | prom_metrics "$hs" $(( hs + 60000 )) | sed 's/^core_p99 /first /'
+      printf '%s\n' "$p99q" | prom_metrics $(( hs + 60000 )) "$he" | sed 's/^core_p99 /rest /'; } > "$run_dir/hold-split.txt" 2> /dev/null \
+      || { echo "WARN: $name 의 유지 구간 첫 1분과 나머지 p99 를 묻지 못했다" >&2; rm -f "$run_dir/hold-split.txt"; }
+  fi
   doc="$ROOT/$RESULT_DOC"
   [ -z "${LOCAL:-}" ] || doc=$(local_doc)
   METRIC_NOTES="$COMMON_METRIC_NOTES${DOMAIN_METRIC_NOTES:-}" python3 -c "$RESULT_PY" render "$doc" "$SNAPSHOT_OUT" || rc=$?
