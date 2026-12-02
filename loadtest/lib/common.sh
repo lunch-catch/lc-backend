@@ -435,7 +435,7 @@ mysql_insert_per_s sum(rate(mysql_global_status_commands_total{command="insert"}
 mysql_threads_running_max max_over_time(max(mysql_global_status_threads_running)[$W:5s])
 app_cpu_avg avg(avg_over_time(process_cpu_usage{job=~".*app.*"}[$W]))
 app_cpu_max max(max_over_time(process_cpu_usage{job=~".*app.*"}[$W]))
-loadgen_cpu_max_pct max_over_time((100*(1-avg(rate(node_cpu_seconds_total{role="load-test",mode="idle"}[1m]))))[$W:15s])
+loadgen_cpu_max_pct max_over_time((100 * sum(rate(node_cpu_seconds_total{role="load-test",mode!="idle"}[1m])) / sum(rate(node_cpu_seconds_total{role="load-test"}[1m])))[$W:15s])
 http_5xx_inc sum by (uri, status) (increase(http_server_requests_seconds_count{status=~"5.."}[$W]))
 '
 
@@ -2621,9 +2621,23 @@ k6 가 목표 부하 구간 끝 전에 멈췄다: window 끝 $we < hold 끝 $he"
   echo "valid $name"
 }
 
-# 유지 구간의 부하 생성기 CPU 를 따로 묻는다. metrics 는 램프업이 든 window 구간이라 문서의 기준(유지 구간)과 다르다. 부하 생성기 지표가 없으면(로컬) 판정하지 않는다
+# 유지 구간의 부하 생성기 CPU 를 따로 묻는다. metrics 는 램프업이 든 window 구간이라 문서의 기준(유지 구간)과 다르다. 부하 생성기 지표가 없으면(로컬) 판정하지 않는다.
+# 사용률은 idle 이 아닌 시간을 모든 시간으로 나눠 같은 표본에서 낸다(#1474). 1 - idle 로 내면 수집이 빠진 구간에서 idle 의 증가가 덜 잡혀
+# 사용률이 크게 나왔다. 2026-12-01 v4 회차에서 실제 약 13% 를 97% 로 셈해 회차가 무효로 잘못 판정됐다
+#
+# 부하 생성기의 지표 수집(node, 15초)이 유지 구간에 빠졌으면 이 조건을 판정하지 않고 알린다. 빠진 구간의 값은 믿을 수 없다
 loadgen_busy() {
-  local pct
+  local pct got want
+  if [ -z "${LOCAL:-}" ]; then
+    want=$(( ($2 - $1) / 15000 - 1 ))
+    got=$(printf '%s\n' 'loadgen_scrapes sum(sum_over_time(up{job="node",role="load-test"}[$W]))' | prom_metrics "$1" "$2" | python3 -c 'import sys, ast
+rows = [ast.literal_eval(l.split(" ", 1)[1]) for l in sys.stdin if l.startswith("loadgen_scrapes ")]
+print(int(rows[0][0][1]) if rows and rows[0] else "")') || got=""
+    if [ -n "$got" ] && [ "$got" -lt "$want" ]; then
+      echo "WARN: 유지 구간에 부하 생성기 지표 수집이 $(( want - got ))칸 빠져 부하 생성기 CPU 무효 조건을 판정하지 않았다. 모니터링 서버가 밀렸는지 본다" >&2
+      return 0
+    fi
+  fi
   pct=$(printf '%s\n' "$COMMON_METRICS" | grep '^loadgen_cpu_max_pct ' | prom_metrics "$1" "$2" | python3 -c 'import sys, ast
 rows = [ast.literal_eval(l.split(" ", 1)[1]) for l in sys.stdin if l.startswith("loadgen_cpu_max_pct ")]
 print(rows[0][0][1] if rows and rows[0] else "")') || pct=""
