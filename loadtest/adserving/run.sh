@@ -49,7 +49,7 @@ adserving.impression=ImpressionDispatchJob.dispatchPending
 adserving.impression-write=ImpressionWriteBuffer.runWorker
 adserving.serve-log-write=ServeLogBuffer.runWorker'
 
-# 로컬 회차의 기준 초과는 ALB 가 없어 k6 가 본 성공 요청 p99 로 판정한다(#1463). k6 의 api 꼬리표를 그 API 로 잇는다
+# 기준 초과는 k6 가 본 성공한 요청의 p99 로 판정한다(#1463). k6 의 api 꼬리표를 그 API 이름으로 잇는다
 K6_API_ROUTES='feed=GET /v1/feed,impression=POST /v1/impressions'
 # 광고 서빙의 데우기 초다(#1457). 단계와 램프업은 공통(loadtest/lib/phases.js, common.sh)이 갖고 데우기 길이는 도메인이 정한다(#1468).
 # 4분은 v1 을 3대로 묶어 --warmup 6m 으로 돌린 회차에서 요청당 앱 CPU 와 JIT 컴파일 시간이 평평해진 때다(2026-12-02). run 의 --warmup 으로 바꾼다
