@@ -27,8 +27,12 @@ const CENTER = [37.5563, 126.9220];
 export { BASE_URL };
 
 // 목표는 feed-api-design.md 의 "성능 목표" 가 갖는다. 시험을 멈추지 않고 결과에 통과 여부만 남긴다
+// 지연은 성공한 요청(expected_response:true)으로, 오류는 실패율로 따로 판정한다(#1449). 실패한 요청은 응답 시간이 아주 달라
+// 섞으면 시간 초과가 p99 를 끌어 지연과 오류가 서로 덮는다. 실패한 요청의 p99 는 판정에 쓰지 않고 결과에 남긴다.
+// k6 는 기준을 둔 하위 지표만 요약에 남겨 늘 통과하는 기준(p(99)>=0)을 둔다
 export const FEED_THRESHOLDS = {
-  'http_req_duration{api:feed,phase:hold}': ['p(99)<300'],
+  'http_req_duration{api:feed,phase:hold,expected_response:true}': ['p(99)<300'],
+  'http_req_duration{api:feed,phase:hold,expected_response:false}': ['p(99)>=0'],
   'http_req_failed{api:feed,phase:hold}': ['rate<0.001'],
 };
 
