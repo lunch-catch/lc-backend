@@ -122,7 +122,7 @@ AWS_PROFILE=<프로필> loadtest/adserving/run.sh capacity cap1 --sha <sha> --se
 
 - API 서버 오토스케일링 그룹을 `--servers` 대로 묶는다(min = max = desired). 멈추든 끝나든 운영 값(min 2, max 3)으로 되돌린다. reset 이 실패해 도중에 끝나도 되돌린다
 - 계단마다 reset, prepare 뒤 `run` 을 돈다. 캡처, 경고 로그, 회차 결과는 `version` 의 회차와 같다. 회원은 같은 대역을 쓴다. reset 이 데이터를 처음으로 되돌린 뒤라 겹치지 않는다
-- 계단마다 결과 문서의 계단 요약 표에 한 줄을 더하고 커밋한다. 유지 구간의 API 별 k6 p99 와 실패율, 대상당 분당 요청(`RequestCountPerTarget`), API 서버 평균 CPU, DB CPU 최대, DB 의 EBS 대역폭 잔고 최소다
+- 계단마다 결과 문서의 계단 요약 표에 한 줄을 더하고 커밋한다. 유지 구간의 API 별 k6 p99 와 실패율, 대상당 분당 요청(API 서버 그룹에 붙은 대상 그룹마다의 `RequestCountPerTarget` 합, #1451), API 서버 평균 CPU, DB CPU 최대, DB 의 EBS 대역폭 잔고 최소다
 - 판정은 모든 API 공통이다. 어느 API 든 k6 가 본 성공한 요청의 p99 가 500ms 를 넘거나 실패율이 0.1% 에 닿으면 깨진 계단이다(`CAPACITY_P99_MS`, `CAPACITY_FAIL_MAX`). p99 는 `http_req_duration{api:<이름>,phase:hold,expected_response:true}` 에서 읽는다(#1449). 그 칸이 없는 옛 요약은 실패까지 든 칸을 쓴다
 - 계단 하나가 reset, 램프업 5분, 유지 5분이라 4계단이면 부하만 40분이다. 계단마다 `run` 의 회차 앞 점검이 DB 의 EBS 대역폭 잔고를 보고 30% 아래면 멈춘다. 멈추면 환경을 다시 띄워 남은 계단만 돈다
 - API 서버 CPU 는 상세 모니터링(lc-infra #272)이 켜진 시작 템플릿이어야 1분마다 점이 있다. 없으면 5분마다만 있어 표에 점 수를 함께 적는다
