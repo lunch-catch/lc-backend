@@ -638,6 +638,11 @@ record_warnings() {
     echo "WARN: 스테이징된 다른 파일이 있어 커밋하지 않았다. $RESULT_DOC 에는 적어 두었다" >&2
     return 0
   fi
+  # 같은 회차를 다시 재 적은 내용이 같으면 커밋할 것이 없어 git 이 실패한다
+  if git -C "$ROOT" diff --quiet -- "$RESULT_DOC"; then
+    echo "unchanged $RESULT_DOC"
+    return 0
+  fi
   git -C "$ROOT" add -- "$RESULT_DOC"
   git -C "$ROOT" commit -q -m "test: $name 의 경고 로그 건수와 지표 수집 실패 칸을 결과에 적는다 (#1094)" -- "$RESULT_DOC"
   echo "committed $(git -C "$ROOT" rev-parse --short HEAD) $RESULT_DOC"
