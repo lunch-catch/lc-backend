@@ -1,0 +1,3 @@
+트레이스 b48507482f018aeef3d12d7fc82c7798 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "b48507482f018aeef3d12d7fc82c7798"
+
+{"@timestamp":"2026-12-02T09:57:40.081862994+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=10034","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-62","level":"INFO","level_value":20000,"trace_id":"b48507482f018aeef3d12d7fc82c7798","method":"GET","uri":"/v1/feed","clientIp":"54.180.132.158","service":"launchcatch","version":"cd74fadef8ec51b98605139527c2048d238d7446"}
