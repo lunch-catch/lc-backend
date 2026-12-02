@@ -48,6 +48,9 @@ POST /v1/impressions=ImpressionController.record
 adserving.impression=ImpressionDispatchJob.dispatchPending
 adserving.impression-write=ImpressionWriteBuffer.runWorker
 adserving.serve-log-write=ServeLogBuffer.runWorker'
+
+# 로컬 회차의 기준 초과는 ALB 가 없어 k6 가 본 성공 요청 p99 로 판정한다(#1463). k6 의 api 꼬리표를 그 API 로 잇는다
+K6_API_ROUTES='feed=GET /v1/feed,impression=POST /v1/impressions'
 # 회차의 데우기와 램프업 초다(#1457). 데우기는 목표의 절반으로 일정하게 돌아 reset 으로 다시 띄운 앱을 데우고, 램프업이 목표까지 올린다.
 # 유지가 램프업의 5배 이상이어야 한다(k6 Average-load). 데우기 길이는 run 의 --warmup 으로 바꾼다. 첫 회차에서 길게 돌려 요청당 CPU 가 더 줄지 않는 때를 본다
 WARMUP_SECONDS=240

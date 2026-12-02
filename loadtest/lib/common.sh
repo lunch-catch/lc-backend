@@ -7,6 +7,7 @@
 #   DOMAIN_EVENT_PREFIX  그 도메인 로그의 event 접두사다. 예: ADSERVING_
 #   RESULT_DOC           경고 로그 건수를 적을 결과 문서다. 저장소 루트에서의 경로다
 #   DOMAIN_METRICS       metrics 가 공통 지표 뒤에 더 묻는 지표다. 한 줄에 "이름 PromQL" 이고 구간은 $W 로 쓴다
+#   K6_API_ROUTES        로컬 회차의 기준 초과를 판정할 k6 의 api 꼬리표와 그 API 다. 예: feed=GET /v1/feed,impression=POST /v1/impressions
 #
 
 # lc-infra 의 member-env.sh 가 어느 계정에서나 이 접두사로 띄운다 (lunch-catch/lc-infra#53). 리소스, SSM 경로, 컨테이너 이름이 모두 이것이다
@@ -1065,6 +1066,43 @@ cw_points() {
   printf '%s\n' "$out"
 }
 
+# ALB 대상 그룹 이름의 끝과 그 대상 그룹이 받는 API 다(#1463). lc-infra modules/edge/alb.tf 의 api_target_groups 와 같다. 나머지 API 는 대상 그룹 app 으로 간다
+ALB_API_ROUTES='feed=GET /v1/feed,swipes=POST /v1/swipes,impressions=POST /v1/impressions,wishlist=GET /v1/wishlist,coupons=POST /v1/coupons'
+
+IFS= read -r -d '' ALB_HOLD_PY <<'PY' || true
+import json, sys
+out = {}
+for line in sys.stdin:
+    key, metric, *vals = line.split()
+    num = [None if v == 'None' else float(v) for v in vals]
+    a = out.setdefault(key, {})
+    if metric == 'time':
+        a.update(zip(('p50', 'p95', 'p99'), num + [None] * (3 - len(num))))
+    else:
+        a['requests' if metric == 'RequestCount' else '5xx'] = num[0] if num else None
+print(json.dumps(out, separators=(',', ':')))
+PY
+
+# 유지 구간의 ALB 값을 대상 그룹마다 하나의 통계로 묻는다(#1463). {"feed": {"p50", "p95", "p99", "requests", "5xx"}} 꼴의 한 줄 JSON 이다.
+# 백분위는 분마다의 값을 합칠 수 없어 유지 구간 안에 다 든 분을 한 기간으로 묻는다. 로컬은 ALB 가 없어 빈 JSON 이다
+alb_hold() {
+  [ -z "${LOCAL:-}" ] || { echo '{}'; return 0; }
+  local s=$(( ($1 / 1000 + 59) / 60 * 60 )) e=$(( $2 / 1000 / 60 * 60 )) tgs tg lb key m lines=""
+  [ "$e" -gt "$s" ] || { echo '{}'; return 0; }
+  tgs=$(app_target_groups 2> /dev/null) || return 1
+  for tg in $tgs; do
+    lb=$(aws elbv2 describe-target-groups --target-group-arns "$tg" --query 'TargetGroups[0].LoadBalancerArns[0]' --output text) || return 1
+    tg=${tg##*:}; lb=${lb##*:loadbalancer/}; key=${tg#targetgroup/$PROJECT-}; key=${key%%/*}
+    local cw=(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --dimensions "Name=TargetGroup,Value=$tg" "Name=LoadBalancer,Value=$lb"
+      --start-time "$(utc_iso "$s")" --end-time "$(utc_iso "$e")" --period $(( e - s )) --output text)
+    lines+="$key time $("${cw[@]}" --metric-name TargetResponseTime --extended-statistics p50 p95 p99 --query 'Datapoints[0].ExtendedStatistics.[p50,p95,p99]')"$'\n' || return 1
+    for m in RequestCount HTTPCode_Target_5XX_Count; do
+      lines+="$key $m $("${cw[@]}" --metric-name "$m" --statistics Sum --query 'Datapoints[0].Sum')"$'\n' || return 1
+    done
+  done
+  printf '%s' "$lines" | python3 -c "$ALB_HOLD_PY"
+}
+
 # 유지 구간의 CloudWatch 값을 "이름 값..." 으로 낸다. 대상당 분당 요청은 유지 구간 안에 다 든 분만 센다. 로컬은 CloudWatch 가 없다
 capacity_cloudwatch() {
   [ -z "${LOCAL:-}" ] || return 0
@@ -1346,6 +1384,12 @@ core_p99 histogram_quantile(0.99, sum by (uri, le) (increase(http_server_request
 IFS= read -r -d '' OVERRUN_PY <<'PY' || true
 import base64, json, math, sys, urllib.parse, urllib.request
 prom, tempo, auth, hs, he = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+# 판정 값이다(#1463). 부하 시험 환경은 ALB 가 잰 대상 그룹별 값, 로컬은 ALB 가 없어 k6 가 본 성공 요청 p99 다. 앱이 잰 시간은 톰캣 대기열의 대기가 빠져 쓰지 않는다
+alb = json.loads(base64.b64decode(sys.argv[6]).decode()) if len(sys.argv) > 6 and sys.argv[6] else {}
+def routes(arg):
+    return dict(x.split('=', 1) for x in arg.split(',') if '=' in x)
+alb_routes = routes(sys.argv[7]) if len(sys.argv) > 7 else {}
+k6_routes = routes(sys.argv[8]) if len(sys.argv) > 8 else {}
 w, at = max(int((he - hs) / 1000), 1), he / 1000
 RELAY_JOBS = 'ImpressionDispatchJob.dispatchPending|PaymentRecheckWorker.recheckUnknownPayments|RechargeReservationWorker.reserveCharged'
 STATUS_JOBS = ('DailyJobScheduler.sendHeartbeat()', 'DailyJobScheduler.takeOverStale()')
@@ -1393,7 +1437,14 @@ def p99(values):
 
 flt = 'job=~".*app.*", uri!~"UNKNOWN|/actuator.*"'
 counts = q('sum by (method, uri) (increase(http_server_requests_seconds_count{%s}[%ds])) > 0' % (flt, w))
-quant = by(q('histogram_quantile(0.99, sum by (uri, le) (increase(http_server_requests_histogram_seconds_bucket{%s}[%ds])))' % (flt, w)), 'uri')
+measured, source = {}, None
+if alb:
+    source = 'ALB'
+    measured = {name: alb[key].get('p99') for key, name in alb_routes.items() if key in alb}
+elif k6_routes:
+    source = 'k6'
+    k6 = by(q('histogram_quantile(0.99, sum by (api) (increase(k6_http_req_duration_seconds{phase="hold", expected_response="true"}[%ds])))' % w), 'api')
+    measured = {name: k6[key] for key, name in k6_routes.items() if key in k6}
 # 추적의 상태다. Tempo 가 없으면 추적을 켜지 않은 환경이고, Tempo 는 있는데 이 구간에 남은 트레이스가 없으면
 # 앱에 추적을 붙이지 않았거나 샘플링에서 모두 빠진 것이다. 둘은 여기서 가르지 못해 나눠 적는다
 if not tempo:
@@ -1405,34 +1456,54 @@ else:
         tracing = 'no-tempo'
 traced = tracing == 'ok'
 apis, methods = [], []
+
+# 기준을 넘은 API 의 트레이스를 고른다. sel 은 그 API 의 루트 스팬을 고르는 TraceQL 조건이다
+def pick(row, sel, t):
+    roots = search('{ %s && duration > %dms }' % (sel, round(t * 1000)), spss=1)
+    # 루트는 트레이스마다 하나라 트레이스 수의 상한만 본다
+    row['partial'] = len(roots or []) >= LIMIT
+    if roots:
+        # 트레이스 길이에는 요청이 끝난 뒤 같은 트레이스에 붙는 백그라운드 스팬이 들어 루트 스팬의 길이로 고른다
+        def root_ms(r):
+            spans = [sp for ss in (r.get('spanSets') or [r.get('spanSet') or {}]) for sp in ss.get('spans', [])]
+            return max(int(sp.get('durationNanos', 0)) for sp in spans) / 1e6 if spans else r.get('durationMs', 0)
+        slow = max(roots, key=root_ms)
+        row['trace'] = {'id': slow['traceID'], 'ms': round(root_ms(slow))}
+    spans = {}
+    found = search('{ %s } >> { duration > %dms } | select(name)' % (sel, round(t * 1000))) or []
+    partial = truncated(found, LIMIT, SPSS)
+    for tr in found:
+        for ss in tr.get('spanSets', []):
+            for sp in ss.get('spans', []):
+                n = next((a['value'].get('stringValue') for a in sp.get('attributes', []) if a['key'] == 'name'), sp.get('name')) or '-'
+                d = int(sp.get('durationNanos', 0)) / 1e9
+                e = spans.setdefault(n, {'durations': [], 'slow': (0, None)})
+                e['durations'].append(d)
+                if d > e['slow'][0]:
+                    e['slow'] = (d, tr['traceID'])
+    for n, e in sorted(spans.items(), key=lambda kv: -len(kv[1]['durations'])):
+        methods.append({'api': row['name'], 'method': n, 'threshold': t, 'count': len(e['durations']),
+                        'p99': p99(e['durations']), 'trace': e['slow'][1], 'partial': partial})
+
 for m, _ in sorted(counts, key=lambda r: (r[0].get('uri', ''), r[0].get('method', ''))):
     name = '%s %s' % (m.get('method'), m.get('uri'))
     t, default = threshold('api', name)
-    v = quant.get(m.get('uri'))
-    row = {'name': name, 'threshold': t, 'default': default, 'p99': v,
+    v = measured.get(name)
+    row = {'name': name, 'threshold': t, 'default': default, 'p99': v, 'source': source if name in measured else None,
            'over': None if v is None or t is None else v > t, 'trace': None}
-    if traced and t is not None:
-        roots = search('{ name = "%s" && duration > %dms }' % (name, round(t * 1000)), spss=1)
-        # 루트는 트레이스마다 하나라 트레이스 수의 상한만 본다
-        row['partial'] = len(roots or []) >= LIMIT
-        if roots:
-            slow = max(roots, key=lambda r: r.get('durationMs', 0))
-            row['trace'] = {'id': slow['traceID'], 'ms': slow.get('durationMs')}
-        spans = {}
-        found = search('{ name = "%s" } >> { duration > %dms } | select(name)' % (name, round(t * 1000))) or []
-        partial = truncated(found, LIMIT, SPSS)
-        for tr in found:
-            for ss in tr.get('spanSets', []):
-                for sp in ss.get('spans', []):
-                    n = next((a['value'].get('stringValue') for a in sp.get('attributes', []) if a['key'] == 'name'), sp.get('name')) or '-'
-                    d = int(sp.get('durationNanos', 0)) / 1e9
-                    e = spans.setdefault(n, {'durations': [], 'slow': (0, None)})
-                    e['durations'].append(d)
-                    if d > e['slow'][0]:
-                        e['slow'] = (d, tr['traceID'])
-        for n, e in sorted(spans.items(), key=lambda kv: -len(kv[1]['durations'])):
-            methods.append({'api': name, 'method': n, 'threshold': t, 'count': len(e['durations']),
-                            'p99': p99(e['durations']), 'trace': e['slow'][1], 'partial': partial})
+    if traced and row['over']:
+        pick(row, 'name = "%s"' % name, t)
+    apis.append(row)
+# 대상 그룹이 따로 없는 API 는 ALB 가 대상 그룹 app 하나로 잰다. 그 p99 가 기본 기준을 넘으면 그 API 들 가운데 느린 트레이스를 고른다.
+# 대상 그룹이 따로 있는 API 만 뺀다. 나누기 전의 환경은 모든 API 가 app 으로 간다. 루트가 서버 스팬인 것만 골라 백그라운드 작업을 뺀다
+if alb.get('app', {}).get('p99') is not None:
+    t, default = threshold('api', 'default')
+    v = alb['app']['p99']
+    row = {'name': '나머지 API(대상 그룹 app)', 'group': True, 'threshold': t, 'default': True, 'p99': v, 'source': 'ALB',
+           'over': None if t is None else v > t, 'trace': None}
+    if traced and row['over']:
+        own = [name for key, name in alb_routes.items() if key in alb]
+        pick(row, 'kind = server && nestedSetParent = -1' + (' && name !~ "%s"' % '|'.join(own) if own else ''), t)
     apis.append(row)
 
 jobs = []
@@ -1466,7 +1537,7 @@ for name in sorted(took):
 # 부하 시험 환경은 이 한 줄을 SSM 으로 돌려받아 출력 한도(24,000자) 안에 들어야 한다. 넘으면 메서드 행을 p99 가 작은 것부터 덜어 내고
 # 덜어 낸 수를 남긴다. 잘린 JSON 은 읽지 못해 그 회차의 판정이 모두 "묻지 못함" 이 된다
 OUT_LIMIT = 20000
-doc = {'traced': bool(traced), 'tracing': tracing, 'limit': LIMIT, 'spss': SPSS, 'apis': apis, 'methods': methods, 'jobs': jobs, 'methods_cut': 0}
+doc = {'traced': bool(traced), 'tracing': tracing, 'limit': LIMIT, 'spss': SPSS, 'apis': apis, 'methods': methods, 'jobs': jobs, 'methods_cut': 0, 'alb': alb}
 text = json.dumps(doc, ensure_ascii=False, separators=(',', ':'))
 if len(text) > OUT_LIMIT:
     kept = sorted(methods, key=lambda m: -(m.get('p99') or 0))
@@ -1481,17 +1552,20 @@ PY
 # 그 회차의 기준 초과를 묻는다. 로컬은 로컬 Prometheus 와 그라파나 프록시의 Tempo 를, 부하 시험 환경은 모니터링 서버에서 묻는다.
 # 모니터링 서버는 Tempo 포트를 호스트에 열지 않아 컨테이너의 내부 주소로 묻는다. 트레이싱을 켜지 않은 환경이면 Tempo 가 없어 비운다
 overrun() {
-  local start="$1" end="$2"
+  local start="$1" end="$2" alb
   if [ -n "${LOCAL:-}" ]; then
     python3 -c "$OVERRUN_PY" "http://localhost:${PROMETHEUS_PORT:-19090}" \
-      "http://localhost:${GRAFANA_PORT:-13000}/api/datasources/proxy/uid/tempo" admin:admin "$start" "$end"
+      "http://localhost:${GRAFANA_PORT:-13000}/api/datasources/proxy/uid/tempo" admin:admin "$start" "$end" '' '' "${K6_API_ROUTES:-}"
     return
   fi
+  # 판정은 ALB 값으로 한다(#1463). 묻지 못하면 판정을 비운다. 앱 값으로 대신하지 않는다
+  alb=$(alb_hold "$start" "$end") || { echo "WARN: ALB 값을 묻지 못해 API 의 기준 초과를 판정하지 않는다" >&2; alb='{}'; }
+  alb=$(printf '%s' "$alb" | base64 | tr -d '\n')
   remote "$(instance monitoring)" 300 "cat > /tmp/lt-overrun.py <<'PY'
 $OVERRUN_PY
 PY
 ip=\$(docker inspect tempo --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 2> /dev/null || true)
-python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end"
+python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$alb' '$ALB_API_ROUTES'"
 }
 
 #
@@ -1685,16 +1759,19 @@ def basis(t, default):
     return '%s(%s)' % (fmt_s(t), '기본값' if default else '설정')
 
 def render_overrun(o):
-    # 회차의 기준 초과 표다(#1339). 기준은 앱의 overrun_threshold_seconds 이고 값은 유지 구간으로 센다
+    # 회차의 기준 초과 표다(#1339). 기준은 앱의 overrun_threshold_seconds 이고 값은 유지 구간으로 센다.
+    # API 의 p99 는 ALB 가 잰 값(로컬은 k6 성공 요청)이다(#1463). 넘은 API 만 트레이스를 고른다
     out = ['', '### 기준 초과(유지 구간)', '']
     if o is None:
         return out + ['기준 초과를 묻지 못했다']
-    out += ['#### API', '', '| API | 기준 | p99 | 판정 | 가장 오래 걸린 트레이스 |', '|---|---|---|---|---|']
+    out += ['#### API', '', 'p99 는 ALB 가 잰 서버 응답 시간이다(로컬은 k6 가 본 성공 요청). 대상 그룹이 따로 없는 API 는 대상 그룹 app 하나로 재 한 줄로 적는다. 값이 없는 API 는 판정하지 않는다.',
+            '', '| API | 기준 | p99 | 판정 | 가장 오래 걸린 트레이스 |', '|---|---|---|---|---|']
     for a in o['apis']:
         tr = '`%s` %s' % (a['trace']['id'], fmt_s((a['trace'].get('ms') or 0) / 1000)) if a.get('trace') else '-'
         if a.get('trace') and a.get('partial'):
             tr += '(일부에서 고름)'
-        out.append('| %s | %s | %s | %s | %s |' % (a['name'], basis(a['threshold'], a['default']), fmt_s(a['p99']), judge(a['over']), tr))
+        value = fmt_s(a['p99']) + (' (%s)' % a['source'] if a.get('source') else '')
+        out.append('| %s | %s | %s | %s | %s |' % (a['name'], basis(a['threshold'], a['default']), value, judge(a['over']), tr))
     if not o['apis']:
         out.append('| 요청 없음 | - | - | - | - |')
     out += ['', '#### 요청 경로의 메서드', '']
@@ -1767,7 +1844,28 @@ def render(doc, version_dir):
                        fmt_n(round(avg('failed'), 1)), fmt_pct(avg('rate')), fmt_s(avg('p99_failed'))))
     if not apis:
         out.append('| 요약 없음 | - | - | - | - | - | - |')
-    out += ['', '#### 앱이 잰 요청 시간(유지 구간)', '', '앱이 작업 스레드를 잡은 뒤부터 잰 시간이다. Tomcat 대기열에서 기다린 시간과 앱에 닿기 전의 실패가 빠져, 서버가 밀릴수록 위의 k6 값보다 짧다. 둘의 차이로 앱 밖(대기열)에서 막혔는지 가른다. 오류율은 5xx 의 비율이다.',
+    # ALB 가 잰 서버 응답 시간(#1463). 대상 그룹이 곧 API 다. 유지 구간 안에 다 든 분을 한 기간으로 물은 통계다
+    out += ['', '#### ALB 가 잰 서버 응답 시간(유지 구간)', '', 'ALB 가 요청을 API 서버에 넘긴 뒤 응답 머리를 받을 때까지다. 톰캣 대기열에서 기다린 시간이 들고, 부하 생성기와 ALB 사이의 망 시간은 들지 않는다. 대상 그룹 app 은 따로 나누지 않은 나머지 API 를 합친 값이다. 5xx 는 API 서버가 낸 것이다. 로컬은 ALB 가 없어 비운다.',
+            '', '| API(대상 그룹) | 회차 | 요청 | p50 / p95 / p99 | 5xx 비율 |', '|---|---|---|---|---|']
+    groups = sorted({g for r in runs for g in ((r.get('overrun') or {}).get('alb') or {})})
+    for g in groups:
+        cells = []
+        for r in runs:
+            a = ((r.get('overrun') or {}).get('alb') or {}).get(g)
+            if not a:
+                continue
+            req = a.get('requests')
+            # CloudWatch 는 5xx 가 없던 기간에 점을 내지 않는다. 요청이 있었으면 0 이다
+            rate = ((a.get('5xx') or 0) / req) if req else None
+            cells.append(dict(a, rate=rate))
+            out.append('| %s | %s | %s | %s / %s / %s | %s |' % (g, r['name'], fmt_n(req), fmt_s(a.get('p50')), fmt_s(a.get('p95')), fmt_s(a.get('p99')), fmt_pct(rate)))
+        if len(cells) > 1:
+            avg = lambda k: reduce([c.get(k) for c in cells], 'avg')
+            out.append('| %s | **%d회 평균** | %s | %s / %s / %s | %s |' % (g, len(cells), fmt_n(round(avg('requests'), 1) if avg('requests') is not None else None),
+                       fmt_s(avg('p50')), fmt_s(avg('p95')), fmt_s(avg('p99')), fmt_pct(avg('rate'))))
+    if not groups:
+        out.append('| ALB 값 없음 | - | - | - | - |')
+    out += ['', '#### 앱이 잰 요청 시간(진단용, 유지 구간)', '', '판정에 쓰지 않는다. 앱이 작업 스레드를 잡은 뒤부터 잰 시간이라 Tomcat 대기열에서 기다린 시간과 앱에 닿기 전의 실패가 빠진다. 위의 ALB 값과의 차이가 대기열에서 기다린 시간이다. 대상 그룹이 따로 없는 API 를 하나씩 볼 때 쓴다. 오류율은 5xx 의 비율이다.',
             '', '| API | 회차 | 초당 | p50 / p95 / p99 | 오류율 |', '|---|---|---|---|---|']
     uris = sorted({u for r in runs for u in r['core']})
     for u in uris:
@@ -2517,7 +2615,7 @@ except ValueError:
 entries = dict(line.split('=', 1) for line in sys.argv[2].splitlines() if '=' in line)
 picked = []
 for row in over.get('apis', []) + over.get('jobs', []):
-    if not row.get('over'):
+    if not row.get('over') or row.get('group'):
         continue
     name = row['name']
     function = entries.get(name) or (name[:-2] if name.endswith('()') else None)
