@@ -687,6 +687,9 @@ start_app_count() {
       --query 'length(AutoScalingGroups[0].Instances)' --output text)
     if [ "$n" = "$min" ] && [ "$all" = "$min" ]; then
       echo "app count $n (min $min, max $max)"
+      # 묶은 대수가 대상 그룹에서 healthy 가 될 때까지 기다린다(#1444). 그룹의 Healthy 는 앱이 뜨기 전에도 Healthy 라,
+      # 막 띄운 서버에 switch 가 들어가면 초기 설치가 끝나기 전이라 실패하거나 그 서버만 시작 템플릿의 이미지로 남는다
+      [ -z "${APP_PIN:-}" ] || wait_targets_healthy "$min"
       #
       # 대수를 묶은 동안에는 그룹이 과부하 서버를 바꾸지 않게 헬스체크와 교체를 멈춰 둔다(#1430). 과부하로 ELB 헬스체크에
       # 늦으면 그룹이 서버를 바꾸고, 새 서버에는 switch 가 넣은 설정(트레이싱, --app-env)이 없어 회차의 조건이 바뀐다
@@ -705,6 +708,20 @@ start_app_count() {
     sleep 10
   done
   die "앱이 $min 대로 서지 않았다(서비스 중 $n 대, 전체 $all 대). 오토스케일링 그룹 $asg 를 본다"
+}
+
+# 대상 그룹의 healthy 대상 수가 주어진 대수가 될 때까지 기다린다(#1444). 대상 그룹은 10초 간격으로 두 번 연달아 성공해야 healthy 로 돌린다
+wait_targets_healthy() {
+  local want="$1" tg i n
+  tg=$(aws elbv2 describe-target-groups --names "$PROJECT-app" --query 'TargetGroups[0].TargetGroupArn' --output text) \
+    || die "대상 그룹 $PROJECT-app 을 찾지 못했다"
+  for i in $(seq 1 60); do
+    n=$(aws elbv2 describe-target-health --target-group-arn "$tg" \
+      --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text)
+    [ "$n" = "$want" ] && { echo "app targets healthy $n"; return 0; }
+    sleep 10
+  done
+  die "API 서버 $want 대가 10분 안에 대상 그룹에서 healthy 가 되지 않았다(healthy $n 대). 막 뜬 서버의 초기 설치를 본다"
 }
 
 # 회차 구간의 API 서버 오토스케일링 활동(확장, 축소, 교체)을 출력하고 회차 폴더에 남긴다(#1415)
@@ -763,6 +780,8 @@ run_version() {
     # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. 멈추든 끝나든 운영 값으로 되돌리게 EXIT 에 건다
     export APP_PIN="$servers"
     trap capacity_restore EXIT
+    # switch 전에 먼저 묶는다(#1444). 대수를 늘리면 새 서버가 switch 뒤에 떠 시작 템플릿의 이미지와 설정으로 남는다
+    start_app_count
   fi
   version_bands "$scenario" "$nopool"
   #
@@ -1061,14 +1080,16 @@ run_capacity() {
   mkdir -p "$SNAPSHOT_OUT"
   doc="$ROOT/$CAPACITY_DOC"
   [ -z "${LOCAL:-}" ] || doc=$(local_doc)
+  # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. reset 이 실패해 die 로 끝나도 운영 값으로 되돌리게 EXIT 에 건다
+  # switch 전에 먼저 묶는다(#1444). 대수를 늘리면 새 서버가 switch 뒤에 떠 시작 템플릿의 이미지와 설정으로 남는다
+  export APP_PIN="$servers"
+  trap capacity_restore EXIT
+  start_app_count
   if [ -n "${LOCAL:-}" ]; then
     "$self" --local switch --tracing "$name" || die "$name 의 switch 가 실패했다"
   else
     "$self" switch "$sha" --tracing "$name" || die "$name 의 switch 가 실패했다"
   fi
-  # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. reset 이 실패해 die 로 끝나도 운영 값으로 되돌리게 EXIT 에 건다
-  export APP_PIN="$servers"
-  trap capacity_restore EXIT
   for rate in ${steps//,/ }; do
     run="$name-n$servers-r$rate"
     fresh_run "$self" "$run"
