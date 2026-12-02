@@ -54,7 +54,7 @@ public class FunnelEventRecorder {
     @Autowired
     public FunnelEventRecorder(EventLogWriter writer, MeterRegistry registry, FunnelEventBatchProperties properties) {
         this(writer, registry, properties.batchSize(), properties.flushInterval(), Timing.DEFAULT,
-                duration -> Thread.sleep(duration), System::nanoTime, true);
+                Thread::sleep, System::nanoTime, true);
     }
 
     // 테스트가 시계와 쉬는 방법을 바꾸거나, 스레드를 띄우지 않고 processNext 로 한 묶음씩 돌리려고 쓴다

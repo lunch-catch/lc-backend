@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.lunchcatch.analytics.config.FunnelEventBatchProperties;
 import com.lunchcatch.analytics.event.EventRecord;
 import com.lunchcatch.analytics.event.EventType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -190,6 +191,30 @@ class FunnelEventRecorderTest {
         assertThat(written).hasSize(5);
         assertThat(count("recorded")).isEqualTo(5);
         assertThat(count("rejected")).isEqualTo(1);
+    }
+
+    @Test
+    void 설정의_묶음_크기대로_스레드가_묶어_쓴다() throws Exception {
+        CountDownLatch done = new CountDownLatch(2);
+        when(writer.writeBatch(anyList())).thenAnswer(call -> {
+            List<EventRecord> batch = call.getArgument(0);
+            done.countDown();
+            return new EventLogWriter.BatchResult(batch.size(), 0, 0);
+        });
+        FunnelEventRecorder recorder = new FunnelEventRecorder(writer, registry,
+                new FunnelEventBatchProperties(2, Duration.ofSeconds(1)));
+        for (int i = 0; i < 4; i++) {
+            recorder.record(record());
+        }
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        recorder.shutdown();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EventRecord>> batches = ArgumentCaptor.forClass(List.class);
+        verify(writer, times(2)).writeBatch(batches.capture());
+        assertThat(batches.getAllValues()).extracting(List::size).containsExactly(2, 2);
+        assertThat(count("recorded")).isEqualTo(4);
     }
 
     @Test
