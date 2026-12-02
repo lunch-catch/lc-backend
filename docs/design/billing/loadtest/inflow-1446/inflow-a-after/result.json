@@ -1,0 +1,80 @@
+{
+ "name": "inflow-a-after",
+ "hold": [
+  1796184838777,
+  1796185438777
+ ],
+ "core": {
+  "/v1/feed": {
+   "methods": [
+    "GET"
+   ],
+   "count": 59989.744,
+   "errors": 0.0,
+   "p50": 0.047,
+   "p95": 0.268,
+   "p99": 0.519,
+   "tps": 99.98290666666666,
+   "error_rate": 0.0
+  },
+  "/v1/impressions": {
+   "methods": [
+    "POST"
+   ],
+   "count": 599512.821,
+   "errors": 0.0,
+   "p50": 0.096,
+   "p95": 0.123,
+   "p99": 0.15,
+   "tps": 999.188035,
+   "error_rate": 0.0
+  }
+ },
+ "k6": {
+  "impression": {
+   "requests": 599780,
+   "failed": 0,
+   "rate": 0.0
+  },
+  "feed": {
+   "requests": 59978,
+   "failed": 0,
+   "rate": 0.0
+  }
+ },
+ "overrun": null,
+ "detail": {
+  "hikari_pending_max": 13.0,
+  "hikari_active_max": 22.0,
+  "hikari_timeout_inc": 0.0,
+  "hikari_acquire_avg_ms": 4.878,
+  "hikari_usage_avg_ms": 85.181,
+  "mysql_commit_per_s": 98.615,
+  "mysql_insert_per_s": 19.651,
+  "mysql_threads_running_max": 26.0,
+  "app_cpu_avg": 0.554,
+  "app_cpu_max": 0.887,
+  "loadgen_cpu_max_pct": 15.211,
+  "http_5xx_inc": null,
+  "served_cards_inc": 749176.936,
+  "serve_log_failed_inc": 1015.658,
+  "serve_log_dropped_inc": 194099.226,
+  "impression_dispatch_backlog_max": 400032.0,
+  "impression_queue_max": 30000.0,
+  "impression_dropped_inc": 402474.325,
+  "impression_write_failed_inc": 45.622,
+  "impression_write_lost_inc": 0.0,
+  "relay_deduct_avg_s": 1.083,
+  "relay_deduct_rows_per_s": 113.864,
+  "rds_CPUUtilization": 47.66908514719373,
+  "rds_CPUCreditBalance": 0.0,
+  "valkey_lunchcatch-lt-cache-001_EngineCPUUtilization": 16.43083069751956,
+  "valkey_lunchcatch-lt-cache-001_CPUCreditBalance": 1.6576970166666667,
+  "valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-002_EngineCPUUtilization": 5.044115198934576,
+  "valkey_lunchcatch-lt-cache-002_CPUCreditBalance": 6.28697815,
+  "valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded": 0.0,
+  "valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded": 0.0
+ }
+}
