@@ -204,7 +204,7 @@ grep 'level=error' \$OUT/k6-$name.log | tail -5 || true" ) > "$out" || rc=$?
     remote "$(instance app)" 300 "set -euo pipefail
 $DB_ENV
 mysql -N -e \"select 'member_coupon', count(*) from member_coupon m join coupon_event e on e.coupon_event_id = m.coupon_event_id where e.business_date = '\$D' and e.campaign_id between 30000001 and 30000020;
-select 'inventory', status, count(*) from coupon_inventory i join coupon_event e on e.coupon_event_id = i.coupon_event_id where e.business_date = '\$D' and e.campaign_id between 30000001 and 30000020 group by status;
+select 'inventory', i.status, count(*) from coupon_inventory i join coupon_event e on e.coupon_event_id = i.coupon_event_id where e.business_date = '\$D' and e.campaign_id between 30000001 and 30000020 group by i.status;
 select 'over_stock', count(*) from (select coupon_event_id from member_coupon group by coupon_event_id having count(*) > 100) x join coupon_event e using (coupon_event_id) where e.campaign_id between 30000001 and 30000020;
 select 'duplicate', count(*) from (select member_id, coupon_event_id from member_coupon group by member_id, coupon_event_id having count(*) > 1) x;
 select 'over_limit', count(*) from coupon_daily_limit where business_date = '\$D' and issued_count > 3;\""
