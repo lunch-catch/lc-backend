@@ -430,7 +430,7 @@ adserving:
   # 서빙 기록 버퍼(adserving.config.ServeLogBufferProperties)
   serve-log:
     buffer:
-      # 피드 1회가 카드 10장이라 5,000건이 약 50,000행, 목표 처리량(초당 5,000행)으로 10초 분량이다
+      # 피드 건수다. 피드 목표(초당 100건)가 서버 한 대에 모두 와도 50초 분량이다
       capacity: 5000
       feeds-per-batch: 50
   # 앱 안의 캐시(adserving.config.AdservingCacheProperties)
