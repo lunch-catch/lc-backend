@@ -124,6 +124,19 @@ class HttpLatencyHistogramHandlerTest {
         assertThat(largest).isGreaterThanOrEqualTo(60.0);
     }
 
+    @Test
+    @DisplayName("버킷은 5ms 부터 있어 그 아래 버킷을 내지 않는다")
+    void 버킷은_5ms_부터_있다() {
+        request("/v1/impressions", 202);
+
+        Matcher le = Pattern.compile("histogram_seconds_bucket\\{[^}]*le=\"([0-9.]+)\"").matcher(registry.scrape());
+        double smallest = Double.MAX_VALUE;
+        while (le.find()) {
+            smallest = Math.min(smallest, Double.parseDouble(le.group(1)));
+        }
+        assertThat(smallest).isGreaterThanOrEqualTo(0.005);
+    }
+
     private void request(String pathPattern, int status) {
         MockHttpServletResponse response = new MockHttpServletResponse();
         response.setStatus(status);
