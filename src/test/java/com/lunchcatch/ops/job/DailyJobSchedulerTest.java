@@ -1,6 +1,6 @@
 package com.lunchcatch.ops.job;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -15,7 +15,7 @@ import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry.Kind;
 import com.lunchcatch.ops.service.BatchExecutionService;
 import com.lunchcatch.ops.service.BatchJobRunner;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import com.lunchcatch.ops.service.DailyBundleMetrics;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -47,14 +47,11 @@ class DailyJobSchedulerTest {
     @Mock
     private BatchJobRegistry registry;
 
-    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    @Mock
+    private DailyBundleMetrics bundleMetrics;
 
     private DailyJobScheduler scheduler() {
-        return new DailyJobScheduler(runner, registry, executions, meterRegistry);
-    }
-
-    private double bundleFailed() {
-        return meterRegistry.get(DailyJobScheduler.BUNDLE_FAILED_METRIC).gauge().value();
+        return new DailyJobScheduler(runner, registry, executions, bundleMetrics);
     }
 
     private BatchExecutionLog row(String jobName, int attemptNo) {
@@ -98,26 +95,29 @@ class DailyJobSchedulerTest {
                 .hasMessageContaining("2026-10-06");
     }
 
+    // 점유를 잃고 멈춘 것은 실패가 아니다. 행은 RUNNING 이고 판정은 이어받은 서버가 한다.
     @Test
-    @DisplayName("오늘 묶음이 FAILED 인 동안 게이지가 1 이고 다시 돌리면 0 이다")
-    void 묶음_실패_게이지() {
+    @DisplayName("묶음이 FAILED 가 아니면 예외 없이 끝난다")
+    void 묶음이_실패가_아니면_던지지_않는다() {
         when(executions.businessDate()).thenReturn(DATE);
-        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true, false);
-        DailyJobScheduler scheduler = scheduler();
-        assertThat(bundleFailed()).isZero();
+        when(executions.claim(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
+        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(false);
 
-        scheduler.sendHeartbeat();
-        assertThat(bundleFailed()).isEqualTo(1);
+        assertThatCode(() -> scheduler().runDailyBundle()).doesNotThrowAnyException();
+    }
 
-        scheduler.sendHeartbeat();
-        assertThat(bundleFailed()).isZero();
+    @Test
+    @DisplayName("생존 신호가 묶음의 실패 지표도 새로 읽는다")
+    void 생존_신호가_지표를_새로_읽는다() {
+        scheduler().sendHeartbeat();
+
+        verify(bundleMetrics).refresh();
     }
 
     @Test
     @DisplayName("묶음 상태를 읽지 못해도 생존 신호는 이미 보냈다")
     void 상태_읽기가_실패해도_신호는_보낸다() {
-        when(executions.businessDate()).thenReturn(DATE);
-        doThrow(new IllegalStateException("DB 오류")).when(executions).isFailed(BatchJobRegistry.BUNDLE, DATE);
+        doThrow(new IllegalStateException("DB 오류")).when(bundleMetrics).refresh();
 
         assertThatThrownBy(() -> scheduler().sendHeartbeat()).isInstanceOf(IllegalStateException.class);
 

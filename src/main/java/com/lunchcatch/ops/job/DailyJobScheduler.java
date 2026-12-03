@@ -5,10 +5,9 @@ import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry.Kind;
 import com.lunchcatch.ops.service.BatchExecutionService;
 import com.lunchcatch.ops.service.BatchJobRunner;
-import io.micrometer.core.instrument.MeterRegistry;
+import com.lunchcatch.ops.service.DailyBundleMetrics;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -29,20 +28,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class DailyJobScheduler {
 
-    // 오늘 묶음이 지금 FAILED 면 1, 아니면 0 이다. 배치 서버마다 같은 행을 읽어 값이 같다
-    static final String BUNDLE_FAILED_METRIC = "batch_daily_bundle_failed";
-
     private final BatchJobRunner runner;
     private final BatchJobRegistry registry;
     private final BatchExecutionService executions;
-    private final AtomicInteger bundleFailed;
+    private final DailyBundleMetrics bundleMetrics;
 
     public DailyJobScheduler(BatchJobRunner runner, BatchJobRegistry registry, BatchExecutionService executions,
-                             MeterRegistry meterRegistry) {
+                             DailyBundleMetrics bundleMetrics) {
         this.runner = runner;
         this.registry = registry;
         this.executions = executions;
-        this.bundleFailed = meterRegistry.gauge(BUNDLE_FAILED_METRIC, new AtomicInteger());
+        this.bundleMetrics = bundleMetrics;
     }
 
     /*
@@ -71,14 +67,12 @@ public class DailyJobScheduler {
      * 그러면 멀쩡히 일하는 서버의 행이 2분 뒤 멈춘 것으로 보여 다른 서버가 빼앗는다.
      * 그래서 application-batch.yml 이 스케줄러 스레드 풀을 1보다 크게 둔다.
      *
-     * 오늘 묶음이 FAILED 인지도 여기서 읽어 지표로 낸다(#1505). 묶음을 돈 서버가 세지 않고 행에서 읽어야
-     * 이어받거나 다시 돌린 묶음의 실패도 잡히고, 다른 서버가 다시 돌려 성공하면 0 으로 돌아온다.
-     * 읽기가 실패해도 생존 신호는 이미 보낸 뒤가 되게 신호를 먼저 보낸다.
+     * 묶음의 실패 지표도 여기서 새로 읽는다(#1505). 읽기가 실패해도 점유를 잃지 않게 신호를 먼저 보낸다.
      */
     @Scheduled(fixedDelayString = "${lunchcatch.batch.heartbeat:30s}")
     public void sendHeartbeat() {
         executions.renewOwned();
-        bundleFailed.set(executions.isFailed(BatchJobRegistry.BUNDLE, executions.businessDate()) ? 1 : 0);
+        bundleMetrics.refresh();
     }
 
     /*
