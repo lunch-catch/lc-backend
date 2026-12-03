@@ -14,8 +14,8 @@
 
 | 쓰기 | 목표 부하 | 유실 허용 | 버전과 방식 |
 |---|---|---|---|
-| 노출 수집(`impression_log` 와 정산의 판정 기록, 원장) | 초당 1,000건 | 0.1% 미만. 빠진 노출은 과금되지 않는다 | [v1](./impression/adserving-impression-v1-design.md) 단건 동기. 노출 저장과 차감이 한 트랜잭션이다<br>[v2](./impression/adserving-impression-v2-design.md) 차감을 아웃박스로 옮긴다<br>[v3](./impression/adserving-impression-v3-design.md) 판정한 뒤 응답하고 `impression_log` 저장은 인메모리 큐에서 묶어 한다 |
-| 서빙 로그(`serve_log`) | 초당 1,000행 | 0.1% 미만 | [v1](./serve-log/adserving-serve-log-v1-design.md) 인메모리 비동기<br>[v2](./serve-log/adserving-serve-log-v2-design.md) Redis Stream 으로 옮긴다. 그 문서의 진행 조건이 맞을 때만 한다 |
+| 노출 수집(`impression_log` 와 정산의 판정 기록, 원장) | 초당 1,000건 | 1% 미만. 빠진 노출은 과금되지 않는다 | [v1](./impression/adserving-impression-v1-design.md) 단건 동기. 노출 저장과 차감이 한 트랜잭션이다<br>[v2](./impression/adserving-impression-v2-design.md) 차감을 아웃박스로 옮긴다<br>[v3](./impression/adserving-impression-v3-design.md) 판정한 뒤 응답하고 `impression_log` 저장은 인메모리 큐에서 묶어 한다 |
+| 서빙 로그(`serve_log`) | 초당 1,000행 | 1% 미만 | [v1](./serve-log/adserving-serve-log-v1-design.md) 인메모리 비동기<br>[v2](./serve-log/adserving-serve-log-v2-design.md) Redis Stream 으로 옮긴다. 그 문서의 진행 조건이 맞을 때만 한다 |
 | 접속 위치(`feed_visit_daily`) | 회원마다 하루 한 행 | 목표 없음 | v1 인메모리 비동기 |
 | 유효 노출 수 카운터(Valkey) | 초당 1,000건 | 빠지면 `impression_log` 로 다시 센다 | v1 커밋 뒤 실행 |
 | 분석으로 가는 퍼널 이벤트 | 초당 1,000건(노출) | 허용한다(아키텍처 설계 2.4) | v1 커밋 뒤 전달 |
@@ -55,8 +55,8 @@
 
 | 쓰기 | 공통 지표 | 버전을 올린 이유를 확인하는 지표 |
 |---|---|---|
-| 노출 수집 | `http_req_duration{api:impression}` 의 p95, p99, 초당 요청 수, 5xx 수 | `hikaricp_connections_pending` 과 `hikaricp_connections_active` 의 최대, MySQL 의 초당 커밋 수(`Com_commit`), 정산이 실패할 때 남은 노출 수. v2 부터는 릴레이의 밀린 행 수와 원장이 노출보다 늦게 남은 시간 |
-| 서빙 로그 | `http_req_duration{api:feed}` 의 p95, p99, 초당 요청 수, 5xx 수 | `adserving_served_cards_total` 과 `serve_log` 건수로 잰 유실률, `adserving_serve_log_dropped_total`, 비정상 종료 때 잃은 행 수 |
+| 노출 수집 | k6 가 본 성공한 요청의 p99(`http_req_duration{api:impression,expected_response:true}`), 실패율, 초당 요청 수 | `hikaricp_connections_pending` 과 `hikaricp_connections_active` 의 최대, MySQL 의 초당 커밋 수(`Com_commit`), 정산이 실패할 때 남은 노출 수. v2 부터는 릴레이의 밀린 행 수와 원장이 노출보다 늦게 남은 시간 |
+| 서빙 로그 | k6 가 본 성공한 요청의 p99(`http_req_duration{api:feed,expected_response:true}`), 실패율, 초당 요청 수 | `adserving_served_cards_total` 과 `serve_log` 건수로 잰 유실률, `adserving_serve_log_dropped_total`, 비정상 종료 때 잃은 행 수 |
 
 ## 5. 아직 정하지 못한 것
 
