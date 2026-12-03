@@ -223,6 +223,7 @@ lunchcatch:
       api-default: 500ms
       # 키는 메서드와 경로다. 값은 그 도메인의 *-api-design.md 의 성능 목표 표에서 옮긴다
       # lc-infra 의 observability/alloy/tracing.alloy 가 같은 값으로 기준을 넘은 요청의 트레이스를 고른다. 바꾸면 그 파일도 함께 고친다(#1311)
+      # ALB 가 이 API 들을 따로 재 판정하도록 lc-infra 에 대상 그룹, 경보, 수집이 있다. 더하거나 바꾸면 lc-infra 의 observability/README.md 의 "API 목표를 더할 때" 대로 함께 고친다. lc-infra 가 매일 이 값과 견준다
       api:
         "[GET /v1/feed]": 300ms
         "[POST /v1/swipes]": 500ms

@@ -7,6 +7,7 @@
 #   DOMAIN_EVENT_PREFIX  그 도메인 로그의 event 접두사다. 예: ADSERVING_
 #   RESULT_DOC           경고 로그 건수를 적을 결과 문서다. 저장소 루트에서의 경로다
 #   DOMAIN_METRICS       metrics 가 공통 지표 뒤에 더 묻는 지표다. 한 줄에 "이름 PromQL" 이고 구간은 $W 로 쓴다
+#   K6_API_ROUTES        기준 초과 표에 적을 k6 의 api 꼬리표와 그 API 다(로컬은 이 값으로 판정한다). 예: feed=GET /v1/feed,impression=POST /v1/impressions
 #
 
 # lc-infra 의 member-env.sh 가 어느 계정에서나 이 접두사로 띄운다 (lunch-catch/lc-infra#53). 리소스, SSM 경로, 컨테이너 이름이 모두 이것이다
@@ -414,7 +415,7 @@ w = f'{int(e - s)}s'
 def q(expr):
     u = base + '/api/v1/query?' + urllib.parse.urlencode({'query': expr, 'time': e})
     r = json.load(urllib.request.urlopen(u))['data']['result']
-    return [({k: v for k, v in x['metric'].items() if k in ('uri', 'status', 'method', 'api')}, round(float(x['value'][1]), 3)) for x in r]
+    return [({k: v for k, v in x['metric'].items() if k in ('uri', 'status', 'method', 'api', 'name')}, round(float(x['value'][1]), 3)) for x in r]
 for line in sys.stdin:
     line = line.strip()
     if not line or line.startswith('#'):
@@ -436,7 +437,6 @@ mysql_threads_running_max max_over_time(max(mysql_global_status_threads_running)
 app_cpu_avg avg(avg_over_time(process_cpu_usage{job=~".*app.*"}[$W]))
 app_cpu_max max(max_over_time(process_cpu_usage{job=~".*app.*"}[$W]))
 loadgen_cpu_max_pct max_over_time((100 * sum(rate(node_cpu_seconds_total{role="load-test",mode!="idle"}[1m])) / sum(rate(node_cpu_seconds_total{role="load-test"}[1m])))[$W:15s])
-http_5xx_inc sum by (uri, status) (increase(http_server_requests_seconds_count{status=~"5.."}[$W]))
 '
 
 # 결과 문서의 상세 표에서 지표마다 적는 뜻이다. 한 줄에 "이름 뜻" 이다. 도메인의 것은 DOMAIN_METRIC_NOTES 가 뒤에 더한다
@@ -452,7 +452,6 @@ mysql_threads_running_max MySQL 에서 동시에 실행 중인 스레드 수의 
 app_cpu_avg API 서버 JVM 의 CPU 사용률 평균(1 이 한도 전부, API 서버 평균)
 app_cpu_max 앱 JVM 의 CPU 사용률 최대(1 이 한도 전부)
 loadgen_cpu_max_pct 부하 생성기 CPU 사용률(1분 평균)의 최대(%). 회차의 무효 판정에 쓴다
-http_5xx_inc 앱이 낸 5xx 응답 수(uri, 상태 코드마다)
 '
 
 # 초를 CloudWatch 가 받는 UTC 시각으로 바꾼다. 리눅스와 WSL 의 date 는 -d @초 를, macOS 의 date 는 -r 초 를 받는다(#1228)
@@ -1065,6 +1064,76 @@ cw_points() {
   printf '%s\n' "$out"
 }
 
+# 기준 초과 표에 적는 API 의 대표 값이다(#1463). k6 요약(--summary-export)에서 유지 구간의 성공한 요청 p99 를 API 이름마다 낸다.
+# 인자는 요약 파일과 K6_API_ROUTES(k6 의 api 꼬리표=API 이름)다. 결과 문서의 핵심 수치와 같은 값이라 두 표가 어긋나지 않는다.
+# 판정은 모니터링과 같게 ALB 값(alb_hold)으로 한다. ALB 가 없는 로컬만 이 값으로 판정한다
+IFS= read -r -d '' K6_P99_PY <<'PY' || true
+import json, re, sys
+routes = dict(x.split('=', 1) for x in sys.argv[2].split(',') if '=' in x)
+out = {}
+try:
+    metrics = json.loads(open(sys.argv[1], encoding='utf-8').read().strip() or '{}').get('metrics') or {}
+except (OSError, ValueError, AttributeError):
+    metrics = {}
+for key, v in metrics.items():
+    m = re.fullmatch(r'http_req_duration\{(.*)\}', key)
+    if not m or not isinstance(v, dict) or not isinstance(v.get('p(99)'), (int, float)):
+        continue
+    tags = dict(t.split(':', 1) for t in m.group(1).split(',') if ':' in t)
+    if tags.get('phase') == 'hold' and tags.get('expected_response') == 'true' and tags.get('api') in routes:
+        out[routes[tags['api']]] = v['p(99)'] / 1000
+print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
+PY
+
+# 리스너 규칙을 대상 그룹마다의 API 로 바꾼다(#1463). 규칙의 메서드와 경로가 곧 API 이름("GET /v1/feed")이다.
+# 대상 그룹과 경로는 lc-infra 의 modules/edge/alb.tf 가 갖고, 여기서는 떠 있는 ALB 에서 읽어 목록을 따로 두지 않는다
+IFS= read -r -d '' ALB_ROUTES_PY <<'PY' || true
+import json, sys
+out = {}
+for rule in json.load(sys.stdin):
+    methods, paths, tgs = [], [], [a.get('TargetGroupArn') for a in rule.get('Actions', []) if a.get('TargetGroupArn')]
+    for c in rule.get('Conditions', []):
+        methods += (c.get('HttpRequestMethodConfig') or {}).get('Values', [])
+        paths += (c.get('PathPatternConfig') or {}).get('Values', [])
+    for tg in tgs:
+        if not rule.get('IsDefault') and len(methods) == 1 and len(paths) == 1:
+            out[tg] = '%s %s' % (methods[0], paths[0])
+print('\n'.join('%s %s' % kv for kv in out.items()))
+PY
+
+# 기준 초과의 API 판정 값이다(#1463). 모니터링(API 대시보드의 기준을 넘은 그래프, ApiLatencyHigh, AlbLatencyHigh)과 같게 ALB 가 잰 대상 그룹별 p99 를 쓴다.
+# 유지 구간 안에 다 든 분을 한 기간으로 묻는다. 백분위는 분마다의 값을 합칠 수 없어서다.
+# {"GET /v1/feed": 0.56, "app": 0.12} 꼴의 한 줄 JSON 이다. 따로 규칙이 있는 대상 그룹은 API 이름, 나머지를 받는 대상 그룹은 app 이다. 로컬은 ALB 가 없어 빈 JSON 이다
+alb_hold() {
+  [ -z "${LOCAL:-}" ] || { echo '{}'; return 0; }
+  # 시작은 밀리초에서 바로 분으로 올린다. 초로 먼저 버리면 직전 램프업의 몇십 초가 섞일 수 있다
+  local s=$(( ($1 + 59999) / 60000 * 60 )) e=$(( $2 / 60000 * 60 )) tgs tg arn lb key v out="" routes="" listeners listener apps=0
+  [ "$e" -gt "$s" ] || { echo '{}'; return 0; }
+  tgs=$(app_target_groups 2> /dev/null) || return 1
+  lb=$(aws elbv2 describe-target-groups --target-group-arns $(printf '%s\n' $tgs | head -1) --query 'TargetGroups[0].LoadBalancerArns[0]' --output text) || return 1
+  listeners=$(aws elbv2 describe-listeners --load-balancer-arn "$lb" --query 'Listeners[].ListenerArn' --output text) || return 1
+  for listener in $listeners; do
+    routes+=$(aws elbv2 describe-rules --listener-arn "$listener" --query 'Rules' --output json | python3 -c "$ALB_ROUTES_PY")$'\n' || return 1
+  done
+  for arn in $tgs; do
+    tg=${arn##*:}
+    key=$(printf '%s\n' "$routes" | awk -v a="$arn" '$1 == a { $1 = ""; sub(/^ /, ""); print; exit }')
+    key=${key:-app}
+    # 경로 규칙이 없는 대상 그룹은 나머지를 받는 app 하나뿐이어야 한다. 둘 이상이면 규칙을 읽지 못한 것이라 판정하지 않는다
+    if [ "$key" = app ]; then
+      apps=$(( apps + 1 ))
+      [ "$apps" -eq 1 ] || { echo "WARN: 경로 규칙이 없는 대상 그룹이 둘 이상이다. 리스너 규칙을 읽지 못한 것으로 보고 ALB 판정을 비운다" >&2; return 1; }
+    fi
+    v=$(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
+      --dimensions "Name=TargetGroup,Value=$tg" "Name=LoadBalancer,Value=${lb##*:loadbalancer/}" --start-time "$(utc_iso "$s")" --end-time "$(utc_iso "$e")" \
+      --period $(( e - s )) --extended-statistics p99 --query 'Datapoints[0].ExtendedStatistics.p99' --output text) || return 1
+    # 요청이 없던 대상 그룹은 점이 없어 None 이다. 그 API 는 null 로 두어 판정하지 않는다. 나머지 API 로 넘기지 않는다
+    [ "$v" != None ] || v=null
+    out="$out${out:+,}\"$key\":$v"
+  done
+  echo "{$out}"
+}
+
 # 유지 구간의 CloudWatch 값을 "이름 값..." 으로 낸다. 대상당 분당 요청은 유지 구간 안에 다 든 분만 센다. 로컬은 CloudWatch 가 없다
 capacity_cloudwatch() {
   [ -z "${LOCAL:-}" ] || return 0
@@ -1346,6 +1415,14 @@ core_p99 histogram_quantile(0.99, sum by (uri, le) (increase(http_server_request
 IFS= read -r -d '' OVERRUN_PY <<'PY' || true
 import base64, json, math, sys, urllib.parse, urllib.request
 prom, tempo, auth, hs, he = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+# API 의 값이다(#1463). 표에 적는 대표 값은 k6 가 본 유지 구간의 성공한 요청 p99 다(K6_P99_PY).
+# 넘었는지는 모니터링과 같게 ALB 대상 그룹별 p99 로 판정한다(alb_hold). 대상 그룹이 따로 없는 API 는 대상 그룹 app 의 값을 기본 기준과 견준다.
+# ALB 값이 없는 로컬은 k6 의 p99 로 판정한다. 앱이 잰 시간은 톰캣 대기열의 대기가 빠져 쓰지 않는다
+def b64json(i):
+    return json.loads(base64.b64decode(sys.argv[i]).decode()) if len(sys.argv) > i and sys.argv[i] else {}
+measured, alb = b64json(6), b64json(7)
+# 판정 값의 출처다. 부하 시험 환경은 ALB 값이 비어도(온전한 분이 없거나 점이 없음) k6 로 대신하지 않고 판정을 비운다
+judge_by_alb = len(sys.argv) > 7 and sys.argv[7] != ''
 w, at = max(int((he - hs) / 1000), 1), he / 1000
 RELAY_JOBS = 'ImpressionDispatchJob.dispatchPending|PaymentRecheckWorker.recheckUnknownPayments|RechargeReservationWorker.reserveCharged'
 STATUS_JOBS = ('DailyJobScheduler.sendHeartbeat()', 'DailyJobScheduler.takeOverStale()')
@@ -1393,7 +1470,6 @@ def p99(values):
 
 flt = 'job=~".*app.*", uri!~"UNKNOWN|/actuator.*"'
 counts = q('sum by (method, uri) (increase(http_server_requests_seconds_count{%s}[%ds])) > 0' % (flt, w))
-quant = by(q('histogram_quantile(0.99, sum by (uri, le) (increase(http_server_requests_histogram_seconds_bucket{%s}[%ds])))' % (flt, w)), 'uri')
 # 추적의 상태다. Tempo 가 없으면 추적을 켜지 않은 환경이고, Tempo 는 있는데 이 구간에 남은 트레이스가 없으면
 # 앱에 추적을 붙이지 않았거나 샘플링에서 모두 빠진 것이다. 둘은 여기서 가르지 못해 나눠 적는다
 if not tempo:
@@ -1405,34 +1481,56 @@ else:
         tracing = 'no-tempo'
 traced = tracing == 'ok'
 apis, methods = [], []
+
+# 기준을 넘은 API 의 트레이스를 고른다. sel 은 그 API 의 루트 스팬을 고르는 TraceQL 조건이다
+def pick(row, sel, t):
+    roots = search('{ %s && duration > %dms }' % (sel, round(t * 1000)), spss=1)
+    # 루트는 트레이스마다 하나라 트레이스 수의 상한만 본다
+    row['partial'] = len(roots or []) >= LIMIT
+    if roots:
+        # 트레이스 길이에는 요청이 끝난 뒤 같은 트레이스에 붙는 백그라운드 스팬이 들어 루트 스팬의 길이로 고른다
+        def root_ms(r):
+            spans = [sp for ss in (r.get('spanSets') or [r.get('spanSet') or {}]) for sp in ss.get('spans', [])]
+            return max(int(sp.get('durationNanos', 0)) for sp in spans) / 1e6 if spans else r.get('durationMs', 0)
+        slow = max(roots, key=root_ms)
+        row['trace'] = {'id': slow['traceID'], 'ms': round(root_ms(slow))}
+    spans = {}
+    found = search('{ %s } >> { duration > %dms } | select(name)' % (sel, round(t * 1000))) or []
+    partial = truncated(found, LIMIT, SPSS)
+    for tr in found:
+        for ss in tr.get('spanSets', []):
+            for sp in ss.get('spans', []):
+                n = next((a['value'].get('stringValue') for a in sp.get('attributes', []) if a['key'] == 'name'), sp.get('name')) or '-'
+                d = int(sp.get('durationNanos', 0)) / 1e9
+                e = spans.setdefault(n, {'durations': [], 'slow': (0, None)})
+                e['durations'].append(d)
+                if d > e['slow'][0]:
+                    e['slow'] = (d, tr['traceID'])
+    for n, e in sorted(spans.items(), key=lambda kv: -len(kv[1]['durations'])):
+        methods.append({'api': row['name'], 'method': n, 'threshold': t, 'count': len(e['durations']),
+                        'p99': p99(e['durations']), 'trace': e['slow'][1], 'partial': partial})
+
 for m, _ in sorted(counts, key=lambda r: (r[0].get('uri', ''), r[0].get('method', ''))):
     name = '%s %s' % (m.get('method'), m.get('uri'))
     t, default = threshold('api', name)
-    v = quant.get(m.get('uri'))
+    v = measured.get(name)
+    if judge_by_alb:
+        # 대상 그룹이 따로 없는 API 는 모니터링처럼 대상 그룹 app 을 기본 기준과 견준다
+        if name in alb:
+            judged = alb[name]
+        else:
+            t, default = threshold('api', 'default')
+            default = True
+            judged = alb.get('app')
+    else:
+        judged = v
     row = {'name': name, 'threshold': t, 'default': default, 'p99': v,
-           'over': None if v is None or t is None else v > t, 'trace': None}
-    if traced and t is not None:
-        roots = search('{ name = "%s" && duration > %dms }' % (name, round(t * 1000)), spss=1)
-        # 루트는 트레이스마다 하나라 트레이스 수의 상한만 본다
-        row['partial'] = len(roots or []) >= LIMIT
-        if roots:
-            slow = max(roots, key=lambda r: r.get('durationMs', 0))
-            row['trace'] = {'id': slow['traceID'], 'ms': slow.get('durationMs')}
-        spans = {}
-        found = search('{ name = "%s" } >> { duration > %dms } | select(name)' % (name, round(t * 1000))) or []
-        partial = truncated(found, LIMIT, SPSS)
-        for tr in found:
-            for ss in tr.get('spanSets', []):
-                for sp in ss.get('spans', []):
-                    n = next((a['value'].get('stringValue') for a in sp.get('attributes', []) if a['key'] == 'name'), sp.get('name')) or '-'
-                    d = int(sp.get('durationNanos', 0)) / 1e9
-                    e = spans.setdefault(n, {'durations': [], 'slow': (0, None)})
-                    e['durations'].append(d)
-                    if d > e['slow'][0]:
-                        e['slow'] = (d, tr['traceID'])
-        for n, e in sorted(spans.items(), key=lambda kv: -len(kv[1]['durations'])):
-            methods.append({'api': name, 'method': n, 'threshold': t, 'count': len(e['durations']),
-                            'p99': p99(e['durations']), 'trace': e['slow'][1], 'partial': partial})
+           'over': None if judged is None or t is None else judged > t, 'trace': None}
+    # k6 가 부르지 않은 API 는 대표 값이 없어 판정을 적지 않는다
+    if v is None:
+        row['over'] = None
+    if traced and row['over']:
+        pick(row, 'name = "%s"' % name, t)
     apis.append(row)
 
 jobs = []
@@ -1481,17 +1579,25 @@ PY
 # 그 회차의 기준 초과를 묻는다. 로컬은 로컬 Prometheus 와 그라파나 프록시의 Tempo 를, 부하 시험 환경은 모니터링 서버에서 묻는다.
 # 모니터링 서버는 Tempo 포트를 호스트에 열지 않아 컨테이너의 내부 주소로 묻는다. 트레이싱을 켜지 않은 환경이면 Tempo 가 없어 비운다
 overrun() {
-  local start="$1" end="$2"
+  local start="$1" end="$2" summary="${3:-}" measured="" alb=""
+  # 판정 값은 k6 요약의 성공한 요청 p99 다(#1463). 요약이 없으면 API 는 판정하지 않고 백그라운드 작업만 본다
+  [ -z "$summary" ] || measured=$(python3 -c "$K6_P99_PY" "$summary" "${K6_API_ROUTES:-}" | base64 | tr -d '\n')
+  # 판정은 모니터링과 같게 ALB 대상 그룹별 p99 로 한다. 묻지 못하면 판정을 비운다. k6 나 앱 값으로 대신하지 않는다
+  if [ -z "${LOCAL:-}" ]; then
+    alb=$(alb_hold "$start" "$end") || { echo "WARN: ALB 값을 묻지 못해 API 의 기준 초과를 판정하지 않는다" >&2; alb='{}'; }
+    alb=$(printf '%s' "$alb" | base64 | tr -d '\n')
+  fi
   if [ -n "${LOCAL:-}" ]; then
     python3 -c "$OVERRUN_PY" "http://localhost:${PROMETHEUS_PORT:-19090}" \
-      "http://localhost:${GRAFANA_PORT:-13000}/api/datasources/proxy/uid/tempo" admin:admin "$start" "$end"
+      "http://localhost:${GRAFANA_PORT:-13000}/api/datasources/proxy/uid/tempo" admin:admin "$start" "$end" "$measured"
     return
   fi
+  # SSM 이 출력 끝에 빈 줄을 붙일 때가 있다. 부르는 쪽이 마지막 줄(JSON)을 읽으므로 빈 줄을 거른다
   remote "$(instance monitoring)" 300 "cat > /tmp/lt-overrun.py <<'PY'
 $OVERRUN_PY
 PY
 ip=\$(docker inspect tempo --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 2> /dev/null || true)
-python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end"
+python3 /tmp/lt-overrun.py http://localhost:9090 \"\${ip:+http://\$ip:3200}\" '' $start $end '$measured' '$alb'" | sed '/^[[:space:]]*$/d'
 }
 
 #
@@ -1563,7 +1669,7 @@ def k6_failed(path):
     # 지연 칸(http_req_duration{...,expected_response:true|false})에서 성공한 요청과 실패한 요청의 p99 를 함께 읽는다(#1449).
     # 그 칸이 없는 옛 요약은 p99 를 비운다
     # 요약이 깨졌거나 꼴이 다르면 k6 의 표만 비운다. 핵심 수치와 상세는 그대로 남긴다
-    out, p99 = {}, {}
+    out, p99, p50, p95 = {}, {}, {}, {}
     try:
         metrics = json.load(open(path, encoding='utf-8')).get('metrics')
     except (OSError, ValueError, AttributeError):
@@ -1575,9 +1681,12 @@ def k6_failed(path):
         if not m or not isinstance(v, dict):
             continue
         tags = dict(t.split(':', 1) for t in m.group(1).split(',') if ':' in t)
-        q = v.get('p(99)')
-        if tags.get('phase') == 'hold' and tags.get('expected_response') in ('true', 'false') and isinstance(q, (int, float)) and not isinstance(q, bool):
-            p99[(tags.get('api', '-'), tags['expected_response'])] = q / 1000
+        if tags.get('phase') != 'hold' or tags.get('expected_response') not in ('true', 'false'):
+            continue
+        for stat, into in (('p(99)', p99), ('p(50)', p50), ('p(95)', p95)):
+            q = v.get(stat)
+            if isinstance(q, (int, float)) and not isinstance(q, bool):
+                into[(tags.get('api', '-'), tags['expected_response'])] = q / 1000
     for key, v in metrics.items():
         m = re.fullmatch(r'http_req_failed\{(.*)\}', key)
         if not m or not isinstance(v, dict):
@@ -1589,6 +1698,7 @@ def k6_failed(path):
         total = passes + fails
         api = tags.get('api', '-')
         out[api] = {'requests': total, 'failed': passes, 'rate': passes / total if total else None,
+                    'p50_ok': p50.get((api, 'true')), 'p95_ok': p95.get((api, 'true')),
                     'p99_ok': p99.get((api, 'true')), 'p99_failed': p99.get((api, 'false'))}
     return out
 
@@ -1685,11 +1795,13 @@ def basis(t, default):
     return '%s(%s)' % (fmt_s(t), '기본값' if default else '설정')
 
 def render_overrun(o):
-    # 회차의 기준 초과 표다(#1339). 기준은 앱의 overrun_threshold_seconds 이고 값은 유지 구간으로 센다
+    # 회차의 기준 초과 표다(#1339). 기준은 앱의 overrun_threshold_seconds 이고 값은 유지 구간으로 센다.
+    # API 의 p99 는 k6 가 본 성공한 요청의 값이고, 판정은 모니터링과 같은 ALB 기준이다(#1463). 넘은 API 만 트레이스를 고른다
     out = ['', '### 기준 초과(유지 구간)', '']
     if o is None:
         return out + ['기준 초과를 묻지 못했다']
-    out += ['#### API', '', '| API | 기준 | p99 | 판정 | 가장 오래 걸린 트레이스 |', '|---|---|---|---|---|']
+    out += ['#### API', '', 'p99 는 k6 가 본 유지 구간의 성공한 요청 p99 다(위 핵심 수치와 같은 값). 판정은 API 대시보드의 기준을 넘은 그래프와 같은 기준이다. 곧 ALB 가 잰 API(대상 그룹)별 p99 가 목표를 넘었는지로 정하고, 대상 그룹이 따로 없는 API 는 대상 그룹 app 의 값을 기본 기준과 견준다. 로컬은 ALB 가 없어 k6 의 p99 로 정한다. k6 가 부르지 않은 API 는 판정하지 않는다.',
+            '', '| API | 기준 | p99(k6) | 판정 | 가장 오래 걸린 트레이스 |', '|---|---|---|---|---|']
     for a in o['apis']:
         tr = '`%s` %s' % (a['trace']['id'], fmt_s((a['trace'].get('ms') or 0) / 1000)) if a.get('trace') else '-'
         if a.get('trace') and a.get('partial'):
@@ -1750,8 +1862,8 @@ def render(doc, version_dir):
     out.append('`run` 이 회차마다 적는다(#1326). 유지 구간만 센다. 지연은 k6 가 본 성공한 요청의 p99 로, 오류는 k6 가 본 실패율로 판정한다(#1449). 분위수는 같은 uri 의 메서드를 합쳐 센다.')
     out.append('3회 묶음은 핵심 수치와 상세의 평균, 시간, 초당 값은 평균이고, 이름이 `_max`, `_inc`(건수)로 끝나거나 CPU 최대, 허용량 초과인 값은 가장 큰 값, 크레딧과 `_min` 은 가장 작은 값이다.')
     # 판정은 k6 값으로 한다(#1329, #1449). 성공한 요청의 p99 가 지연 판정, 실패율이 오류 판정이다. 실패한 요청의 p99 는 실패가 빠른지(바로 돌아온 5xx) 느린지(시간 초과)를 가른다
-    out += ['', '#### 핵심 수치(k6, 유지 구간)', '', '통과 기준은 이 표로 판정한다. 성공 p99 는 성공한 요청(상태 200~399)만으로 낸 지연이고, 실패율에는 아래 앱의 5xx 에 들지 않는 시간 초과와 앱에 닿기 전의 실패가 든다. 실패 p99 는 판정에 쓰지 않는다.',
-            '', '| API(k6 꼬리표) | 회차 | 요청 | 성공 p99 | 실패 | 실패율 | 실패 p99 |', '|---|---|---|---|---|---|---|']
+    out += ['', '#### 핵심 수치(k6, 유지 구간)', '', '통과 기준은 이 표로 판정한다. 성공 p50 / p95 / p99 는 성공한 요청(상태 200~399)만으로 낸 지연이고, 실패율에는 5xx 와 시간 초과, 앱에 닿기 전의 실패가 모두 든다. 실패 p99 는 판정에 쓰지 않는다.',
+            '', '| API(k6 꼬리표) | 회차 | 요청 | 초당 | 성공 p50 / p95 / p99 | 실패 | 실패율 | 실패 p99 |', '|---|---|---|---|---|---|---|---|']
     apis = sorted({a for r in runs for a in r.get('k6', {})})
     for a in apis:
         cells = []
@@ -1759,35 +1871,35 @@ def render(doc, version_dir):
             k = r.get('k6', {}).get(a)
             if not k:
                 continue
+            hold = (r['hold'][1] - r['hold'][0]) / 1000
+            k = dict(k, tps=k['requests'] / hold if hold > 0 else None)
             cells.append(k)
-            out.append('| %s | %s | %s | %s | %s | %s | %s |' % (a, r['name'], fmt_n(k['requests']), fmt_s(k.get('p99_ok')), fmt_n(k['failed']), fmt_pct(k['rate']), fmt_s(k.get('p99_failed'))))
+            out.append('| %s | %s | %s | %s | %s / %s / %s | %s | %s | %s |' % (a, r['name'], fmt_n(k['requests']), fmt_n(round(k['tps'], 1) if k['tps'] is not None else None),
+                       fmt_s(k.get('p50_ok')), fmt_s(k.get('p95_ok')), fmt_s(k.get('p99_ok')), fmt_n(k['failed']), fmt_pct(k['rate']), fmt_s(k.get('p99_failed'))))
         if len(cells) > 1:
             avg = lambda key: reduce([c.get(key) for c in cells], 'avg')
-            out.append('| %s | **%d회 평균** | %s | %s | %s | %s | %s |' % (a, len(cells), fmt_n(round(avg('requests'), 1)), fmt_s(avg('p99_ok')),
-                       fmt_n(round(avg('failed'), 1)), fmt_pct(avg('rate')), fmt_s(avg('p99_failed'))))
-    if not apis:
-        out.append('| 요약 없음 | - | - | - | - | - | - |')
-    out += ['', '#### 앱이 잰 요청 시간(유지 구간)', '', '앱이 작업 스레드를 잡은 뒤부터 잰 시간이다. Tomcat 대기열에서 기다린 시간과 앱에 닿기 전의 실패가 빠져, 서버가 밀릴수록 위의 k6 값보다 짧다. 둘의 차이로 앱 밖(대기열)에서 막혔는지 가른다. 오류율은 5xx 의 비율이다.',
-            '', '| API | 회차 | 초당 | p50 / p95 / p99 | 오류율 |', '|---|---|---|---|---|']
-    uris = sorted({u for r in runs for u in r['core']})
-    for u in uris:
-        methods = sorted({m for r in runs if u in r['core'] for m in r['core'][u]['methods']})
-        label = '%s %s' % (', '.join(methods), u)
-        cells = []
-        for r in runs:
-            a = r['core'].get(u)
-            if not a:
-                continue
-            cells.append(a)
-            out.append('| %s | %s | %s | %s / %s / %s | %s |' % (label, r['name'], fmt_n(round(a['tps'], 1) if a['tps'] is not None else None),
-                       fmt_s(a.get('p50')), fmt_s(a.get('p95')), fmt_s(a.get('p99')), fmt_pct(a['error_rate'])))
-        if len(cells) > 1:
-            avg = lambda k: reduce([c.get(k) for c in cells], 'avg')
             tps = avg('tps')
-            out.append('| %s | **%d회 평균** | %s | %s / %s / %s | %s |' % (label, len(cells), fmt_n(round(tps, 1) if tps is not None else None),
-                       fmt_s(avg('p50')), fmt_s(avg('p95')), fmt_s(avg('p99')), fmt_pct(avg('error_rate'))))
-    if not uris:
-        out.append('| 요청 없음 | - | - | - | - |')
+            out.append('| %s | **%d회 평균** | %s | %s | %s / %s / %s | %s | %s | %s |' % (a, len(cells), fmt_n(round(avg('requests'), 1)), fmt_n(round(tps, 1) if tps is not None else None),
+                       fmt_s(avg('p50_ok')), fmt_s(avg('p95_ok')), fmt_s(avg('p99_ok')), fmt_n(round(avg('failed'), 1)), fmt_pct(avg('rate')), fmt_s(avg('p99_failed'))))
+    if not apis:
+        out.append('| 요약 없음 | - | - | - | - | - | - | - |')
+    # 응답 상태 코드(#1463). k6 가 유지 구간에 보낸 요청이 받은 상태 코드다. 0 은 응답을 받지 못한 요청(시간 초과, 연결 실패)이다.
+    # 5xx 를 ALB 가 냈는지 앱이 냈는지는 k6 가 가를 수 없어 대시보드에서 본다
+    status = {}
+    for r in runs:
+        try:
+            for line in open(os.path.join(r['dir'], 'k6-status.txt'), encoding='utf-8'):
+                if not line.strip():
+                    continue
+                for labels, v in ast.literal_eval(line.strip().partition(' ')[2]):
+                    status.setdefault((labels.get('name', '-'), labels.get('status', '-')), {})[r['name']] = v
+        except (OSError, ValueError, SyntaxError):
+            continue
+    if status:
+        out += ['', '#### 응답 상태 코드(k6, 유지 구간)', '', '0 은 응답을 받지 못한 요청(시간 초과, 연결 실패)이다. 5xx 를 ALB 가 냈는지 API 서버가 냈는지는 k6 가 가를 수 없어 API 대시보드의 ALB 가 직접 낸 5xx 패널에서 본다.',
+                '', '| 요청 | 상태 | ' + ' | '.join(r['name'] for r in runs) + ' |', '|---|---|' + '---|' * len(runs)]
+        for (n, code), per in sorted(status.items()):
+            out.append('| %s | %s | %s |' % (n, code, ' | '.join(fmt_n(round(per[r['name']])) if r['name'] in per else '-' for r in runs)))
     # 데우기 확인(#1457). 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 다. 데우기가 모자라면 첫 1분이 크다. 판정에는 쓰지 않는다
     split = {}
     for r in runs:
@@ -2270,7 +2382,7 @@ record_result() {
   # run 의 출력에 남은 k6 요약이다(#1329). 없으면(옛 run) k6 의 실패 표를 비운다
   [ -z "$run_out" ] || sed -n 's/^k6-summary //p' "$run_out" | head -1 > "$k6"
   # 기준 초과는 묻지 못해도 나머지는 적는다(#1339). 그 회차의 표는 "묻지 못함" 이 된다
-  overrun "$hs" "$he" | tail -1 > "$over" || { echo "WARN: $name 의 기준 초과를 묻지 못했다" >&2; : > "$over"; }
+  overrun "$hs" "$he" "$k6" | tail -1 > "$over" || { echo "WARN: $name 의 기준 초과를 묻지 못했다" >&2; : > "$over"; }
   if ! printf '%s\n' "$CORE_METRICS" | prom_metrics "$hs" "$he" > "$core" \
     || ! python3 -c "$RESULT_PY" collect "$run_dir" "$name" "$hs" "$he" "$metrics_file" "$k6" "$over" < "$core"; then
     rm -f "$core" "$k6" "$over"
@@ -2278,6 +2390,15 @@ record_result() {
     return 0
   fi
   rm -f "$core" "$k6" "$over"
+  #
+  # 유지 구간의 응답 상태 코드를 요청 이름마다 회차 폴더에 남긴다(#1463). 유지 구간에 보낸 요청은 phase 꼬리표로 가르고,
+  # 느린 회차는 유지 구간이 끝난 뒤에 응답을 받으므로 k6 가 끝난 시각(window 끝)까지 센다. 묻지 못하면 표만 비운다.
+  # k6 의 카운터는 회차마다 0 부터 쌓여 구간 안의 최댓값이 그 회차의 수다. increase 는 구간 끝을 넘겨 늘려 잡아 쓰지 않는다
+  #
+  local we
+  we=$(awk '$1 == "window" { print $3; exit }' "$run_out" 2> /dev/null)
+  printf '%s\n' 'k6_status sum by (name, status) (max_over_time(k6_http_reqs_total{phase="hold"}[$W]))' | prom_metrics "$hs" "${we:-$he}" > "$run_dir/k6-status.txt" 2> /dev/null \
+    || { echo "WARN: $name 의 응답 상태 코드를 묻지 못했다" >&2; rm -f "$run_dir/k6-status.txt"; }
   # 데우기가 모자랐는지 보려고 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 를 회차 폴더에 남긴다(#1457). 판정에는 쓰지 않는다.
   # 판정과 같은 값으로 본다. 앱이 잰 시간은 톰캣 대기열의 대기가 빠진다. 데우기가 모자라면 첫 1분이 나머지보다 크다. 묻지 못하면 표만 비운다
   local p99q='core_p99 histogram_quantile(0.99, sum by (api) (increase(k6_http_req_duration_seconds{phase="hold", expected_response="true"}[$W])))'
@@ -2554,8 +2675,11 @@ after_run() {
       # 앞 버전의 진단 회차가 있으면 Diff 를 같이 찍는다(#1343). 그 회차가 이 Pyroscope 에 남아 있을 때만 그림이 나오고,
       # 없으면 캡처가 건너뛰어 진단 절에 loadtest-diff.sh 로 찍는 명령을 적는다. 비교 표는 프로파일 파일로 늘 센다
       #
-      local diff_args=() f bfrom bto over
-      over=$(overrun "$hs" "$he" | tail -1) || { echo "WARN: $name 의 기준 초과를 묻지 못해 펼칠 함수를 넘기지 않는다" >&2; over=""; }
+      local diff_args=() f bfrom bto over summary
+      summary=$(mktemp)
+      sed -n 's/^k6-summary //p' "$out" | head -1 > "$summary"
+      over=$(overrun "$hs" "$he" "$summary" | tail -1) || { echo "WARN: $name 의 기준 초과를 묻지 못해 펼칠 함수를 넘기지 않는다" >&2; over=""; }
+      rm -f "$summary"
       while IFS= read -r f; do [ -z "$f" ] || diff_args+=(--expand "$f"); done < <(python3 -c "$EXPAND_PY" "$over" "${CALLTREE_ENTRIES:-}")
       #
       # 우리 코드의 클래스 이름을 넘긴다. 캡처가 Call Tree 그림에 우리 코드의 줄과 그 바로 아래의 첫 라이브러리 줄만 남긴다(#1365).
