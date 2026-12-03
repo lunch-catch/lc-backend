@@ -148,7 +148,8 @@ public class FunnelEventRecorder {
         long start = nanoTime.getAsLong();
         for (int attempt = 0; ; attempt++) {
             try {
-                EventLogWriter.BatchResult result = writer.writeBatch(batch);
+                // 다시 쓸 때는 앞 시도가 실제로 넣은 행을 빼고 쓴다(#1467)
+                EventLogWriter.BatchResult result = attempt == 0 ? writer.writeBatch(batch) : writer.rewriteBatch(batch);
                 count("recorded", result.inserted());
                 count("duplicate", result.duplicated());
                 count("failed", result.invalid());

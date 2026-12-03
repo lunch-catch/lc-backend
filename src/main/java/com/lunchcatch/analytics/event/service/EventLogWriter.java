@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,33 @@ public class EventLogWriter {
      * 식별자 조합이 틀린 이벤트는 그것만 빼고 센다. 묶음 전체를 거절하면 맞는 이벤트까지 잃는다.
      */
     public BatchResult writeBatch(List<EventRecord> records) {
+        List<EventLogEntry> entries = validEntries(records);
+        int invalid = records.size() - entries.size();
+        if (entries.isEmpty()) {
+            return new BatchResult(0, 0, invalid);
+        }
+        int inserted = repository.insertIgnoringDuplicates(entries);
+        return new BatchResult(inserted, entries.size() - inserted, invalid);
+    }
+
+    /*
+     * 실패한 묶음을 다시 쓴다(#1467). 시간 초과로 실패한 묶음도 실제로는 커밋되어 있을 수 있다.
+     * 그대로 다시 넣으면 모든 행이 중복이 되어 행마다 공유 락을 잡는다. 그래서 이미 있는 행을 읽어 빼고 나머지만 넣는다.
+     * 이미 있던 행은 앞 시도가 넣은 것으로 보고 inserted 로 센다.
+     */
+    public BatchResult rewriteBatch(List<EventRecord> records) {
+        List<EventLogEntry> entries = validEntries(records);
+        int invalid = records.size() - entries.size();
+        if (entries.isEmpty()) {
+            return new BatchResult(0, 0, invalid);
+        }
+        Set<UUID> written = repository.findExistingEventIds(entries.stream().map(EventLogEntry::eventId).toList());
+        List<EventLogEntry> missing = entries.stream().filter(entry -> !written.contains(entry.eventId())).toList();
+        int inserted = missing.isEmpty() ? 0 : repository.insertIgnoringDuplicates(missing);
+        return new BatchResult(entries.size() - missing.size() + inserted, missing.size() - inserted, invalid);
+    }
+
+    private List<EventLogEntry> validEntries(List<EventRecord> records) {
         Instant receivedAt = clock.instant();
         List<EventLogEntry> entries = new ArrayList<>(records.size());
         for (EventRecord record : records) {
@@ -39,12 +68,7 @@ public class EventLogWriter {
                 entries.add(toEntry(record, receivedAt));
             }
         }
-        int invalid = records.size() - entries.size();
-        if (entries.isEmpty()) {
-            return new BatchResult(0, 0, invalid);
-        }
-        int inserted = repository.insertIgnoringDuplicates(entries);
-        return new BatchResult(inserted, entries.size() - inserted, invalid);
+        return entries;
     }
 
     // 묶음 하나를 넣은 결과다. duplicated 는 같은 event_id 가 있어 넣지 않은 수이고 invalid 는 식별자 조합이 틀려 뺀 수다

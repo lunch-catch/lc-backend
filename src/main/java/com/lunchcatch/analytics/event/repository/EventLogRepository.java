@@ -11,8 +11,11 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -143,6 +146,23 @@ public class EventLogRepository {
                 bind(statement, entries.get(i), i * INSERT_COLUMNS);
             }
         });
+    }
+
+    /*
+     * 주어진 event_id 가운데 이미 있는 것을 돌려준다(#1467).
+     * 락을 잡지 않는 읽기라 묶음을 다시 쓰기 전에 불러도 다른 쓰기를 막지 않는다.
+     */
+    public Set<UUID> findExistingEventIds(List<UUID> eventIds) {
+        if (eventIds.isEmpty()) {
+            return Set.of();
+        }
+        String sql = "SELECT event_id FROM event_log WHERE event_id IN ("
+                + String.join(",", Collections.nCopies(eventIds.size(), "?")) + ")";
+        Set<UUID> existing = new HashSet<>();
+        jdbc.query(sql, rs -> {
+            existing.add(UUID.fromString(rs.getString("event_id")));
+        }, eventIds.stream().map(UUID::toString).toArray());
+        return existing;
     }
 
     private void bind(PreparedStatement statement, EventLogEntry entry) throws SQLException {
