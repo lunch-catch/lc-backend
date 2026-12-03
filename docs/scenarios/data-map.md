@@ -1129,8 +1129,8 @@
 | B-288 | 실행 기록 없음 | `ADM.ADMIN_ACTIVE` |
 | B-289 | FAILED 아님 | `ADM.ADMIN_ACTIVE`, `OPS.BATCH_HISTORY_31D` |
 | B-290 | 동시 두 번 재실행 | `ADM.ADMIN_ACTIVE`, `OPS.BATCH_BUNDLE_FAILED` |
-| B-291 | 재실행 큐 가득 | `NONE:장애` |
-| B-292 | 수동 재개 중 예외 | `NONE:장애` |
+| B-291 | 배치 서버가 없을 때 수동 재실행 | `NONE:장애` |
+| B-292 | 이어받은 재개 중 예외 | `NONE:장애` |
 | B-293 | 수동 재실행 후 이어받기 | `OPS.BATCH_RUNNING_STALE` |
 | B-294 | 세대 확인 | `NONE:장애` |
 | B-295 | 쿠키 없이 보호 API 호출 | `NONE:없음` |
