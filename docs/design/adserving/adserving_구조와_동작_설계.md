@@ -214,6 +214,9 @@ impression/
 | 그날 유효 노출 수 | `adserving:validImpressions:{영업일}` 해시. 필드 `campaignId`, 값 건수. 영업일은 노출을 받은 날이다(#498). 정산이 차감하는 영업일과 같아 노출 상한과 그날 예약액이 같은 날을 본다 | 올릴 때마다 이틀. 올리기와 만료를 `feed_impression_count_increment.lua` 한 번으로 보낸다(#783) | `impression_log` 의 유효 노출 | `ImpressionCountRepository`. 올리는 쪽은 `ImpressionWriteBuffer` 다 |
 | serve 기록 | `adserving:serve:{serveId}` 문자열. 회원:캠페인:가게:슬롯:자리:내려준 시각(ms) | 30분. 노출 인정 시간이고 정산은 이 값을 따로 두지 않아 과금을 인정하는 범위가 된다(#497, #498) | 없다. `serve_log` 는 판정에 쓰지 않는다. 잃으면 그동안의 노출이 무효다 | `ServeRecordRepository`, `ImpressionService` |
 
+필터 캐시와 30일 찜 캐시의 히트와 미스는 `adserving_feed_cache_total` 이 센다. `cache`(`feed_filter`, `feed_wishes`)와 `result`(`hit`, `miss`)로 나눈다.
+미스는 DB 조회로 이어진다. Valkey 가 실패해 읽지 못한 것은 미스에 넣지 않고 `adserving_cache_bypass_total` 이 센다.
+
 **결정: 당일 이력을 어디에 두나** (#236 에서 정했다)
 
 | 선택지 | 장점 | 단점 |
