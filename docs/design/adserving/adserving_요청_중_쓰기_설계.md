@@ -14,11 +14,11 @@
 
 | 요청 | 쓰기 | 목표 부하 | 유실 허용 | 버전과 방식 |
 |---|---|---|---|---|
-| 노출 | 노출 수집(`impression_log` 와 정산의 판정 기록, 원장) | 초당 750건 | 1% 미만. 빠진 노출은 과금되지 않는다 | [v1](./impression/adserving-impression-v1-design.md) 단건 동기. 노출 저장과 차감이 한 트랜잭션이다<br>[v2](./impression/adserving-impression-v2-design.md) 차감을 아웃박스로 옮긴다<br>[v3](./impression/adserving-impression-v3-design.md) 판정한 뒤 응답하고 `impression_log` 저장은 인메모리 큐에서 묶어 한다 |
+| 노출 | 노출 수집(`impression_log` 와 정산의 판정 기록, 원장) | 초당 1,000건 | 1% 미만. 빠진 노출은 과금되지 않는다 | [v1](./impression/adserving-impression-v1-design.md) 단건 동기. 노출 저장과 차감이 한 트랜잭션이다<br>[v2](./impression/adserving-impression-v2-design.md) 차감을 아웃박스로 옮긴다<br>[v3](./impression/adserving-impression-v3-design.md) 판정한 뒤 응답하고 `impression_log` 저장은 인메모리 큐에서 묶어 한다 |
 | 서빙 | 서빙 로그(`serve_log`) | 초당 1,000행 | 1% 미만 | [서빙 v1](./serving/adserving-serving-v1-design.md#쓰기) 인메모리 비동기. 서빙 v3 까지 같다. 3.1 의 조건이 맞으면 Redis Stream 으로 옮긴다 |
 | 서빙 | 접속 위치(`feed_visit_daily`) | 회원마다 하루 한 행 | 목표 없음 | 서빙 로그와 같다 |
-| 노출 | 유효 노출 수 카운터(Valkey) | 초당 750건 | 빠지면 `impression_log` 로 다시 센다 | v1 커밋 뒤 실행 |
-| 노출, 스와이프 | 분석으로 가는 퍼널 이벤트 | 초당 750건(노출) | 허용한다(아키텍처 설계 2.4) | v1 커밋 뒤 전달 |
+| 노출 | 유효 노출 수 카운터(Valkey) | 초당 1,000건 | 빠지면 `impression_log` 로 다시 센다 | v1 커밋 뒤 실행 |
+| 노출, 스와이프 | 분석으로 가는 퍼널 이벤트 | 초당 1,000건(노출) | 허용한다(아키텍처 설계 2.4) | v1 커밋 뒤 전달 |
 
 유효 노출 수 카운터와 퍼널 이벤트는 노출 수집의 커밋 뒤에 나간다. 노출 수집 v3 에서는 묶음 커밋 뒤에 나간다. 이 변경은 두 쓰기의 버전을 올리지 않는다. 노출 수집 v3 가 함께 바꾼다.
 
