@@ -1,0 +1,95 @@
+== 23:16:13 pin 3
+app count 3 (min 3, max 3)
+app targets healthy 3 (6 target groups)
+app pinned 3: 헬스체크 교체를 멈춰 둔다
+== 23:16:23 switch 3b3acff961bc9df59c1c2820e8264dd0f7668977
+restart i-086f4bb73b36240f0
+restart i-008b4fd26d29b978d
+restart i-0356197256d950c73
+restart i-08250e689cf1d05f5
+restart i-09d6226f163bd897b
+ghcr.io/lunch-catch/lc-backend:3b3acff961bc9df59c1c2820e8264dd0f7668977
+tracing off
+pool on
+{"status":"UP"}
+ghcr.io/lunch-catch/lc-backend:3b3acff961bc9df59c1c2820e8264dd0f7668977
+tracing off
+pool on
+{"status":"UP"}
+ghcr.io/lunch-catch/lc-backend:3b3acff961bc9df59c1c2820e8264dd0f7668977
+tracing off
+pool on
+{"status":"UP"}
+ghcr.io/lunch-catch/lc-backend:3b3acff961bc9df59c1c2820e8264dd0f7668977
+tracing off
+pool on
+{"status":"UP"}
+ghcr.io/lunch-catch/lc-backend:3b3acff961bc9df59c1c2820e8264dd0f7668977
+tracing off
+pool on
+{"status":"UP"}
+app pinned: reset 과 switch 뒤에도 헬스체크 교체를 멈춘 채 둔다
+== 23:18:33 reset
+database lunchcatch tables 0
+
+restart i-086f4bb73b36240f0
+restart i-008b4fd26d29b978d
+restart i-0356197256d950c73
+restart i-08250e689cf1d05f5
+restart i-09d6226f163bd897b
+{"status":"UP"}
+{"status":"UP"}
+{"status":"UP"}
+{"status":"UP"}
+{"status":"UP"}
+app pinned: reset 과 switch 뒤에도 헬스체크 교체를 멈춘 채 둔다
+OK
+0
+
+member	120000
+batch	FAILED
+
+== 23:23:04 prepare
+00:00 묶음이 끝났다(100초)
+== 23:24:53 pin show
+{
+    "min": 3,
+    "max": 3,
+    "desired": 3,
+    "suspended": [
+        "ReplaceUnhealthy",
+        "HealthCheck"
+    ],
+    "instances": [
+        [
+            "i-008b4fd26d29b978d",
+            "InService",
+            "Healthy"
+        ],
+        [
+            "i-0356197256d950c73",
+            "InService",
+            "Healthy"
+        ],
+        [
+            "i-086f4bb73b36240f0",
+            "InService",
+            "Healthy"
+        ]
+    ]
+}
+== 23:24:54 truncate p_s
++--------------------------+-------+
+| Variable_name            | Value |
++--------------------------+-------+
+| innodb_lock_wait_timeout | 50    |
+| performance_schema       | ON    |
++--------------------------+-------+
+
+== 23:25:03 pre
+rds_EBSByteBalance% 47.0	45.0
+rds_CPUCreditBalance 0.0	0.0
+rds_CPUSurplusCreditBalance 15.323088516666667	16.093334483333333
+rds_CPUUtilization 8.991666666666667	13.043189479102669	17.66631044616618	8.357127352268362	25.94166666666667
+rds_FreeableMemory 97968128.0	101826560.0	79253504.0	96022528.0	87236608.0
+== 23:25:07 run inflow-fixed2

@@ -1,0 +1,29 @@
++--------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+| q                                                                                          | n     | lock_s | total_s | avg_ms |
++--------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , |  2722 |    148 |    3243 |   1191 |
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` ,  | 11163 |    0.3 |  2741.7 |    246 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campai |  2948 |    2.6 |  1756.2 |    596 |
+| SELECT COALESCE ( SUM ( `created_at` >= ? AND `dispatch_abandoned_at` IS NULL ) , ? ) , MI |   379 |      0 |   904.8 |   2387 |
+| SELECT `m1_0` . `member_id` , `m1_0` . `created_at` , `m1_0` . `last_login_at` , `m1_0` .  | 75574 |    8.4 |   692.7 |      9 |
+| SELECT `mp1_0` . `member_profile_id` , `mp1_0` . `age_group` , `mp1_0` . `created_at` , `m | 75549 |    1.3 |   487.9 |      6 |
+| UPDATE `ad_candidate` SET `reserved_amount` = ? , `unit_price` = ? , `updated_at` = ? WHER |  3987 |    1.2 |   341.3 |     86 |
+| INSERT INTO `deduction_result` ( `serve_id` , `campaign_id` , `owner_id` , `business_date` |   496 |    0.1 |   306.6 |    618 |
+| COMMIT                                                                                     | 89670 |      0 |     198 |      2 |
+| UPDATE `impression_log` SET `dispatched_at` = ? , `updated_at` = ? WHERE ( `serve_id` , `m |   496 |    0.1 |   184.4 |    372 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `l |  9084 |    0.1 |   142.1 |     16 |
+| ROLLBACK                                                                                   |    34 |      0 |     122 |   3587 |
++--------------------------------------------------------------------------------------------+-------+--------+---------+--------+
++--------------------------------------------------------------------------------------------+-------+--------+
+| q                                                                                          | n     | lock_s |
++--------------------------------------------------------------------------------------------+-------+--------+
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , |  2722 |    148 |
+| SELECT `m1_0` . `member_id` , `m1_0` . `created_at` , `m1_0` . `last_login_at` , `m1_0` .  | 75574 |    8.4 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campai |  2948 |    2.6 |
+| SELECT `mp1_0` . `member_profile_id` , `mp1_0` . `age_group` , `mp1_0` . `created_at` , `m | 75549 |    1.3 |
+| UPDATE `ad_candidate` SET `reserved_amount` = ? , `unit_price` = ? , `updated_at` = ? WHER |  3987 |    1.2 |
+| SELECT `ac1_0` . `business_date` , `ac1_0` . `campaign_id` , `ac1_0` . `campaign_created_a |   524 |    0.8 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `l |  2084 |    0.4 |
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` ,  | 11163 |    0.3 |
++--------------------------------------------------------------------------------------------+-------+--------+
+

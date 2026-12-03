@@ -1,0 +1,95 @@
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 98.0%
+scenario 6c56831
+window 1796306140668 1796307042370
+hold 1796306440777 1796307040777
+    http_req_duration{api:feed,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:feed,phase:hold,expected_response:true}
+    ✗ 'p(99)<300' p(99)=533.66ms
+    http_req_duration{api:impression,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:impression,phase:hold,expected_response:true}
+    ✓ 'p(99)<500' p(99)=140.72ms
+    http_req_failed{api:feed,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    http_req_failed{api:impression,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=599610
+    ✗ feed 200
+      ↳  99% — ✓ 75709 / ✗ 1
+    ✓ impression 202
+    impression_results........................................: 757090 840.201167/s
+    http_req_duration.........................................: avg=57.14ms  p(50)=33.77ms  p(95)=113.28ms p(99)=179.16ms max=3.81s
+    http_req_failed...........................................: 0.00%  1 out of 832800
+    http_reqs.................................................: 832800 924.222393/s
+    dropped_iterations........................................: 39     0.043281/s
+    iterations................................................: 75710  84.021226/s
+    vus_max...................................................: 239    min=200         max=239
+time="2026-12-03T14:10:42Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+errors
+time="2026-12-03T14:10:42Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 0
+수집 BATCH_SCRAPE_MISSED 0
+warnings
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED 30
+committed ff72d914 docs/design/billing/loadtest/묶음_차감_부하_시험_결과.md
+scale (활동 없음)
+metrics inflow-base2 window 1796306140668 1796307042370
+hikari_pending_max [({}, 25.0)]
+hikari_active_max [({}, 20.0)]
+hikari_timeout_inc [({}, 1.007)]
+hikari_acquire_avg_ms [({}, 6.798)]
+hikari_usage_avg_ms [({}, 77.477)]
+mysql_commit_per_s [({}, 99.744)]
+mysql_insert_per_s [({}, 31.043)]
+mysql_threads_running_max [({}, 28.0)]
+app_cpu_avg [({}, 0.483)]
+app_cpu_max [({}, 0.877)]
+loadgen_cpu_max_pct [({}, 17.1)]
+served_cards_inc [({}, 757167.678)]
+serve_log_failed_inc [({}, 0.0)]
+serve_log_dropped_inc [({}, 160152.403)]
+impression_dispatch_backlog_max [({}, 398672.0)]
+impression_queue_max [({}, 30000.0)]
+impression_dropped_inc [({}, 347807.906)]
+impression_write_failed_inc [({}, 28.294)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 0.923)]
+relay_deduct_rows_per_s [({}, 176.313)]
+
+rds_CPUUtilization 17.98951515960999	15.471484094813926	41.28333333333333	46.51413770774876	44.528282946579445	43.23142652901767	49.53704473294878	45.081419065770554	42.99719420134945
+rds_CPUCreditBalance 0.0	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 1.016497250458257	6.513409961685824	12.91881980330055	12.914514247625396	13.073203268300817	13.047825362439593	17.72046589018303	17.1256885327992	17.555851950650215	17.847025495750707	17.89227947306987	17.25575191730577	17.035803497085762	16.88355021688355	16.719347862252537
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 2.8342693	2.5888335833333334	1.87367065
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 0.8497167610796401	1.4483103046445813	5.508262393590385	5.466666666666667	5.5342557092848805	5.251288659793815	6.0449050086355784	5.833333333333333	5.884314052342057	6.0656557240459925	6.266666666666667	5.936301484075371	5.615730711548076	5.182469588401933	5.067511251875312
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 3.0403201666666666	3.3372199166666667	3.60938815
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot inflow-base2 1796306140668 ~ 1796307040777
+[23:12:23] 1. 터널 13000 -> i-00def04f48bc62ccd:3000
+[23:12:25]    열렸다
+[23:12:26] 2. 대시보드 1796306140668 ~ 1796307040777 (12 장, 로컬 브라우저)
+[23:13:00]    lc-overview  1600x1280  443517 바이트  22s
+[23:13:04]    lc-sli  1600x1280  105794 바이트  4s
+[23:13:08]    lc-api  1600x1812  159844 바이트  4s
+[23:13:12]    lc-background  1600x2344  243949 바이트  4s
+[23:13:18]    lc-adserving  1600x2458  304612 바이트  6s
+[23:13:23]    lc-app-jvm  1600x2762  453266 바이트  5s
+[23:13:27]    lc-rdb  1600x1546  138035 바이트  4s
+[23:13:31]    lc-in-memory-db  1600x1584  164637 바이트  4s
+[23:13:35]    lc-external  1600x1432  92383 바이트  4s
+[23:13:40]    lc-hosts  1600x1698  223742 바이트  5s
+[23:13:44]    lc-monitoring  1600x976  193475 바이트  4s
+[23:13:49]    lc-loadtest  1600x1052  129660 바이트  5s
+[23:13:50] 2-1. 트레이스 (0 개를 받았고, 0 이면 기준을 넘은 줄마다 3 개를 고른다)
+traces.txt  0 개  기준을 넘은 것은 있지만 그 트레이스가 없다. 트레이싱을 켰는지 본다
+[23:13:56] 3. /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/inflow-1473/inflow-base2
+[23:13:56]    성공 13 / 실패 0
+WARN: docs/design/billing/loadtest/묶음_차감_부하_시험_결과.md 에 제목에 '회차별 결과' 가 든 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+valid inflow-base2
+run exit 0
