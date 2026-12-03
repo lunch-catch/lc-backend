@@ -159,6 +159,13 @@ public class BatchExecutionService {
         return logs.renew(jobName, businessDate, ownerId, attemptNo, now()) == 1;
     }
 
+    // 그 작업이 그 영업일에 지금 FAILED 인지 본다. 행이 없으면 아직 돌지 않은 것이라 false 다
+    public boolean isFailed(String jobName, LocalDate businessDate) {
+        return logs.findByJobNameAndBusinessDate(jobName, businessDate)
+                .filter(row -> row.getStatus() == BatchStatus.FAILED)
+                .isPresent();
+    }
+
     /** 내가 들고 있는 실행 중 행을 모두 갱신한다. 30초마다 도는 생존 신호가 부른다. */
     @Transactional
     public int renewOwned() {

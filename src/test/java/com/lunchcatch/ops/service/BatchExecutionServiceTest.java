@@ -27,6 +27,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.sql.SQLException;
@@ -87,6 +89,23 @@ class BatchExecutionServiceTest {
     @DisplayName("영업일은 Asia/Seoul 기준이다")
     void 영업일() {
         assertThat(service.businessDate()).isEqualTo(DATE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(BatchStatus.class)
+    @DisplayName("행이 FAILED 일 때만 실패다")
+    void 실패_여부(BatchStatus status) {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.of(row(status, OTHER)));
+
+        assertThat(service.isFailed(JOB, DATE)).isEqualTo(status == BatchStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("행이 없으면 아직 돌지 않은 것이라 실패가 아니다")
+    void 행이_없으면_실패가_아니다() {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.empty());
+
+        assertThat(service.isFailed(JOB, DATE)).isFalse();
     }
 
     @Test

@@ -5,8 +5,10 @@ import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry.Kind;
 import com.lunchcatch.ops.service.BatchExecutionService;
 import com.lunchcatch.ops.service.BatchJobRunner;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -27,19 +29,29 @@ import org.springframework.stereotype.Component;
 @Component
 public class DailyJobScheduler {
 
+    // 오늘 묶음이 지금 FAILED 면 1, 아니면 0 이다. 배치 서버마다 같은 행을 읽어 값이 같다
+    static final String BUNDLE_FAILED_METRIC = "batch_daily_bundle_failed";
+
     private final BatchJobRunner runner;
     private final BatchJobRegistry registry;
     private final BatchExecutionService executions;
+    private final AtomicInteger bundleFailed;
 
-    public DailyJobScheduler(BatchJobRunner runner, BatchJobRegistry registry, BatchExecutionService executions) {
+    public DailyJobScheduler(BatchJobRunner runner, BatchJobRegistry registry, BatchExecutionService executions,
+                             MeterRegistry meterRegistry) {
         this.runner = runner;
         this.registry = registry;
         this.executions = executions;
+        this.bundleFailed = meterRegistry.gauge(BUNDLE_FAILED_METRIC, new AtomicInteger());
     }
 
     /*
      * 영업일 경계 작업이다. 시간대를 값으로 적는다.
      * 서버 기본 시간대로 두면 컨테이너가 UTC 로 뜨는 순간 오전 9시에 돈다.
+     *
+     * 묶음이 FAILED 로 닫혔으면 예외를 던진다. 스케줄러 지표와 트레이스는 예외로만 실패를 안다(#1505).
+     * 이어받기가 함께 쓰는 runBundle 에서 던지면 같은 스캔의 나머지 행을 이어받지 못해 여기서 던진다.
+     * 점유를 잃고 멈춘 것은 실패가 아니라서 반환값이 아니라 행의 상태로 가른다.
      */
     @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
     public void runDailyBundle() {
@@ -49,16 +61,24 @@ public class DailyJobScheduler {
             return;
         }
         runner.runBundle(businessDate);
+        if (executions.isFailed(BatchJobRegistry.BUNDLE, businessDate)) {
+            throw new IllegalStateException("00:00 묶음이 실패했다. businessDate=" + businessDate);
+        }
     }
 
     /*
      * 생존 신호다. 이 메서드가 묶음과 같은 스레드를 쓰면 묶음이 도는 동안 한 번도 못 돈다.
      * 그러면 멀쩡히 일하는 서버의 행이 2분 뒤 멈춘 것으로 보여 다른 서버가 빼앗는다.
      * 그래서 application-batch.yml 이 스케줄러 스레드 풀을 1보다 크게 둔다.
+     *
+     * 오늘 묶음이 FAILED 인지도 여기서 읽어 지표로 낸다(#1505). 묶음을 돈 서버가 세지 않고 행에서 읽어야
+     * 이어받거나 다시 돌린 묶음의 실패도 잡히고, 다른 서버가 다시 돌려 성공하면 0 으로 돌아온다.
+     * 읽기가 실패해도 생존 신호는 이미 보낸 뒤가 되게 신호를 먼저 보낸다.
      */
     @Scheduled(fixedDelayString = "${lunchcatch.batch.heartbeat:30s}")
     public void sendHeartbeat() {
         executions.renewOwned();
+        bundleFailed.set(executions.isFailed(BatchJobRegistry.BUNDLE, executions.businessDate()) ? 1 : 0);
     }
 
     /*
