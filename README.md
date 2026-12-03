@@ -192,7 +192,7 @@ src/main/java/com/lunchcatch/
 | `admin`(관리자)       | 관리자 계정                                             | @gyudongjeong          |
 | `analytics`(분석)    | 전환 퍼널 이벤트 로그, 일별 집계, 캠페인 리포트                       | @muzimzz               |
 | `auth`(공용 인증)      | 토큰 발급과 검증, 회전 정책, 역할                               | @muzimzz @gyudongjeong |
-| `ops`(운영)          | 플랫폼 설정값, 스케줄러와 실행 이력, 감사 로그                        | @yongmaru789 @muzimzz  |
+| `ops`(운영)          | 플랫폼 설정값, 스케줄러와 실행 이력, 감사 로그                        | @yongmaru789 @muzimzz @devjohnpark |
 | `global`(기술 공통)    | 예외, 응답 포맷, 거리 계산                                   | @devjohnpark           |
 
 ### 데이터 모델
@@ -357,7 +357,7 @@ PR 은 게이트를 통과해야 병합된다. 빌드와 테스트(G-BUILD), Son
 
 | 담당 | 도메인 |
 |---|---|
-| [@devjohnpark](https://github.com/devjohnpark) | `adserving`, `global`, 빌드와 CI, 공통 규약 |
+| [@devjohnpark](https://github.com/devjohnpark) | `adserving`, `global`, `ops`, 빌드와 CI, 공통 규약 |
 | [@muzimzz](https://github.com/muzimzz) | `billing`, `member`, `analytics`, `auth` |
 | [@gyudongjeong](https://github.com/gyudongjeong) | `store`, `owner`, `admin`, `auth` |
 | [@yongmaru789](https://github.com/yongmaru789) | `campaign`, `ops` |
