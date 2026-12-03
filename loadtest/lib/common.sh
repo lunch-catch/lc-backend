@@ -846,6 +846,8 @@ run_version() {
   [ -n "${LOCAL:-}" ] || [ -z "${AWS_PROFILE:-}" ] || again="AWS_PROFILE=$(printf '%q' "$AWS_PROFILE") $again"
   # 결과 폴더를 따로 주었으면 다시 부를 때도 같은 폴더를 쓴다. 아직 기본값을 채우기 전이라 여기서는 준 값만 있다
   [ -z "${SNAPSHOT_OUT:-}" ] || again="SNAPSHOT_OUT=$(printf '%q' "$SNAPSHOT_OUT") $again"
+  # 커밋하지 않는 확인용 회차는 다시 부를 때도 커밋하지 않는다
+  [ -z "${LOADTEST_NO_COMMIT:-}" ] || again="LOADTEST_NO_COMMIT=$(printf '%q' "$LOADTEST_NO_COMMIT") $again"
   #
   # 캡처와 결과(#1326)를 버전 폴더에 둔다. 회차 폴더는 그 아래 회차 이름이다. 로컬은 결과 문서 대신 build/loadtest-results/ 에 둔다.
   # 따로 준 SNAPSHOT_OUT 이 있으면 그것을 쓴다
