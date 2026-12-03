@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.sql.SQLException;
@@ -106,6 +107,26 @@ class BatchExecutionServiceTest {
         when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.empty());
 
         assertThat(service.isFailed(JOB, DATE)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(BatchStatus.class)
+    @DisplayName("성공하지 않은 작업만 끝나지 않았다고 본다")
+    void 성공하지_않은_작업은_끝나지_않은_것이다(BatchStatus status) {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.of(row(status, OTHER)));
+
+        assertThat(service.isUnfinished(JOB, DATE)).isEqualTo(status != BatchStatus.SUCCESS);
+    }
+
+    // 기록이 하나도 없는 DB 는 낮에 새로 만든 환경이다. 돌 차례가 아직 오지 않은 것이라 끝나지 않았다고 보지 않는다.
+    @ParameterizedTest(name = "이전 영업일의 기록 있음 = {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("행이 없으면 이전 영업일의 기록이 있을 때만 끝나지 않았다고 본다")
+    void 행이_없으면_이전_기록으로_가른다(boolean ranBefore) {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.empty());
+        when(logs.existsByJobNameAndBusinessDateBefore(JOB, DATE)).thenReturn(ranBefore);
+
+        assertThat(service.isUnfinished(JOB, DATE)).isEqualTo(ranBefore);
     }
 
     @Test

@@ -2,15 +2,21 @@ package com.lunchcatch.ops.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,11 +30,19 @@ class DailyBundleMetricsTest {
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
+    @Mock
+    private Clock clock;
+
     private DailyBundleMetrics metrics;
 
     @BeforeEach
     void setUp() {
-        metrics = new DailyBundleMetrics(executions, registry);
+        metrics = new DailyBundleMetrics(executions, clock, registry);
+    }
+
+    private void nowIs(String time) {
+        when(clock.instant()).thenReturn(Instant.parse(DATE + "T" + time + "+09:00"));
+        when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
     }
 
     private double failed() {
@@ -42,8 +56,9 @@ class DailyBundleMetricsTest {
     }
 
     @Test
-    @DisplayName("오늘 묶음이 FAILED 면 1 이다")
+    @DisplayName("마감 전에도 오늘 묶음이 FAILED 면 1 이다")
     void 실패한_묶음은_1이다() {
+        nowIs("00:03:00");
         when(executions.businessDate()).thenReturn(DATE);
         when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
 
@@ -52,11 +67,26 @@ class DailyBundleMetricsTest {
         assertThat(failed()).isEqualTo(1);
     }
 
-    @Test
-    @DisplayName("실패한 묶음을 다시 돌리면 0 으로 돌아온다")
-    void 다시_돌리면_0이다() {
+    // 묶음은 00:10 전에 끝나야 한다. 그때까지는 도는 중이거나 아직 시작하지 않은 것이 정상이다.
+    @ParameterizedTest(name = "{0} 이면 {1}")
+    @DisplayName("끝나지 않은 묶음은 00:10 부터 1 이다")
+    @CsvSource({"00:00:00, 0", "00:09:59, 0", "00:10:00, 1", "13:00:00, 1"})
+    void 마감이_지나도_끝나지_않으면_1이다(String time, int expected) {
+        nowIs(time);
         when(executions.businessDate()).thenReturn(DATE);
-        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true, false);
+        lenient().when(executions.isUnfinished(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
+
+        metrics.refresh();
+
+        assertThat(failed()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("마감 뒤에 다시 돌린 묶음은 성공해야 0 으로 돌아온다")
+    void 다시_돌려_성공하면_0이다() {
+        nowIs("09:00:00");
+        when(executions.businessDate()).thenReturn(DATE);
+        when(executions.isUnfinished(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true, false);
         metrics.refresh();
 
         metrics.refresh();
@@ -67,10 +97,11 @@ class DailyBundleMetricsTest {
     @Test
     @DisplayName("영업일이 바뀌면 전날의 실패를 보지 않는다")
     void 영업일이_바뀌면_0이다() {
-        when(executions.businessDate()).thenReturn(DATE, DATE.plusDays(1));
-        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
-        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE.plusDays(1))).thenReturn(false);
+        nowIs("00:00:00");
+        when(executions.businessDate()).thenReturn(DATE.minusDays(1), DATE);
+        when(executions.isUnfinished(BatchJobRegistry.BUNDLE, DATE.minusDays(1))).thenReturn(true);
         metrics.refresh();
+        assertThat(failed()).isEqualTo(1);
 
         metrics.refresh();
 
@@ -81,8 +112,9 @@ class DailyBundleMetricsTest {
     @Test
     @DisplayName("상태를 읽지 못하면 앞의 값을 두고 예외를 올린다")
     void 읽지_못하면_앞의_값이다() {
+        nowIs("09:00:00");
         when(executions.businessDate()).thenReturn(DATE);
-        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE))
+        when(executions.isUnfinished(BatchJobRegistry.BUNDLE, DATE))
                 .thenReturn(true)
                 .thenThrow(new IllegalStateException("DB 오류"));
         metrics.refresh();

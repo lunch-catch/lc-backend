@@ -33,6 +33,8 @@ public interface BatchExecutionLogRepository extends JpaRepository<BatchExecutio
 
     Optional<BatchExecutionLog> findByJobNameAndBusinessDate(String jobName, LocalDate businessDate);
 
+    boolean existsByJobNameAndBusinessDateBefore(String jobName, LocalDate businessDate);
+
     /*
      * assertCurrentAttempt 가 쓴다(#360). 호출자 트랜잭션에 참여해 이 행을 잠근다.
      *
