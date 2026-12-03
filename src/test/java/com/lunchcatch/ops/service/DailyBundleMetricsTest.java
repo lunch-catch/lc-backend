@@ -41,7 +41,11 @@ class DailyBundleMetricsTest {
     }
 
     private void nowIs(String time) {
-        when(clock.instant()).thenReturn(Instant.parse(DATE + "T" + time + "+09:00"));
+        nowIs(DATE, time);
+    }
+
+    private void nowIs(LocalDate date, String time) {
+        when(clock.instant()).thenReturn(Instant.parse(date + "T" + time + "+09:00"));
         when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
     }
 
@@ -97,12 +101,14 @@ class DailyBundleMetricsTest {
     @Test
     @DisplayName("영업일이 바뀌면 전날의 실패를 보지 않는다")
     void 영업일이_바뀌면_0이다() {
-        nowIs("00:00:00");
-        when(executions.businessDate()).thenReturn(DATE.minusDays(1), DATE);
-        when(executions.isUnfinished(BatchJobRegistry.BUNDLE, DATE.minusDays(1))).thenReturn(true);
+        LocalDate yesterday = DATE.minusDays(1);
+        nowIs(yesterday, "23:59:59");
+        when(executions.businessDate()).thenReturn(yesterday, DATE);
+        when(executions.isUnfinished(BatchJobRegistry.BUNDLE, yesterday)).thenReturn(true);
         metrics.refresh();
         assertThat(failed()).isEqualTo(1);
 
+        nowIs("00:00:00");
         metrics.refresh();
 
         assertThat(failed()).isZero();
