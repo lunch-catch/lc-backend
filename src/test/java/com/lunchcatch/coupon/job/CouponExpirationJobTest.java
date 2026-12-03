@@ -1,5 +1,6 @@
 package com.lunchcatch.coupon.job;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -104,7 +105,7 @@ class CouponExpirationJobTest {
         when(executions.claim("COUPON_EXPIRE", DATE)).thenReturn(true);
         when(expiration.expire(DATE, 1)).thenThrow(new IllegalStateException("expiration failed"));
 
-        job.expireCoupons();
+        assertThatThrownBy(job::expireCoupons).isInstanceOf(IllegalStateException.class);
 
         verify(executions).failAttempt(eq("COUPON_EXPIRE"), eq(DATE), eq(1), anyString());
         verify(executions, never()).succeedAttempt(anyString(), any(), eq(1), any());
