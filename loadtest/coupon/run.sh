@@ -25,6 +25,8 @@ DOMAIN_EVENT_PREFIX=COUPON_
 DOMAIN_SNAPSHOT=coupon
 CALLTREE_ENTRIES='POST /v1/coupons=CouponController.issueCoupon
 coupon.issue=CouponIssueBatcher.runWorker'
+# 기준 초과 표의 API 대표 값은 k6 가 본 성공한 요청의 p99 다(#1463). k6 의 api 꼬리표를 그 API 이름으로 잇는다
+K6_API_ROUTES='coupon=POST /v1/coupons'
 # 데우기 300초와 몰림 앞의 빈 10초다. issue.js 의 WARM_SECONDS + GAP_SECONDS 와 같다
 RAMP_SECONDS=310
 PREPARE_STEP=1
