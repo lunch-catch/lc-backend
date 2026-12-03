@@ -1,0 +1,60 @@
+== 13:24:39 pin 3
+app count 3 (min 3, max 3)
+app targets healthy 3 (6 target groups)
+app pinned 3: 헬스체크 교체를 멈춰 둔다
+== 13:24:59 switch c96db1a834262c1c0b2c96596f7b60e0309e4b30
+{"status":"UP"}
+ghcr.io/lunch-catch/lc-backend:c96db1a834262c1c0b2c96596f7b60e0309e4b30
+tracing off
+pool on
+{"status":"UP"}
+app pinned: reset 과 switch 뒤에도 헬스체크 교체를 멈춘 채 둔다
+== 13:28:04 reset
+OK
+0
+member	120000
+batch	FAILED
+== 13:32:14 prepare
+00:00 묶음이 끝났다(95초)
+== 13:34:00 pin show
+{
+    "min": 3,
+    "max": 3,
+    "desired": 3,
+    "suspended": [
+        "HealthCheck",
+        "ReplaceUnhealthy"
+    ],
+    "instances": [
+        [
+            "i-05f94ad165a1284a5",
+            "InService",
+            "Healthy"
+        ],
+        [
+            "i-06e49dd1e9d62b505",
+            "InService",
+            "Healthy"
+        ],
+        [
+            "i-0e5aa5717cd72f5de",
+            "InService",
+            "Healthy"
+        ]
+    ]
+}
+== 13:34:01 truncate p_s
++--------------------------+-------+
+| Variable_name            | Value |
++--------------------------+-------+
+| innodb_lock_wait_timeout | 50    |
+| performance_schema       | ON    |
++--------------------------+-------+
+== 13:34:11 pre
+rds_EBSByteBalance% 43.0 
+rds_CPUCreditBalance 0.0 
+rds_CPUSurplusCreditBalance 16.005073516666666 
+rds_CPUUtilization 19.16356011183597 11.750567498998532 13.41142800093181 22.301486765784386 15.691892522196863 
+rds_FreeableMemory 90488832.0 101289984.0 105500672.0 94162944.0 91697152.0 
+== 13:34:25 run inflow-base
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 43.0%

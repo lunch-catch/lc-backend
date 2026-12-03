@@ -1,0 +1,111 @@
+== k6 summary on loadgen
+/tmp:
+total 78312
+-rw-r--r-- 1 root root      136 Dec  3 05:13 lt-job.sh
+-rw-r--r-- 1 root root 80152521 Dec  3 03:43 awscli.zip
+drwx------ 2 root root     4096 Dec  3 03:42 snap-private-tmp
+drwxr-xr-x 3 root root     4096 Dec  2 16:25 aws
+
+== window 1796272482800 1796273382800
+== hold 1796272782800 1796273382800
+== metrics (window)
+hikari_pending_max [({}, 10.0)]
+hikari_active_max [({}, 16.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 9.562)]
+hikari_usage_avg_ms [({}, 94.731)]
+mysql_commit_per_s [({}, 98.224)]
+mysql_insert_per_s [({}, 16.769)]
+mysql_threads_running_max [({}, 27.0)]
+app_cpu_avg [({}, 0.513)]
+app_cpu_max [({}, 0.941)]
+loadgen_cpu_max_pct [({}, 16.722)]
+served_cards_inc [({}, 757497.188)]
+serve_log_failed_inc [({}, 505.525)]
+serve_log_dropped_inc [({}, 202836.657)]
+impression_dispatch_backlog_max [({}, 349048.0)]
+impression_queue_max [({}, 30000.0)]
+impression_dropped_inc [({}, 410464.252)]
+impression_write_failed_inc [({}, 39.337)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 2.225)]
+relay_deduct_rows_per_s [({}, 146.203)]
+
+rds_CPUUtilization 15.148225469728601	37.95467403241373	47.736892977368925	46.75551853394419
+rds_CPUCreditBalance 0.0
+== extra
+funnel_recorded [({}, 165538.462)]
+funnel_duplicate [({}, 2027.614)]
+funnel_rejected [({}, 0.0)]
+funnel_failed [({}, 1415.734)]
+relay_published_total [({}, 14358.974)]
+relay_published_per_s [({}, 23.932)]
+relay_delay_p99_s [({}, 628.554)]
+relay_backlog_max [({}, 176024.0)]
+impression_dispatch_backlog_max [({}, 349048.0)]
+impression_dropped_inc [({}, 412284.382)]
+impression_requests [({}, 597889.231)]
+row_lock_waits [({}, 59.487)]
+row_lock_time_ms [({}, 34185.641)]
+loadgen_cpu_max_pct_same_sample [({}, 14.81)]
+loadgen_samples [({}, 40.0)]
+
+rds_EBSByteBalance%  
+rds_CPUCreditBalance  
+rds_CPUSurplusCreditBalance  
+rds_CPUUtilization  
+rds_FreeableMemory  
+== warnings ANALYTICS_
+WARN ANALYTICS_FUNNEL_EVENT_RECORD_FAILED CannotAcquireLockException 5
+WARN ANALYTICS_FUNNEL_EVENT_RECORD_FAILED QueryTimeoutException 4
+
+== warnings BILLING_
+없음
+
+== warnings ADSERVING_
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED - 41
+ERROR ADSERVING_FEED_SERVE_LOG_WRITE_FAILED - 1
+
+== digest
++----------------------------------------------------------------------------------------------------------------+------+--------+---------+--------+
+| q                                                                                                              | n    | lock_s | total_s | avg_ms |
++----------------------------------------------------------------------------------------------------------------+------+--------+---------+--------+
+| INSERT INTO `batch_execution_log` ( `job_name` , `business_date` , STATUS , `owner_id` , `created_at` , `updat |    2 |    0.2 |     0.5 |  238.5 |
+| UPDATE `ad_candidate` SET `reserved_amount` = ? , `unit_price` = ? , `updated_at` = ? WHERE `business_date` =  | 3995 |    0.1 |   167.7 |     42 |
+| SELECT `bel1_0` . `batch_execution_log_id` , `bel1_0` . `attempt_no` , `bel1_0` . `business_date` , `bel1_0` . |    1 |    0.1 |     0.1 |  143.4 |
+| SELECT `serve_id` , `member_id` , `campaign_id` , `business_date` , `created_at` FROM `impression_log` WHERE ` | 1774 |    0.1 |    11.2 |    6.3 |
+| UPDATE `batch_execution_log` `bel1_0` SET `updated_at` = ? WHERE `bel1_0` . `owner_id` = ? AND `bel1_0` . `sta |   82 |    0.1 |     1.9 |   22.8 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `lng_rounded` , `creat |  198 |    0.1 |     8.2 |   41.4 |
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , `store_id` , `serve |  131 |    0.1 |    44.7 |  341.2 |
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` , `campaign_id` , `sto |  195 |      0 |   101.3 |  519.4 |
+| UPDATE `impression_log` SET `dispatched_at` = ? , `updated_at` = ? WHERE ( `serve_id` , `member_id` ) IN ( (.. |  208 |      0 |    26.8 |  129.1 |
+| INSERT INTO `deduction_result` ( `serve_id` , `campaign_id` , `owner_id` , `business_date` , `billing_status`  |  208 |      0 |    52.4 |  251.9 |
+| SELECT `serve_id` , `billing_status` , `created_at` FROM `deduction_result` WHERE `serve_id` IN (...) FOR SHAR |  208 |      0 |     4.7 |   22.6 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campaign_id` , `store_id`  |   49 |      0 |    26.2 |  533.7 |
+| SELECT `serve_id` , `member_id` , `created_at` FROM `impression_log` WHERE ( `serve_id` , `member_id` ) IN ( ( |   49 |      0 |     3.2 |   66.2 |
+| SELECT NOW ( ) - INTERVAL `variable_value` SQL_TSI_SECOND `MySQL_Started` FROM `performance_schema` . `global_ |   39 |      0 |     0.7 |   17.9 |
+| SHOW GLOBAL VARIABLES                                                                                          |   82 |      0 |     2.7 |     33 |
++----------------------------------------------------------------------------------------------------------------+------+--------+---------+--------+
+
+== digest by total
++----------------------------------------------------------------------------------------------------------------+------+--------+---------+--------+
+| q                                                                                                              | n    | lock_s | total_s | avg_ms |
++----------------------------------------------------------------------------------------------------------------+------+--------+---------+--------+
+| UPDATE `ad_candidate` SET `reserved_amount` = ? , `unit_price` = ? , `updated_at` = ? WHERE `business_date` =  | 3995 |    0.1 |   167.7 |     42 |
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` , `campaign_id` , `sto |  195 |      0 |   101.3 |  519.4 |
+| COMMIT                                                                                                         |  656 |      0 |    54.8 |   83.5 |
+| INSERT INTO `deduction_result` ( `serve_id` , `campaign_id` , `owner_id` , `business_date` , `billing_status`  |  208 |      0 |    52.4 |  251.9 |
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , `store_id` , `serve |  131 |    0.1 |    44.7 |  341.2 |
+| UPDATE `impression_log` SET `dispatched_at` = ? , `updated_at` = ? WHERE ( `serve_id` , `member_id` ) IN ( (.. |  208 |      0 |    26.8 |  129.1 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campaign_id` , `store_id`  |   49 |      0 |    26.2 |  533.7 |
+| SELECT COALESCE ( SUM ( `created_at` >= ? AND `dispatch_abandoned_at` IS NULL ) , ? ) , MIN ( CASE WHEN `creat | 1595 |      0 |    12.4 |    7.8 |
+| SELECT `serve_id` , `member_id` , `campaign_id` , `business_date` , `created_at` FROM `impression_log` WHERE ` | 1790 |    0.1 |    11.3 |    6.3 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `lng_rounded` , `creat |  198 |    0.1 |     8.2 |   41.4 |
+| SELECT DISTINCTROW `event` . `business_date` FROM `member_coupon` `coupon` JOIN `coupon_event` EVENT USING ( ` |    8 |      0 |     7.8 |  969.5 |
+| SELECT @@SESSION . `transaction_read_only`                                                                     |  518 |      0 |     5.5 |   10.6 |
++----------------------------------------------------------------------------------------------------------------+------+--------+---------+--------+
+
+== scaling
+2026-12-03T03:50:16.997000+00:00	Launching a new EC2 instance: i-0e5aa5717cd72f5de
+2026-12-03T03:42:24.864000+00:00	Launching a new EC2 instance: i-05f94ad165a1284a5
+2026-12-03T03:42:24.794000+00:00	Launching a new EC2 instance: i-06e49dd1e9d62b505

@@ -1,0 +1,4 @@
+label   inflow-fixed
+from    1796270559833  (-)
+to      1796271459924  (-)
+size    1600x대시보드 높이

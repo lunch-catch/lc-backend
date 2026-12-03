@@ -1,0 +1,44 @@
+== 13:00:17 prepare
+00:00 묶음이 끝났다(90초)
+== 13:01:57 pin show
+{
+    "min": 3,
+    "max": 3,
+    "desired": 3,
+    "suspended": [
+        "HealthCheck",
+        "ReplaceUnhealthy"
+    ],
+    "instances": [
+        [
+            "i-05f94ad165a1284a5",
+            "InService",
+            "Healthy"
+        ],
+        [
+            "i-06e49dd1e9d62b505",
+            "InService",
+            "Healthy"
+        ],
+        [
+            "i-0e5aa5717cd72f5de",
+            "InService",
+            "Healthy"
+        ]
+    ]
+}
+== 13:01:58 truncate p_s
++--------------------------+-------+
+| Variable_name            | Value |
++--------------------------+-------+
+| innodb_lock_wait_timeout | 50    |
+| performance_schema       | ON    |
++--------------------------+-------+
+
+== 13:02:08 pre
+rds_EBSByteBalance% 97.0 
+rds_CPUCreditBalance 0.0 
+rds_CPUSurplusCreditBalance 1.1298664333333333 
+rds_CPUUtilization 17.536098823136633 7.752518944125239 13.369028556178275 27.779625503043203 15.666144461851273 
+rds_FreeableMemory 87412736.0 94412800.0 93024256.0 95703040.0 98349056.0 
+== 13:02:22 run inflow-fixed
