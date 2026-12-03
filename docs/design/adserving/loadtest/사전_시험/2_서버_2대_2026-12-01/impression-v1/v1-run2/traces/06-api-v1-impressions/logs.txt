@@ -1,0 +1,3 @@
+트레이스 4b11d179134532c6043e9553dfcf0090 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "4b11d179134532c6043e9553dfcf0090"
+
+{"@timestamp":"2026-12-01T13:37:28.624539067+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=5893","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-48","level":"INFO","level_value":20000,"trace_id":"4b11d179134532c6043e9553dfcf0090","method":"POST","uri":"/v1/impressions","clientIp":"3.38.104.77","service":"launchcatch","version":"c683f465522240ef4a0e27375822cd9c41809cc6"}

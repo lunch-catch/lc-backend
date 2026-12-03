@@ -1,0 +1,13 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	3.35	3468.4	f501c0319e93a8f20b7c4988a6683815
+2	traces/02-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	3.35	3343.8	c0c3bbd6a75d40b0f755c58051c0df1a
+3	traces/03-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	3.35	3337.2	6417c1e65397213af5a93399bc6135bf
+4	traces/04-background-ImpressionDispatchJob.dispatchPending	기준을 넘은 그래프: 릴레이마다 발행 지연 p99	job_name=ImpressionDispatchJob.dispatchPending	366	1229.7	ab2aa026d731626b0bd2c9c75ad37519
+5	traces/05-background-ImpressionDispatchJob.dispatchPending	기준을 넘은 그래프: 릴레이마다 발행 지연 p99	job_name=ImpressionDispatchJob.dispatchPending	366	884.6	42fa3f491557017b071ceef9a352c458
+6	traces/06-background-ImpressionDispatchJob.dispatchPending	기준을 넘은 그래프: 릴레이마다 발행 지연 p99	job_name=ImpressionDispatchJob.dispatchPending	366	522.2	cb6535df676c63e60a627b4b6574dc02
+7	traces/07-background-impression-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=impression-writer	96.2	3189.6	dda3fab8f4953963f8df6901555cb027
+8	traces/08-background-impression-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=impression-writer	96.2	2959.0	bbf5dd49b40c72e5f9e36b41680cea64
+9	traces/09-background-impression-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=impression-writer	96.2	2920.4	2b3c4b6660c45b78fe1fc58c832f6164
+10	traces/10-background-serve-log-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=serve-log-writer	92.7	2898.3	6820a3b2b807acfffe9ab1bcec345062
+11	traces/11-background-serve-log-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=serve-log-writer	92.7	2214.1	0bbaa822538eaafffbc66e4fbce36d58
+12	traces/12-background-serve-log-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=serve-log-writer	92.7	1974.0	373d07ea5a41a1fcfecb015560f6cd26

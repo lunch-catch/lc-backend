@@ -1,0 +1,3 @@
+트레이스 3e4d5012f84e68b9f71782d8b3d1abe4 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "3e4d5012f84e68b9f71782d8b3d1abe4"
+
+{"@timestamp":"2026-12-01T13:09:30.218278087+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=3095","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-11","level":"INFO","level_value":20000,"trace_id":"3e4d5012f84e68b9f71782d8b3d1abe4","method":"POST","uri":"/v1/impressions","clientIp":"3.38.104.77","service":"launchcatch","version":"c683f465522240ef4a0e27375822cd9c41809cc6"}

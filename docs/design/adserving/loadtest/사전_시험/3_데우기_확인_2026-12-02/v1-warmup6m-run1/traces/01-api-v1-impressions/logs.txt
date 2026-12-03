@@ -1,0 +1,3 @@
+트레이스 a2779a23369d6ec906fabe63b03ffea4 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "a2779a23369d6ec906fabe63b03ffea4"
+
+{"@timestamp":"2026-12-02T19:00:04.348371505+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=5475","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-114","level":"INFO","level_value":20000,"trace_id":"a2779a23369d6ec906fabe63b03ffea4","method":"POST","uri":"/v1/impressions","clientIp":"43.202.66.248","service":"launchcatch","version":"cd74fadef8ec51b98605139527c2048d238d7446"}

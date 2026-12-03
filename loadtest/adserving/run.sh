@@ -60,10 +60,10 @@ RUN_MEMBERS=10000
 PREPARE_STEP=1
 # 따로 준 결과 문서는 시나리오가 바꾸지 않는다
 RESULT_DOC_GIVEN="${RESULT_DOC:-}"
-RESULT_DOC="${RESULT_DOC:-docs/design/adserving/loadtest/노출_수집_부하_시험_결과.md}"
+RESULT_DOC="${RESULT_DOC:-docs/design/adserving/loadtest/노출_수집/노출_수집_부하_시험_결과.md}"
 # capacity 의 결과 문서다(#1417). 노출 수집 결과와 섞지 않는다
-CAPACITY_DOC="docs/design/adserving/loadtest/서버_처리량_시험_결과.md"
-SERVING_RESULT_DOC="docs/design/adserving/loadtest/서빙_부하_시험_결과.md"
+CAPACITY_DOC="docs/design/adserving/loadtest/서버_처리량/서버_처리량_시험_결과.md"
+SERVING_RESULT_DOC="docs/design/adserving/loadtest/서빙/서빙_부하_시험_결과.md"
 # 공통 지표 뒤에 묻는 광고 서빙의 지표다. 꼴은 loadtest/lib/common.sh 가 정한다
 DOMAIN_METRICS='
 served_cards_inc sum(increase(adserving_served_cards_total[$W]))

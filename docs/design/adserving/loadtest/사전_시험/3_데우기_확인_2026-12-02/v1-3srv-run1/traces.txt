@@ -1,0 +1,10 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	10	10393.9	feb77cdb48279b3bf4eb565e7d1185a0
+2	traces/02-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	10	10034.8	b48507482f018aeef3d12d7fc82c7798
+3	traces/03-api-v1-feed	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/feed	10	9957.0	82d313deb6e2b469ff3cf90b94d133a5
+4	traces/04-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	3.14	3619.3	0b9825329d2c8101f6f21920e43d2cb7
+5	traces/05-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	3.14	3433.2	389a0331c5f9871f00b25ff983ebd247
+6	traces/06-api-v1-impressions	기준을 넘은 그래프: API마다 응답 시간 p99	uri=/v1/impressions	3.14	3141.7	1d26cbf8513a6abd0b66b51ff3c4e198
+7	traces/07-background-serve-log-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=serve-log-writer	9.5	338.2	d4c0c346da92dc99fdf3f5e490aacfbc
+8	traces/08-background-serve-log-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=serve-log-writer	9.5	154.7	339a3624292f32d40626d82c784a713b
+9	traces/09-background-serve-log-writer	기준을 넘은 그래프: 워커마다 가장 오래 기다린 작업의 대기 시간	thread_name=serve-log-writer	9.5	140.8	4078a70dcd96576cffa9d1223acef6f2

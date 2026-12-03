@@ -1,0 +1,3 @@
+트레이스 6417c1e65397213af5a93399bc6135bf 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "6417c1e65397213af5a93399bc6135bf"
+
+{"@timestamp":"2026-12-01T22:00:04.864171871+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=3337","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-68","level":"INFO","level_value":20000,"trace_id":"6417c1e65397213af5a93399bc6135bf","method":"GET","uri":"/v1/feed","clientIp":"52.78.45.69","service":"lunchcatch","version":"9a527786fad384525c1abd56b2a3179d9c088d01"}

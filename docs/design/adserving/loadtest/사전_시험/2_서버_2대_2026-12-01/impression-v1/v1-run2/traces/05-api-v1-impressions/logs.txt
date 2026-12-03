@@ -1,0 +1,3 @@
+트레이스 59be40377ccd4f81fbac2c638251729f 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "59be40377ccd4f81fbac2c638251729f"
+
+{"@timestamp":"2026-12-01T13:40:06.480641995+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=6029","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-39","level":"INFO","level_value":20000,"trace_id":"59be40377ccd4f81fbac2c638251729f","method":"POST","uri":"/v1/impressions","clientIp":"3.38.104.77","service":"launchcatch","version":"c683f465522240ef4a0e27375822cd9c41809cc6"}
