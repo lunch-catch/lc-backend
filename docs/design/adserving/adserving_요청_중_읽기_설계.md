@@ -4,6 +4,7 @@
 
 - 요청 하나가 읽기 여럿을 거친다. 그 읽기들이 각자 다른 방식을 고른다. 이 문서는 그 선택을 한자리에 모아 본다.
 - **피드의 읽기를 바꾼 버전마다 문서가 하나다.** [서빙 v1](./serving/adserving-serving-v1-design.md) 은 요청마다 DB 에서 읽는다. [서빙 v2](./serving/adserving-serving-v2-design.md) 는 서버 메모리와 Valkey 로 옮긴다. [서빙 v3](./serving/adserving-serving-v3-design.md) 은 파이프라인이 연결 풀을 쓴다. 아래 표는 현재 버전(v3)을 적는다.
+- **노출의 읽기는 노출 수집의 버전 문서가 쓰기와 함께 갖는다.** [v1](./impression/adserving-impression-v1-design.md#읽기) 부터 v3b 까지는 노출마다 DB 를 읽는다. [v3c](./impression/adserving-impression-v3-design.md#읽기) 부터는 쿠폰 소진을 서버 메모리에서 읽는다.
 - 방식은 비교 문서의 기호(A~E)로 부른다.
 - **고른 이유와 선택지는 [구조와 동작 설계](./adserving_구조와_동작_설계.md)가 갖는다.** 이 문서는 무엇을 골랐고 낡음이 얼마인지를 모아 보고, 그 근거가 어디 있는지 가리킨다. 쓰기 쪽도 같은 모양이다([요청 중 쓰기 설계](./adserving_요청_중_쓰기_설계.md) 2장).
 - 그 읽기가 멈췄을 때 막을지 통과시킬지는 [장애 처리 설계](./adserving_장애_처리_설계.md)가 갖는다.
