@@ -394,7 +394,7 @@
 | B-206 | 검증 EXPIRATION_STATUS | 같은 실행 | COUPON_VERIFY | EXPIRATION_STATUS | ISSUED 인데 usable_end_at <= 검사 시각, 또는 EXPIRED 인데 usable_end_at > 검사 시각 | ERROR 로그 | 02:00 |
 | B-207 | 검증 불일치 1,000건 초과 | 같은 실행 | COUPON_VERIFY | - | 불일치 1,000건 이상 | (유형, 대상 ID) 커서로 페이지를 이어 읽어 중복 없이 모두 출력, SUMMARY 로그, processed_count=불일치 수, 상태는 SUCCESS | 02:00 |
 | B-208 | 검증 일시 실패 후 자동 재시도 | 조회 중 예외 | COUPON_VERIFY | retry_count 1~2 | DB 오류 | 모든 RuntimeException 을 30초, 1분 뒤 최대 2회 재시도, 성공하면 SUCCESS | 02:00 이후 |
-| B-209 | 검증 재시도 소진 | 3회 연속 예외 | COUPON_VERIFY | FAILED | 계속 오류 | failAttempt 로 FAILED 후 알림, COUPON_BATCH_FAILED 로그, 예외는 밖으로 안 던짐. 다음 생존 신호에 batch_execution_failed{job_name=COUPON_VERIFY} = 1 | 02:00 이후 |
+| B-209 | 검증 재시도 소진 | 3회 연속 예외 | COUPON_VERIFY | FAILED | 계속 오류 | failAttempt 로 FAILED 후 알림, COUPON_BATCH_FAILED 로그, 작업과 영업일만 담은 예외를 다시 던져 SCHEDULER_FAILED 와 실패 지표로 남김. 다음 생존 신호에 batch_execution_failed{job_name=COUPON_VERIFY} = 1 | 02:00 이후 |
 
 ### 03:00
 
@@ -457,7 +457,7 @@
 | B-254 | 만료 잠금 후 상태 변경 | 사용 확정과 경합 | COUPON_EXPIRE | - | 잠근 뒤 USED/REMOVED 이거나 종료 전 | 0, 변경 없음 | 5분마다 |
 | B-255 | 만료 RUNNING 행 | 같은 cron | COUPON_EXPIRE | - | 그 영업일 행 RUNNING | 건너뜀, 공통 이어받기에 맡김 | 5분마다 |
 | B-256 | 만료 FAILED 행 | 같은 cron | COUPON_EXPIRE | - | 그 영업일 행 FAILED | 자동 재점유 안 함, 수동 :retry 필요(그동안 그 날 쿠폰 ISSUED 유지) | 5분마다 |
-| B-257 | 쿠폰 작업 공통 재시도 | 스케줄러 경로 예외 | COUPON_PREPARE/QUEUE_PREPARE/OPEN/CLOSE/EXPIRE/VERIFY | retry_count, FAILED | 모든 RuntimeException | 같은 attempt 로 30초, 1분 대기 후 최대 2회, DB retry_count 상한 공유, 대기 중 임대 잃으면 중단, 소진 시 failAttempt, 예외 삼킴 | 각 시각 |
+| B-257 | 쿠폰 작업 공통 재시도 | 스케줄러 경로 예외 | COUPON_PREPARE/QUEUE_PREPARE/OPEN/CLOSE/EXPIRE/VERIFY | retry_count, FAILED | 모든 RuntimeException | 같은 attempt 로 30초, 1분 대기 후 최대 2회, DB retry_count 상한 공유, 대기 중 임대 잃으면 중단, 소진 시 failAttempt 뒤 메시지와 원인을 뺀 예외를 다시 던짐, 만료는 모든 영업일을 돈 뒤 던짐 | 각 시각 |
 | B-258 | 쿠폰 작업 같은 날 재실행 | 같은 D cron | COUPON_PREPARE/QUEUE_PREPARE/OPEN/CLOSE/VERIFY | - | 행 존재(SUCCESS/FAILED/남의 RUNNING) | claim false -> 아무것도 안 함 | 각 시각 |
 | B-259 | 쿠폰 작업 이어받기 | 2분 넘게 갱신 없는 RUNNING | COUPON_* | - | 남의 RUNNING 행 | takeOver(attempt_no+1) 후 runCounting -> 내부 재시도(모든 오류)와 실행기 재시도(일시 오류) 같은 상한 | 1분 스캔 |
 | B-422 | 발급 큐 미리 준비 | cron 0 55 10 (Asia/Seoul), claim(COUPON_QUEUE_PREPARE, D) | COUPON_QUEUE_PREPARE -> CouponQueuePreparationService.prepare | - | coupon_event(D) ACTIVE 또는 PAUSED, AVAILABLE + ISSUED 수 = issue_quantity, Valkey 큐 없음 | 회차 id 1,000건씩, 회차마다 트랜잭션: assertCurrentAttempt, 회차 잠금, AVAILABLE 순번과 ISSUED 수로 큐 생성(state READY, expiresAt=D 14:00+1h), processed_count=만든 회차 수. 11:00 첫 발급 요청이 복구를 기다리지 않음 | 10:55 |
