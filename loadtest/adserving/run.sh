@@ -378,7 +378,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
     ;;
   run|local-run)
     name="${2:?회차 이름을 준다}"; base="${3:?회원 시작 번호를 준다}"; rate=100; hold=5m
-    prof=""; scenario=feed_impression; warmup=$(warmup_seconds)
+    prof=""; scenario=feed_impression; warmup=""
     shift 3
     # 초당 피드와 유지 시간은 생략할 수 있어 -- 로 시작하는 선택지가 나오기 전까지만 위치 인자로 읽는다
     [ $# -eq 0 ] || [ "${1#--}" != "$1" ] || { rate="$1"; shift; }
@@ -391,6 +391,8 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
         *) die "모르는 선택지다: $1" ;;
       esac
     done
+    # --warmup 을 준 회차는 도메인의 데우기 길이 없이도 돈다. 처음 길이를 정하는 회차가 그렇다
+    [ -n "$warmup" ] || warmup=$(warmup_seconds) || exit 1
     case "$scenario" in
       feed) [ -n "$RESULT_DOC_GIVEN" ] || RESULT_DOC="$SERVING_RESULT_DOC" ;;
       feed_impression) ;;

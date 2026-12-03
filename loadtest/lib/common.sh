@@ -401,7 +401,7 @@ RAMP_SECONDS="${RAMP_SECONDS:-60}"
 
 # 도메인이 정한 데우기 길이(초)를 낸다(#1468). 공통 기본값은 두지 않는다. 앱이 데워지는 때가 도메인마다 달라 근거 없는 값이 된다(작성자, 2026-12-02)
 warmup_seconds() {
-  [ -n "${WARMUP_SECONDS:-}" ] || die "WARMUP_SECONDS 가 없다. 도메인의 run.sh 가 데우기 길이를 정한다. 처음이면 --warmup 6m 으로 길게 돌려 요청당 앱 CPU 와 JIT 컴파일 시간이 평평해지는 때로 정한다(loadtest/README.md 의 데우기와 램프업 절)"
+  [ -n "${WARMUP_SECONDS:-}" ] || die "WARMUP_SECONDS 가 없다. 도메인의 run.sh 에 WARMUP_SECONDS 를 둔다. 처음이면 run 에 --warmup 6m 을 줘 길게 돌리고, 요청당 앱 CPU 와 JIT 컴파일 시간이 평평해지는 때를 WARMUP_SECONDS 로 적는다(loadtest/README.md 의 데우기와 램프업 절)"
   echo "$WARMUP_SECONDS"
 }
 
@@ -853,7 +853,8 @@ run_version() {
   local given_out="${SNAPSHOT_OUT:-}"
   if [ -z "${SNAPSHOT_OUT:-}" ]; then
     SNAPSHOT_OUT="$ROOT/$(version_dir "$name" "$scenario")"
-    [ -z "${LOCAL:-}" ] || SNAPSHOT_OUT="$ROOT/build/loadtest-results/$(basename "$SNAPSHOT_OUT")"
+    # 커밋하지 않는 회차는 결과 문서 사본(local_doc)이 원본과 다른 파일이어야 해 저장소 밖에 둔다
+    ! copy_only || SNAPSHOT_OUT="$ROOT/build/loadtest-results/$(basename "$SNAPSHOT_OUT")"
   fi
   export SNAPSHOT_OUT
   mkdir -p "$SNAPSHOT_OUT"
@@ -1204,7 +1205,7 @@ run_capacity() {
   RESULT_DOC="$CAPACITY_DOC"
   if [ -z "${SNAPSHOT_OUT:-}" ]; then
     SNAPSHOT_OUT="$ROOT/$(dirname "$CAPACITY_DOC")/capacity-$name"
-    [ -z "${LOCAL:-}" ] || SNAPSHOT_OUT="$ROOT/build/loadtest-results/capacity-$name"
+    ! copy_only || SNAPSHOT_OUT="$ROOT/build/loadtest-results/capacity-$name"
   fi
   export RESULT_DOC SNAPSHOT_OUT
   mkdir -p "$SNAPSHOT_OUT"
