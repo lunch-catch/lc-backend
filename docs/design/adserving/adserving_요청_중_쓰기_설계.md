@@ -55,8 +55,8 @@
 
 | 쓰기 | 공통 지표 | 버전을 올린 이유를 확인하는 지표 |
 |---|---|---|
-| 노출 수집 | `http_req_duration{api:impression}` 의 p95, p99, 초당 요청 수, 5xx 수 | `hikaricp_connections_pending` 과 `hikaricp_connections_active` 의 최대, MySQL 의 초당 커밋 수(`Com_commit`), 정산이 실패할 때 남은 노출 수. v2 부터는 릴레이의 밀린 행 수와 원장이 노출보다 늦게 남은 시간 |
-| 서빙 로그 | `http_req_duration{api:feed}` 의 p95, p99, 초당 요청 수, 5xx 수 | `adserving_served_cards_total` 과 `serve_log` 건수로 잰 유실률, `adserving_serve_log_dropped_total`, 비정상 종료 때 잃은 행 수 |
+| 노출 수집 | k6 가 본 성공한 요청의 p99(`http_req_duration{api:impression,expected_response:true}`), 실패율, 초당 요청 수 | `hikaricp_connections_pending` 과 `hikaricp_connections_active` 의 최대, MySQL 의 초당 커밋 수(`Com_commit`), 정산이 실패할 때 남은 노출 수. v2 부터는 릴레이의 밀린 행 수와 원장이 노출보다 늦게 남은 시간 |
+| 서빙 로그 | k6 가 본 성공한 요청의 p99(`http_req_duration{api:feed,expected_response:true}`), 실패율, 초당 요청 수 | `adserving_served_cards_total` 과 `serve_log` 건수로 잰 유실률, `adserving_serve_log_dropped_total`, 비정상 종료 때 잃은 행 수 |
 
 ## 5. 아직 정하지 못한 것
 
