@@ -226,7 +226,7 @@ lunchcatch:
       # ALB 가 이 API 들을 따로 재 판정하도록 lc-infra 에 대상 그룹, 경보, 수집이 있다. 더하거나 바꾸면 lc-infra 의 observability/README.md 의 "API 목표를 더할 때" 대로 함께 고친다. lc-infra 가 매일 이 값과 견준다
       api:
         "[GET /v1/feed]": 300ms
-        "[POST /v1/swipes]": 500ms
+        "[POST /v1/swipes]": 300ms
         "[POST /v1/impressions]": 500ms
         "[GET /v1/wishlist]": 300ms
         "[POST /v1/coupons]": 1000ms
