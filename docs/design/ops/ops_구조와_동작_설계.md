@@ -27,6 +27,17 @@
   (`AuditLogWriter`, `BatchExecutionQueryService`, `BatchRerunner`, `BatchAttemptGuard`,
   `PlatformSettingQueryService`를 다른 도메인이 부른다).
 
+### 규칙을 두는 곳
+
+| 규칙 | 두는 곳 |
+|---|---|
+| 실행 이력의 상태 전이와 소유자, 세대 조건 | `BatchExecutionLogRepository` 의 조건부 UPDATE. 엔티티에 두면 읽고 쓰는 사이에 다른 서버가 끼어든다 |
+| 점유, 생존, 이어받기, 재실행 상한의 판정 | `BatchExecutionService` |
+| 00:00 묶음의 단계 순서와 앞 단계가 실패하면 멈추는 규칙, 자동 재실행 | `BatchJobRunner` |
+| 작업 이름이 묶음, 단계, 묶음 밖 작업 중 무엇인지 | `BatchJobRegistry` |
+| 오늘 묶음이 실패했거나 마감까지 끝나지 못한 채 있는지를 지표로 내는 규칙 | `DailyBundleMetrics` |
+| 묶음의 실패를 스케줄러에 예외로 알리는 규칙 | `DailyJobScheduler`. 이어받기는 예외로 멈추면 안 되어 두 트리거의 처리가 다르다 |
+
 ## 3. 저장
 
 원본은 MySQL이다. `ops`는 인메모리 저장소를 직접 쓰지 않는다. 플랫폼 설정값도 캐시 없이 읽을 때마다 DB를 읽는다.
@@ -37,7 +48,7 @@
 | 집계를 세는 방식 | 해당 없음. 이 도메인은 집계를 갖지 않는다 |
 | 다른 도메인 데이터의 사본 | 없다. `batch_execution_log`의 job_name은 각 도메인이 정한 문자열일 뿐 그 도메인 데이터의 사본이 아니다 |
 | 이력 | `batch_execution_log` 자체가 실행 한 번의 이력이다. 더 세분화한 이력 테이블은 없다 |
-| 복잡한 조회 | 없다. `findByJobNameAndBusinessDate`, `findByBusinessDate` 단순 조회뿐이다 |
+| 복잡한 조회 | 실행 이력 조회(`searchHistory`)뿐이다. 최대 31일을 작업 이름과 상태로 거르고 커서로 나눠 읽는다. 나머지는 작업 이름과 영업일로 읽는 단순 조회다 |
 
 ## 4. 계산 로직
 
@@ -88,6 +99,8 @@ flowchart LR
         DJS --> REG
         DJR --> REG
         DJS --> BES
+        DJS --> DBM["DailyBundleMetrics<br/>refresh"]
+        DBM --> BES
         DJS --> DJR["BatchJobRunner<br/>resume, runBundle"]
         BES --> BELR[(BatchExecutionLogRepository)]
         DJR --> BES
@@ -158,6 +171,39 @@ sequenceDiagram
 | 커밋 뒤, 배치 서버가 집기 전 | 행은 RUNNING, 소유자는 요청 표식 | 배치 서버의 다음 이어받기 스캔이 집는다. 배치 서버가 하나도 없으면 아무도 집지 않는다 |
 | 배치 서버가 집은 뒤 재개 중에 그 서버가 죽음 | 행은 RUNNING, 소유자는 그 배치 서버 | 생존 신호가 멈춰 2분 뒤 다른 배치 서버가 이어받아 같은 `BatchJobRunner.resume` 경로로 다시 돈다 |
 
+묶음이 실패한 뒤의 흐름은 아래와 같다.
+
+```mermaid
+sequenceDiagram
+    participant D as DailyJobScheduler (배치 서버)
+    participant R as BatchJobRunner
+    participant E as BatchExecutionService
+    participant M as DailyBundleMetrics
+
+    D->>R: runBundle(오늘)
+    R->>E: fail(단계), fail(DAILY_0000)
+    R-->>D: 예외 없이 돌아온다
+    D->>E: isFailed(DAILY_0000, 오늘)
+    D->>D: FAILED 면 예외를 던진다 (스케줄러 지표와 트레이스에 실패로 남는다)
+    loop 30초마다, 배치 서버마다
+        D->>E: renewOwned [생존 신호를 먼저 보낸다]
+        D->>M: refresh
+        alt 00:10 전
+            M->>E: isFailed(DAILY_0000, 오늘)
+        else 00:10 부터
+            M->>E: isUnfinished(DAILY_0000, 오늘)
+        end
+        M->>M: batch_daily_bundle_failed 를 1 또는 0 으로 쓴다
+    end
+```
+
+예외는 실행 한 번이 실패했다는 기록이고, 게이지는 오늘 묶음이 아직 실패한 채 있다는 상태다(#1505). 둘을 함께 두는 것은
+예외만으로는 이어받거나 다시 돌린 묶음의 실패가 묶음의 실행으로 남지 않고, 고쳤는지도 알 수 없어서다.
+
+게이지는 마감(00:10) 전에는 `FAILED`만 실패로 보고, 마감부터는 성공하지 못한 묶음을 모두 실패로 본다. `FAILED`만 보면
+실패를 기록하지 못해 `RUNNING`으로 남은 묶음과 점유하지 못해 행이 없는 묶음을 놓친다. 행이 없는 것은 이전 영업일의
+묶음 기록이 있을 때만 실패로 본다. 낮에 빈 DB로 띄운 환경은 오늘 00:00에 돌 서버가 없었다.
+
 ## 7. 트랜잭션과 동시성
 
 | 흐름 | 한 트랜잭션에 묶는 것 | 트랜잭션 밖 |
@@ -192,6 +238,7 @@ sequenceDiagram
 | 흐름 | 불리하게 남는 경우 | 누구에게 | 막는 방법 |
 |---|---|---|---|
 | 수동 재실행 접수(#362) | 상태가 RUNNING으로 바뀌었는데 재개가 영원히 안 도는 경우 | 그 배치 작업에 기대는 모든 사용자(예: 00:00 묶음이 멈추면 그날 서비스가 영향받는다) | 배치 서버의 `takeOverStale`이 요청 표식인 행을 다음 스캔에 집는다. 집은 서버가 죽으면 2분 뒤 다른 배치 서버가 이어받는다. 배치 서버가 하나도 없으면 막지 못한다 |
+| 00:00 묶음의 실패와 마감 초과(#1505) | 실패한 단계 뒤가 돌지 않은 채 하루가 간다. 후보 적재까지 가지 못하면 피드가 빈다 | 모든 회원과 그날 광고를 내는 점주 | 자동으로 되돌리지 않는다. `batch_daily_bundle_failed` 로 경보를 울려 관리자가 다시 돌리게 한다. `FAILED` 로 닫히지 않은 묶음은 관리자도 바로 다시 돌리지 못한다(#1510) |
 
 세부 대상별 장애 처리는 [ops_장애_처리_설계.md](./ops_장애_처리_설계.md)에 있다.
 
@@ -209,6 +256,7 @@ sequenceDiagram
 | 적을 것 | 예 |
 |---|---|
 | 요청 하나의 비용(수동 재실행 접수) | DB 읽기 1(classify는 메모리 조회, 행 조회 1), DB 쓰기 1(조건부 UPDATE) + 감사 로그 쓰기 1, 트랜잭션 1 |
+| 생존 신호 한 번의 비용 | 배치 서버마다 30초에 DB 쓰기 1(`renewOwned`)과 읽기 1(오늘 묶음의 행, UNIQUE 인덱스로 한 행). 마감이 지났는데 그 행이 없으면 이전 기록이 있는지 한 번 더 읽는다 |
 | 처리량 계산 | 관리자가 누르는 수동 동작이라 목표 TPS를 두지 않는다 |
 | 확인 방법 | 해당 없음 |
 

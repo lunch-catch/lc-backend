@@ -256,7 +256,7 @@
 | B-101 | 배치 서버 두 대 동시 시도 | 두 서버가 같은 시각 upsertClaim | DailyJobScheduler.runDailyBundle | - | 두 서버 모두 스케줄러 켜짐 | owner_id 가 자기인 서버만 RUNNING 으로 점유해 실행, 다른 서버는 "다른 배치 서버가 점유" 로그 후 종료 | D 00:00 |
 | B-102 | API 서버에서는 돌지 않음 | 스케줄러 설정 꺼짐 | SchedulingConfig(@ConditionalOnProperty) | - | lunchcatch.scheduler.enabled 미설정 또는 false | @Scheduled 작업 전부 미기동 | 상시 |
 | B-103 | 단계 사이 묶음 점유 상실 | 각 단계 전 renew(DAILY_0000) 0건 | BatchJobRunner.runBundle | - | 다른 서버가 묶음 행을 이어받음 | 다음 단계로 가지 않고 중단, 묶음 행은 이어받은 서버가 판정 | 실행 중 |
-| B-104 | 앞 단계 실패 시 뒤 단계 미실행 | 단계 예외(비일시적) | BatchJobRunner.runStep | FAILED | 예: 40 단계 실패 | 그 단계 행 FAILED, (DAILY_0000, D) FAILED 사유 "<단계> 단계가 실패했다", 50 이후 단계 행 없음 | D 00:00 |
+| B-104 | 앞 단계 실패 시 뒤 단계 미실행 | 단계 예외(비일시적) | BatchJobRunner.runStep | FAILED | 예: 40 단계 실패 | 그 단계 행 FAILED, (DAILY_0000, D) FAILED 사유 "<단계> 단계가 실패했다", 50 이후 단계 행 없음, runDailyBundle 이 예외를 던져 batch.job.duration 에 failure 로 남음 | D 00:00 |
 | B-105 | 전일 소진 대사 일치 | 40 BILLING_SPEND_RECON_PREV | SpendReconciliationService.reconcilePreviousDay | - | D-1 budget_daily_plan 존재, Valkey 카운터 = 판정 BILLED 단가 합, BILLED 단가 합 <= daily_budget | settlement_mismatch 기록 없음, 단계 SUCCESS | 대상일 D-1 |
 | B-106 | 전일 계획 없음 | 40 단계 | SpendReconciliationService | - | D-1 budget_daily_plan 0건 | 0 반환, 기록 없음, SUCCESS | 대상일 D-1 |
 | B-107 | 카운터와 판정 불일치 | 40 단계 | SpendMismatchRecorder.insertCampaignSpendMismatchIfAbsent | CAMPAIGN_SPEND_VS_LEDGER | 카운터 spend != 판정 BILLED 단가 합 | 불일치 행 1건(종류+캠페인당 1건), resolution_type 비움, 카운터 재구성 안 함, 단계 SUCCESS | 대상일 D-1 |
@@ -500,7 +500,7 @@
 | B-270 | 같은 작업+날짜 재시도 차단 | claim upsert(ON DUPLICATE KEY) | BatchExecutionService.claim | - | (job, date) 행 SUCCESS 또는 FAILED | 점유 false, 재실행 안 함(재실행은 관리자 수동만) | 같은 영업일 |
 | B-271 | 점유 경합 일시적 오류 | upsertClaim 교착/락 대기 | BatchExecutionService.claim | - | 두 서버 동시 upsert | 일시적 오류면 1회 재시도로 승패 결정 | 동시 |
 | B-272 | 성공 단계 건너뛰기 | runStep begin | BatchExecutionService.begin | ALREADY_DONE | 단계 행 SUCCESS | 건너뛰고 다음 단계 | 재개 시 |
-| B-273 | 생존 신호 | 30초마다 | DailyJobScheduler.sendHeartbeat -> renewOwned | - | 내 소유 RUNNING 행 | updated_at 갱신(스케줄러 풀 > 1 이어야 묶음 중에도 동작) | 30s fixed delay |
+| B-273 | 생존 신호 | 30초마다 | DailyJobScheduler.sendHeartbeat -> renewOwned | - | 내 소유 RUNNING 행 | updated_at 갱신(스케줄러 풀 > 1 이어야 묶음 중에도 동작), 오늘 묶음 행이 FAILED 면 batch_daily_bundle_failed = 1. 00:10 부터는 SUCCESS 가 아니면 1 이고, 행이 없으면 이전 영업일의 묶음 기록이 있을 때만 1. 그 밖에는 0 | 30s fixed delay |
 | B-274 | 멈춘 묶음 인계 | 1분마다 takeOverStale | DailyJobScheduler.takeOverStale | - | 남의 RUNNING 행, updated_at < now-2분 | 소유자 변경, attemptNo+1, takenOver 알림, 묶음이면 runBundle 재개(SUCCESS 단계 건너뜀) | 1m fixed delay, 2분 경과 |
 | B-275 | 멈춘 단계 행 인계 | takeOverStale | Kind.STEP | - | 단계 행 stale | 소유자만 바꾸고 직접 실행 안 함, 묶음 재개 시 begin 이 내 RUNNING 으로 보고 STARTED | 2분 경과 |
 | B-276 | 멈춘 묶음 밖 작업 인계 | takeOverStale | Kind.STANDALONE -> runner.resume | - | DAILY_AGGREGATION, BILLING_PG_VS_CHARGE_RECON, EVENT_LOG_RETENTION 등 StandaloneJob | runCounting(date, attemptNo) 재실행, 세대 기준으로 닫음 | 2분 경과 |
@@ -512,14 +512,14 @@
 | B-282 | 대기 중 임대 상실 | backoff 뒤 renew 0건 | BatchJobRunner.retryOrFail | - | 대기 중 다른 서버가 이어받음 | 재실행하지 않고 종료, 행은 건드리지 않음 | 대기 중 |
 | B-283 | 늦게 깨어난 서버의 닫기 | close 조건 불일치 | BatchExecutionService.close | - | 행 소유자 또는 세대가 바뀜 | 0건, 알림 없음(이어받은 쪽이 판정) | 인계 후 |
 | B-284 | 실패 사유 길이 | fail | BatchExecutionService.shorten | - | 사유 > 500자 | 500자로 잘라 저장 | - |
-| B-285 | 관리자 묶음 수동 재실행 | POST /v1/admin/batch-executions/DAILY_0000/{D}:retry | BatchExecutionRetryService.retry -> runner.resume | - | (DAILY_0000, D) FAILED, 실패 단계 행 FAILED | 묶음 행 RUNNING(attemptNo+1, retry_count 0), 감사 로그, 별도 스레드에서 runBundle, 실패 단계는 begin BLOCKED -> restartFailed 로 다시 실행 | 요청 시 |
+| B-285 | 관리자 묶음 수동 재실행 | POST /v1/admin/batch-executions/DAILY_0000/{D}:retry | BatchExecutionRetryService.retry -> takeOverStale -> runner.resume | - | (DAILY_0000, D) FAILED, 실패 단계 행 FAILED | 묶음 행 RUNNING(소유자 RETRY_REQUESTED, attemptNo+1, retry_count 0), 감사 로그. 배치 서버가 다음 스캔(1분마다)에 집어(attemptNo+1) runBundle, 실패 단계는 begin BLOCKED -> restartFailed 로 다시 실행 | 요청 시 |
 | B-286 | 단계 이름 수동 재실행 | POST .../BILLING_RESERVE/{D}:retry | BatchExecutionRetryService | OPS-001 | Kind.STEP | 422 NOT_RETRYABLE_JOB(묶음으로만 재실행) | - |
 | B-287 | 알 수 없는 이름 수동 재실행 | POST .../BILLING_DAILY_RELEASE/{D}:retry | BatchExecutionRetryService | OPS-001 | Kind.UNKNOWN | 422 | - |
 | B-288 | 실행 기록 없음 | 수동 재실행 | BatchExecutionRetryService | OPS-002 | (job, date) 행 없음 | 404 | - |
 | B-289 | FAILED 아님 | 수동 재실행 | BatchExecutionRetryService | OPS-003 | 행 RUNNING 또는 SUCCESS | 409 | - |
 | B-290 | 동시 두 번 재실행 | 수동 재실행 경합 | restartFailed 조건부 UPDATE | OPS-003 | 같은 FAILED 행에 동시 요청 | 하나만 202/성공, 뒤 요청 409 | 동시 |
-| B-291 | 재실행 큐 가득 | executor.execute 거절 | BatchExecutionRetryService.start | COMMON-001 | 단일 스레드 실행기 대기열 4건 꽉 참 | RejectedExecutionException, 되돌린 행을 다시 FAILED 로 닫고 예외 전파 | 요청 시 |
-| B-292 | 수동 재개 중 예외 | 별도 스레드 resume 예외 | BatchExecutionRetryService.resume | - | runner.resume 예외(예: StandaloneJob 미등록) | 구조화 ERROR 로그만, 행은 이 서버 RUNNING 으로 남을 수 있음 | 비동기 |
+| B-291 | 배치 서버가 없을 때 수동 재실행 | 재실행을 커밋한 뒤 집을 서버 없음 | BatchExecutionRetryService.retry | - | (job, date) FAILED, 배치 서버 0대 | 응답은 성공, 행은 소유자 RETRY_REQUESTED 인 RUNNING 으로 남음. 배치 서버가 뜨면 다음 스캔에 집어 실행 | 요청 시 |
+| B-292 | 이어받은 재개 중 예외 | runner.resume 이 예외를 던짐 | DailyJobScheduler.takeOverStale | - | 재실행이나 실패를 기록하는 UPDATE 가 연결 오류로 실패 | SCHEDULER_FAILED 로그, 같은 스캔의 나머지 행은 돌지 않음, 행은 이 서버 RUNNING 으로 남음 | 이어받은 뒤 |
 | B-293 | 수동 재실행 후 이어받기 | 재개 중 서버 다운 | takeOverStale | - | 재실행 행 RUNNING, 2분 경과 | 다른 서버가 attemptNo+1 로 이어받아 재실행 | 2분 경과 |
 | B-294 | 세대 확인 | StandaloneJob 결과 공개 트랜잭션 | BatchAttemptGuard.assertCurrentAttempt | - | 행 잠금 후 소유자/attemptNo 비교 | 다르면 IllegalStateException 으로 롤백 | 공개 시 |
 

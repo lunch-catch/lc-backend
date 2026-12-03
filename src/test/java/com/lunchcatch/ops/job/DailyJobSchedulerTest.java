@@ -1,7 +1,10 @@
 package com.lunchcatch.ops.job;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,6 +15,7 @@ import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry.Kind;
 import com.lunchcatch.ops.service.BatchExecutionService;
 import com.lunchcatch.ops.service.BatchJobRunner;
+import com.lunchcatch.ops.service.DailyBundleMetrics;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -43,8 +47,11 @@ class DailyJobSchedulerTest {
     @Mock
     private BatchJobRegistry registry;
 
+    @Mock
+    private DailyBundleMetrics bundleMetrics;
+
     private DailyJobScheduler scheduler() {
-        return new DailyJobScheduler(runner, registry, executions);
+        return new DailyJobScheduler(runner, registry, executions, bundleMetrics);
     }
 
     private BatchExecutionLog row(String jobName, int attemptNo) {
@@ -73,6 +80,48 @@ class DailyJobSchedulerTest {
         scheduler().runDailyBundle();
 
         verify(runner).runBundle(DATE);
+    }
+
+    // 스케줄러 지표는 예외로만 실패를 안다. 정상으로 끝나면 실패한 묶음이 성공으로 남는다(#1505).
+    @Test
+    @DisplayName("묶음이 FAILED 로 닫혔으면 예외를 던진다")
+    void 묶음이_실패하면_던진다() {
+        when(executions.businessDate()).thenReturn(DATE);
+        when(executions.claim(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
+        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
+
+        assertThatThrownBy(() -> scheduler().runDailyBundle())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("2026-10-06");
+    }
+
+    // 점유를 잃고 멈춘 것은 실패가 아니다. 행은 RUNNING 이고 판정은 이어받은 서버가 한다.
+    @Test
+    @DisplayName("묶음이 FAILED 가 아니면 예외 없이 끝난다")
+    void 묶음이_실패가_아니면_던지지_않는다() {
+        when(executions.businessDate()).thenReturn(DATE);
+        when(executions.claim(BatchJobRegistry.BUNDLE, DATE)).thenReturn(true);
+        when(executions.isFailed(BatchJobRegistry.BUNDLE, DATE)).thenReturn(false);
+
+        assertThatCode(() -> scheduler().runDailyBundle()).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("생존 신호가 묶음의 실패 지표도 새로 읽는다")
+    void 생존_신호가_지표를_새로_읽는다() {
+        scheduler().sendHeartbeat();
+
+        verify(bundleMetrics).refresh();
+    }
+
+    @Test
+    @DisplayName("묶음 상태를 읽지 못해도 생존 신호는 이미 보냈다")
+    void 상태_읽기가_실패해도_신호는_보낸다() {
+        doThrow(new IllegalStateException("DB 오류")).when(bundleMetrics).refresh();
+
+        assertThatThrownBy(() -> scheduler().sendHeartbeat()).isInstanceOf(IllegalStateException.class);
+
+        verify(executions).renewOwned();
     }
 
     @Test
