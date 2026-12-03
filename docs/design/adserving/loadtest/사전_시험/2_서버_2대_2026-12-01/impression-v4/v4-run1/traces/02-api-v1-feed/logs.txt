@@ -1,0 +1,3 @@
+트레이스 c0c3bbd6a75d40b0f755c58051c0df1a 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "c0c3bbd6a75d40b0f755c58051c0df1a"
+
+{"@timestamp":"2026-12-01T22:00:04.233175862+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=3344","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-54","level":"INFO","level_value":20000,"trace_id":"c0c3bbd6a75d40b0f755c58051c0df1a","method":"GET","uri":"/v1/feed","clientIp":"52.78.45.69","service":"lunchcatch","version":"9a527786fad384525c1abd56b2a3179d9c088d01"}

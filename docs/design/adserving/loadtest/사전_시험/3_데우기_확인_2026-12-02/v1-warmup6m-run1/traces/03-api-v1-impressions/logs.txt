@@ -1,0 +1,3 @@
+트레이스 2345bb3360cae7c50cccbd4f6fbd6db5 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "2345bb3360cae7c50cccbd4f6fbd6db5"
+
+{"@timestamp":"2026-12-02T19:00:04.833013098+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=3461","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-54","level":"INFO","level_value":20000,"trace_id":"2345bb3360cae7c50cccbd4f6fbd6db5","method":"POST","uri":"/v1/impressions","clientIp":"43.202.66.248","service":"launchcatch","version":"cd74fadef8ec51b98605139527c2048d238d7446"}

@@ -1,0 +1,2 @@
+트레이스 b241ba2881990f130612791fbdd25c45 의 로그 0 줄. 쿼리 {container=~"lunchcatch.*"} |= "b241ba2881990f130612791fbdd25c45"
+
