@@ -911,7 +911,10 @@ run_version() {
         DIAG_BASELINE_DIR="$given_out/$baseline-run1-profile"
       elif [ -n "$baseline" ]; then
         DIAG_BASELINE_DIR="$ROOT/$(version_dir "$baseline" "$scenario")"
-        [ -z "${LOCAL:-}" ] || DIAG_BASELINE_DIR="$ROOT/build/loadtest-results/$(basename "$DIAG_BASELINE_DIR")"
+        # 커밋하지 않는 회차(로컬, LOADTEST_NO_COMMIT)는 앞 버전도 build/loadtest-results/ 에 남긴다.
+        # 확인용 회차는 커밋된 측정 버전과 견줄 수도 있어, 부하 시험 환경에서는 그 폴더가 있을 때만 그쪽을 본다
+        local copied="$ROOT/build/loadtest-results/$(basename "$DIAG_BASELINE_DIR")"
+        if [ -n "${LOCAL:-}" ] || { copy_only && [ -d "$copied/$baseline-run1-profile" ]; }; then DIAG_BASELINE_DIR="$copied"; fi
         DIAG_BASELINE_DIR="$DIAG_BASELINE_DIR/$baseline-run1-profile"
       fi
       DIAG_FIXED=$(printf '%s\n' ${fixed[@]+"${fixed[@]}"})
