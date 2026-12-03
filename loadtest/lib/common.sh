@@ -390,6 +390,32 @@ mysql -N -e \"select count(*) from member where member_id between $base and $(( 
   echo "precheck 실행 ${seconds}초, 회원 ${base} 부터 ${members}명, EBS 대역폭 잔고 ${balance}%"
 }
 
+# 결과를 저장소의 결과 문서에 적고 커밋하지 않고, 버전 폴더 옆의 사본에만 적는지다(#1468).
+# 로컬은 늘 그렇다. 부하 시험 환경에서 확인용으로 돌리는 회차는 LOADTEST_NO_COMMIT=1 을 줘 브랜치에 결과가 커밋되지 않게 한다
+copy_only() {
+  [ -n "${LOCAL:-}" ] || [ -n "${LOADTEST_NO_COMMIT:-}" ]
+}
+
+# 회차의 램프업 초다(#1468). 유지가 램프업의 5배 이상이어야 한다(k6 Average-load). 도메인이 따로 정하지 않으면 1분이다
+RAMP_SECONDS="${RAMP_SECONDS:-60}"
+
+# 도메인이 정한 데우기 길이(초)를 낸다(#1468). 공통 기본값은 두지 않는다. 앱이 데워지는 때가 도메인마다 달라 근거 없는 값이 된다(작성자, 2026-12-02)
+warmup_seconds() {
+  [ -n "${WARMUP_SECONDS:-}" ] || die "WARMUP_SECONDS 가 없다. 도메인의 run.sh 에 WARMUP_SECONDS 를 둔다. 처음이면 run 에 --warmup 6m 을 줘 길게 돌리고, 요청당 앱 CPU 와 JIT 컴파일 시간이 평평해지는 때를 WARMUP_SECONDS 로 적는다(loadtest/README.md 의 데우기와 램프업 절)"
+  echo "$WARMUP_SECONDS"
+}
+
+# 부하 생성기에서 k6 가 끝난 뒤 돌리는 셸 조각을 낸다. 인자는 k6 로그 경로(원격의 변수를 써도 된다), 데우기 초, 유지 밀리초다.
+# k6 가 남긴 시나리오 시작 시각에 데우기와 램프업을 더해 유지 구간의 경계(hold 줄)를 낸다(#1457). after_run 이 그 줄을 읽는다.
+# 그 줄이 없으면 k6 를 띄우기 전 시각(원격의 start)으로 대신한다. 그때는 k6 가 뜨는 몇 초만큼 실제보다 이르다
+hold_line_cmd() {
+  local log="$1" warmup="$2" hold_ms="$3" lead
+  lead=$(( (warmup + RAMP_SECONDS) * 1000 ))
+  printf '%s\n' "s0=\$(grep -m1 -o 'scenario_start [0-9]*' $log | cut -d' ' -f2 || true)" \
+    "s0=\${s0:-\$start}" \
+    "echo \"hold \$((s0 + $lead)) \$((s0 + $(( lead + hold_ms ))))\""
+}
+
 # k6 의 시간 꼴(5m, 300s, 1m30s, 1h)을 초로 바꾼다
 k6_seconds() {
   local rest="$1" total=0 unit
@@ -627,7 +653,7 @@ record_warnings() {
   printf '%s\n' "${rows:-없음}"
   # 지표 수집이 빠진 칸 수도 같은 표에 적는다(#1222)
   rows=$(printf '%s\n%s\n' "$rows" "$gaps")
-  [ -z "${LOCAL:-}" ] || return 0
+  ! copy_only || return 0
   printf '%s\n' "$rows" | python3 -c "$WRITE_WARNINGS_PY" "$ROOT/$RESULT_DOC" "$name" || rc=$?
   case "$rc" in
     0) ;;
@@ -820,6 +846,8 @@ run_version() {
   [ -n "${LOCAL:-}" ] || [ -z "${AWS_PROFILE:-}" ] || again="AWS_PROFILE=$(printf '%q' "$AWS_PROFILE") $again"
   # 결과 폴더를 따로 주었으면 다시 부를 때도 같은 폴더를 쓴다. 아직 기본값을 채우기 전이라 여기서는 준 값만 있다
   [ -z "${SNAPSHOT_OUT:-}" ] || again="SNAPSHOT_OUT=$(printf '%q' "$SNAPSHOT_OUT") $again"
+  # 커밋하지 않는 확인용 회차는 다시 부를 때도 커밋하지 않는다
+  [ -z "${LOADTEST_NO_COMMIT:-}" ] || again="LOADTEST_NO_COMMIT=$(printf '%q' "$LOADTEST_NO_COMMIT") $again"
   #
   # 캡처와 결과(#1326)를 버전 폴더에 둔다. 회차 폴더는 그 아래 회차 이름이다. 로컬은 결과 문서 대신 build/loadtest-results/ 에 둔다.
   # 따로 준 SNAPSHOT_OUT 이 있으면 그것을 쓴다
@@ -827,7 +855,8 @@ run_version() {
   local given_out="${SNAPSHOT_OUT:-}"
   if [ -z "${SNAPSHOT_OUT:-}" ]; then
     SNAPSHOT_OUT="$ROOT/$(version_dir "$name" "$scenario")"
-    [ -z "${LOCAL:-}" ] || SNAPSHOT_OUT="$ROOT/build/loadtest-results/$(basename "$SNAPSHOT_OUT")"
+    # 커밋하지 않는 회차는 결과 문서 사본(local_doc)이 원본과 다른 파일이어야 해 저장소 밖에 둔다
+    ! copy_only || SNAPSHOT_OUT="$ROOT/build/loadtest-results/$(basename "$SNAPSHOT_OUT")"
   fi
   export SNAPSHOT_OUT
   mkdir -p "$SNAPSHOT_OUT"
@@ -882,7 +911,10 @@ run_version() {
         DIAG_BASELINE_DIR="$given_out/$baseline-run1-profile"
       elif [ -n "$baseline" ]; then
         DIAG_BASELINE_DIR="$ROOT/$(version_dir "$baseline" "$scenario")"
-        [ -z "${LOCAL:-}" ] || DIAG_BASELINE_DIR="$ROOT/build/loadtest-results/$(basename "$DIAG_BASELINE_DIR")"
+        # 커밋하지 않는 회차(로컬, LOADTEST_NO_COMMIT)는 앞 버전도 build/loadtest-results/ 에 남긴다.
+        # 확인용 회차는 커밋된 측정 버전과 견줄 수도 있어, 부하 시험 환경에서는 그 폴더가 있을 때만 그쪽을 본다
+        local copied="$ROOT/build/loadtest-results/$(basename "$DIAG_BASELINE_DIR")"
+        if [ -n "${LOCAL:-}" ] || { copy_only && [ -d "$copied/$baseline-run1-profile" ]; }; then DIAG_BASELINE_DIR="$copied"; fi
         DIAG_BASELINE_DIR="$DIAG_BASELINE_DIR/$baseline-run1-profile"
       fi
       DIAG_FIXED=$(printf '%s\n' ${fixed[@]+"${fixed[@]}"})
@@ -1178,12 +1210,12 @@ run_capacity() {
   RESULT_DOC="$CAPACITY_DOC"
   if [ -z "${SNAPSHOT_OUT:-}" ]; then
     SNAPSHOT_OUT="$ROOT/$(dirname "$CAPACITY_DOC")/capacity-$name"
-    [ -z "${LOCAL:-}" ] || SNAPSHOT_OUT="$ROOT/build/loadtest-results/capacity-$name"
+    ! copy_only || SNAPSHOT_OUT="$ROOT/build/loadtest-results/capacity-$name"
   fi
   export RESULT_DOC SNAPSHOT_OUT
   mkdir -p "$SNAPSHOT_OUT"
   doc="$ROOT/$CAPACITY_DOC"
-  [ -z "${LOCAL:-}" ] || doc=$(local_doc)
+  ! copy_only || doc=$(local_doc)
   # 회차마다 fresh_run 의 start_app_count 가 이 대수로 묶는다. reset 이 실패해 die 로 끝나도 운영 값으로 되돌리게 EXIT 에 건다
   # switch 전에 먼저 묶는다(#1444). 대수를 늘리면 새 서버가 switch 뒤에 떠 시작 템플릿의 이미지와 설정으로 남는다
   export APP_PIN="$servers"
@@ -1251,7 +1283,7 @@ capacity_commit() {
     3) echo "WARN: $RESULT_DOC 에 제목에 '계단 요약' 이 든 절이 없어 적지 않았다" >&2; return 0 ;;
     *) echo "WARN: $RESULT_DOC 에 계단 요약을 적지 못했다" >&2; return 0 ;;
   esac
-  [ -z "${LOCAL:-}" ] || return 0
+  ! copy_only || return 0
   git -C "$ROOT" diff --cached --quiet || { echo "WARN: 스테이징된 다른 파일이 있어 계단 요약을 커밋하지 않았다" >&2; return 0; }
   git -C "$ROOT" add -- "$RESULT_DOC" "$SNAPSHOT_OUT/capacity.jsonl" \
     && git -C "$ROOT" commit -q -m "test: $run 의 계단 요약을 결과에 적는다 (#1417)" -- "$RESULT_DOC" "$SNAPSHOT_OUT/capacity.jsonl" \
@@ -2408,14 +2440,14 @@ record_result() {
       || { echo "WARN: $name 의 유지 구간 첫 1분과 나머지 p99 를 묻지 못했다" >&2; rm -f "$run_dir/hold-split.txt"; }
   fi
   doc="$ROOT/$RESULT_DOC"
-  [ -z "${LOCAL:-}" ] || doc=$(local_doc)
+  ! copy_only || doc=$(local_doc)
   METRIC_NOTES="$COMMON_METRIC_NOTES${DOMAIN_METRIC_NOTES:-}" python3 -c "$RESULT_PY" render "$doc" "$SNAPSHOT_OUT" || rc=$?
   case "$rc" in
     0) echo "result $name -> $doc" ;;
     3) echo "WARN: $RESULT_DOC 에 제목에 '회차별 결과' 가 든 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다" >&2; return 0 ;;
     *) echo "WARN: $RESULT_DOC 에 적지 못했다" >&2; return 0 ;;
   esac
-  [ -z "${LOCAL:-}" ] || return 0
+  ! copy_only || return 0
   if ! git -C "$ROOT" diff --cached --quiet; then
     echo "WARN: 스테이징된 다른 파일이 있어 커밋하지 않았다. $RESULT_DOC 와 $run_dir 에는 적어 두었다" >&2
     return 0
@@ -2596,7 +2628,7 @@ record_diag() {
   local name="$1" doc rc=0
   [ -n "${SNAPSHOT_OUT:-}" ] || return 0
   doc="$ROOT/$RESULT_DOC"
-  [ -z "${LOCAL:-}" ] || doc=$(local_doc)
+  ! copy_only || doc=$(local_doc)
   LOADTEST_ROOT="$ROOT" python3 -c "$RESULT_PY" diag "$doc" "$SNAPSHOT_OUT" || rc=$?
   case "$rc" in
     0) echo "diag $name -> $doc" ;;
@@ -2607,7 +2639,7 @@ record_diag() {
 
 commit_diag() {
   local name="$1" run_dir
-  [ -z "${LOCAL:-}" ] && [ -n "${SNAPSHOT_OUT:-}" ] || return 0
+  ! copy_only && [ -n "${SNAPSHOT_OUT:-}" ] || return 0
   run_dir="$SNAPSHOT_OUT/$name"
   [ -d "$run_dir" ] || return 0
   if ! git -C "$ROOT" diff --cached --quiet; then
