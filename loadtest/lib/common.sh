@@ -6,6 +6,7 @@
 #   LOCAL                첫 인자가 --local 이면 1 이다. lc-infra 의 로컬 구성(observability/local)을 대상으로 돈다
 #   DOMAIN_EVENT_PREFIX  그 도메인 로그의 event 접두사다. 예: ADSERVING_
 #   RESULT_DOC           경고 로그 건수를 적을 결과 문서다. 저장소 루트에서의 경로다
+#   DOMAIN_LOSS          결과 문서의 유실 표에 적을 대상이다. 한 줄에 "대상 ;; 목표 비율 ;; 받은 수 PromQL ;; 잃은 수 PromQL" 이고 목표가 - 면 판정하지 않는다
 #   DOMAIN_METRICS       metrics 가 공통 지표 뒤에 더 묻는 지표다. 한 줄에 "이름 PromQL" 이고 구간은 $W 로 쓴다
 #   K6_API_ROUTES        기준 초과 표에 적을 k6 의 api 꼬리표와 그 API 다(로컬은 이 값으로 판정한다). 예: feed=GET /v1/feed,impression=POST /v1/impressions
 #
@@ -1942,6 +1943,26 @@ def render(doc, version_dir):
                 '', '| 요청 | 상태 | ' + ' | '.join(r['name'] for r in runs) + ' |', '|---|---|' + '---|' * len(runs)]
         for (n, code), per in sorted(status.items()):
             out.append('| %s | %s | %s |' % (n, code, ' | '.join(fmt_n(round(per[r['name']])) if r['name'] in per else '-' for r in runs)))
+    # 유실(#1557). 도메인이 DOMAIN_LOSS 로 준 대상마다 유지 구간에 받은 수 가운데 버리거나 끝내 쓰지 못한 수의 비율이다. 지표가 없으면 빈칸이고 0 으로 채우지 않는다
+    loss = []
+    for r in runs:
+        try:
+            spec = [l.rstrip('\n').split(' ;; ') for l in open(os.path.join(r['dir'], 'loss-spec.txt'), encoding='utf-8')]
+            vals = parse(open(os.path.join(r['dir'], 'loss.txt'), encoding='utf-8'))
+        except OSError:
+            continue
+        spec = [s for s in spec if len(s) == 4 and not s[0].startswith('#')]
+        for i, (target, goal, _, _) in enumerate(spec, 1):
+            recv, lost = (next((v for _, v in vals.get(k + str(i), []) if v == v), None) for k in ('recv', 'lost'))
+            loss.append((target, r['name'], recv, lost, None if goal.strip() == '-' else float(goal)))
+    if loss:
+        out += ['', '#### 유실(유지 구간)', '', '받은 수 가운데 버리거나 끝내 쓰지 못한 수의 비율이다. 목표는 도메인이 정한 값이고 유실률이 목표 이상이면 넘음이다. 지표가 없는 버전은 빈칸이다(#1557).',
+                '', '| 대상 | 회차 | 받은 수 | 잃은 수 | 유실률 | 목표 | 판정 |', '|---|---|---|---|---|---|---|']
+        for target, name, recv, lost, goal in sorted(loss, key=lambda x: (x[0], x[1])):
+            rate = lost / recv if recv and lost is not None else None
+            verdict = '-' if rate is None or goal is None else ('**넘음**' if rate >= goal else '안 넘음')
+            out.append('| %s | %s | %s | %s | %s | %s | %s |' % (target, name, fmt_n(None if recv is None else round(recv)), fmt_n(None if lost is None else round(lost)),
+                       fmt_pct(rate), '-' if goal is None else fmt_pct(goal) + ' 미만', verdict))
     # 데우기 확인(#1457). 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 다. 데우기가 모자라면 첫 1분이 크다. 판정에는 쓰지 않는다
     split = {}
     for r in runs:
@@ -2449,6 +2470,12 @@ record_result() {
       printf '%s\n' "$p99q" | prom_metrics $(( hs + 60000 )) "$he" | sed 's/^core_p99 /rest /'; } > "$run_dir/hold-split.txt" 2> /dev/null \
       || { echo "WARN: $name 의 유지 구간 첫 1분과 나머지 p99 를 묻지 못했다" >&2; rm -f "$run_dir/hold-split.txt"; }
   fi
+  # 도메인이 준 대상마다 유지 구간에 받은 수와 잃은 수를 회차 폴더에 남긴다(#1557). 대상과 목표는 loss-spec.txt 에 함께 남긴다. 묻지 못하면 표만 비운다
+  if [ -n "${DOMAIN_LOSS:-}" ]; then
+    printf '%s\n' "$DOMAIN_LOSS" > "$run_dir/loss-spec.txt"
+    awk -F' ;; ' 'NF == 4 && $1 !~ /^#/ { i++; print "recv" i " " $3; print "lost" i " " $4 }' "$run_dir/loss-spec.txt" | prom_metrics "$hs" "$he" > "$run_dir/loss.txt" 2> /dev/null \
+      || { echo "WARN: $name 의 유실을 묻지 못했다" >&2; rm -f "$run_dir/loss.txt"; }
+  fi
   doc="$ROOT/$RESULT_DOC"
   ! copy_only || doc=$(local_doc)
   METRIC_NOTES="$COMMON_METRIC_NOTES${DOMAIN_METRIC_NOTES:-}" python3 -c "$RESULT_PY" render "$doc" "$SNAPSHOT_OUT" || rc=$?
@@ -2701,9 +2728,10 @@ after_run() {
   read -r _ ws we < <(grep -m1 '^window ' "$out" || echo "window 0 0")
   read -r _ hs he < <(grep -m1 '^hold ' "$out" || echo "hold 0 0")
   [ "$ws" -gt 0 ] && [ "$hs" -gt 0 ] || { echo "INVALID $name: run 의 출력에 window 나 hold 줄이 없다"; return 3; }
-  echo "metrics $name window $ws $we"
+  # 결과는 유지 구간만 센다(README "데우기와 램프업"). 상세 표와 무효 판정의 크레딧도 유지 구간의 값이다(#1557)
+  echo "metrics $name hold $hs $he"
   metrics_out=$(mktemp)
-  metrics "$ws" "$we" | tee "$metrics_out" || echo "WARN: $name 의 서버 지표를 다 모으지 못했다" >&2
+  metrics "$hs" "$he" | tee "$metrics_out" || echo "WARN: $name 의 서버 지표를 다 모으지 못했다" >&2
   echo "snapshot $name $ws ~ $he"
   [ -z "${LOCAL:-}" ] || target=--local
   #

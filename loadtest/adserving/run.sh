@@ -79,6 +79,11 @@ impression_write_lost_inc sum(increase(adserving_impression_write_lost_total[$W]
 relay_deduct_avg_s sum(increase(adserving_impression_dispatch_deduct_seconds_sum[$W]))/sum(increase(adserving_impression_dispatch_deduct_seconds_count[$W]))
 relay_deduct_rows_per_s sum(rate(adserving_impression_dispatch_deduct_batch_sum[$W]))
 '
+# 유지 구간의 유실이다(#1557). 식은 운영 경보(lc-infra AdservingImpressionLossHigh, AdservingServeLogLossHigh)와 같고 목표는 feed-api-design.md 의 "유실 목표" 다. 꼴은 loadtest/lib/common.sh 가 정한다
+DOMAIN_LOSS='
+노출 ;; 0.01 ;; sum(increase(http_server_requests_seconds_count{uri="/v1/impressions", status="202"}[$W])) ;; (sum(increase(adserving_impression_dropped_total[$W])) or vector(0)) + (sum(increase(adserving_impression_write_lost_total[$W])) or vector(0))
+서빙 로그 ;; 0.01 ;; sum(increase(adserving_served_cards_total[$W])) ;; (sum(increase(adserving_serve_log_dropped_total[$W])) or vector(0)) + (sum(increase(adserving_serve_log_failed_total[$W])) or vector(0))
+'
 # 결과 문서의 상세 표에 적는 광고 서빙 지표의 뜻이다. 꼴은 loadtest/lib/common.sh 의 COMMON_METRIC_NOTES 와 같다
 DOMAIN_METRIC_NOTES='
 served_cards_inc 피드로 내보낸 카드 수
