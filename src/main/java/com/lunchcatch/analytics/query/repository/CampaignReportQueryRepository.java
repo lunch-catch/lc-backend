@@ -1,5 +1,6 @@
 package com.lunchcatch.analytics.query.repository;
 
+import com.lunchcatch.analytics.query.CampaignFunnelTotal;
 import com.lunchcatch.analytics.query.CampaignReportTotal;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -11,6 +12,17 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class CampaignReportQueryRepository {
+
+    private static final String SUM_FUNNEL = """
+            SELECT COUNT(CASE WHEN owner_id IS NOT NULL AND owner_id <> ? THEN 1 END) AS other_owner_rows,
+                   COALESCE(SUM(CASE WHEN owner_id = ? THEN valid_impression_count END), 0) AS impression_count,
+                   COALESCE(SUM(CASE WHEN owner_id = ? THEN wish_count END), 0) AS wish_count,
+                   COALESCE(SUM(CASE WHEN owner_id = ? THEN pass_count END), 0) AS pass_count,
+                   COALESCE(SUM(CASE WHEN owner_id = ? THEN issued_count END), 0) AS issued_count,
+                   COALESCE(SUM(CASE WHEN owner_id = ? THEN redeem_count END), 0) AS redeem_count
+            FROM campaign_daily_report
+            WHERE campaign_id = ? AND business_date BETWEEN ? AND ? AND report_status = 'FINALIZED'
+            """;
 
     private final JdbcTemplate jdbc;
 
@@ -41,5 +53,17 @@ public class CampaignReportQueryRepository {
                 (rs, index) -> new CampaignReportTotal(rs.getLong("campaign_id"), rs.getLong("spent_amount"),
                         rs.getLong("valid_impression_count")),
                 args.toArray());
+    }
+
+    /*
+     * 한 캠페인의 기간 확정 행에서 퍼널 다섯 숫자를 합한다(#1499). 그 점주의 행만 합하고 다른 점주의 행은 수만 센다.
+     * owner_id 가 비어 있는 V2 이전 행은 어느 점주의 것도 아니어서 합하지도 세지도 않는다. 점주 일별 리포트와 같다.
+     */
+    public CampaignFunnelTotal sumFunnel(long campaignId, long ownerId, LocalDate from, LocalDate to) {
+        return jdbc.queryForObject(SUM_FUNNEL,
+                (rs, index) -> new CampaignFunnelTotal(rs.getLong("other_owner_rows") > 0,
+                        rs.getLong("impression_count"), rs.getLong("wish_count"), rs.getLong("pass_count"),
+                        rs.getLong("issued_count"), rs.getLong("redeem_count")),
+                ownerId, ownerId, ownerId, ownerId, ownerId, ownerId, campaignId, Date.valueOf(from), Date.valueOf(to));
     }
 }

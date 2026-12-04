@@ -100,6 +100,7 @@ class CampaignReportStepTest {
         when(adserving.campaignStats(DAY)).thenReturn(List.of());
         when(coupons.dailyCampaignStats(DAY)).thenReturn(List.of());
         when(eventLog.countWishesByCampaign(DAY)).thenReturn(Map.of());
+        when(eventLog.countPassesByCampaign(DAY)).thenReturn(Map.of());
     }
 
     private CampaignReport.Row only(CampaignReport report) {
@@ -122,6 +123,7 @@ class CampaignReportStepTest {
                 CAMPAIGN, 4_510, 40, 12, 8, hourly(Map.of(10, 1_500L, 23, 3_010L)), Map.of("ALLOCATION", 1_350L, "RELEVANCE", 3_160L), 999)));
         when(coupons.dailyCampaignStats(DAY)).thenReturn(List.of(new DailyCampaignCouponStats(CAMPAIGN, 0, 190, 76, 0)));
         when(eventLog.countWishesByCampaign(DAY)).thenReturn(Map.of(CAMPAIGN, 380L));
+        when(eventLog.countPassesByCampaign(DAY)).thenReturn(Map.of(CAMPAIGN, 1_140L));
         List<CampaignInfo> infos = List.of(campaign(CAMPAIGN, OWNER, STORE));
         when(campaigns.findAllById(List.of(CAMPAIGN))).thenReturn(infos);
 
@@ -141,6 +143,7 @@ class CampaignReportStepTest {
         assertThat(row.notBilledCount()).isEqualTo(310);
         assertThat(row.invalidCount()).isEqualTo(20);
         assertThat(row.wishCount()).isEqualTo(380);
+        assertThat(row.passCount()).isEqualTo(1_140);
         assertThat(row.issuedCount()).isEqualTo(190);
         assertThat(row.redeemCount()).isEqualTo(76);
         assertThat(row.notBilledReasons()).containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -166,6 +169,20 @@ class CampaignReportStepTest {
         when(campaigns.findAllById(List.of(CAMPAIGN))).thenReturn(infos);
 
         assertThat(only(step().collect(DAY)).wishCount()).isZero();
+    }
+
+    @Test
+    void 패스만_있는_캠페인도_행을_만들고_패스는_공개_지표에_넣지_않는다() {
+        noSources();
+        when(eventLog.countPassesByCampaign(DAY)).thenReturn(Map.of(CAMPAIGN, 6L));
+        List<CampaignInfo> infos = List.of(campaign(CAMPAIGN, OWNER, STORE));
+        when(campaigns.findAllById(List.of(CAMPAIGN))).thenReturn(infos);
+
+        CampaignReport.Row row = only(step().collect(DAY));
+
+        assertThat(row.passCount()).isEqualTo(6);
+        assertThat(row.metrics()).isEqualTo(new CampaignReport.Row(CAMPAIGN, OWNER, STORE, 0, 0, 0, 0, 0,
+                BigDecimal.ZERO, 0, 0, 0, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of()).metrics());
     }
 
     @Test
@@ -295,7 +312,7 @@ class CampaignReportStepTest {
         List<CampaignInfo> infos = List.of(campaign(CAMPAIGN, OWNER, STORE));
         when(campaigns.findAllById(List.of(CAMPAIGN))).thenReturn(infos);
         CampaignReport.Metrics firstRun = new CampaignReport.Row(CAMPAIGN, OWNER, STORE, 0, 0, 200, 0, 200,
-                BigDecimal.ZERO, 100, 100, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of()).metrics();
+                BigDecimal.ZERO, 100, 100, 0, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of()).metrics();
         when(repository.findFinalized(DAY)).thenReturn(Map.of(CAMPAIGN, new CampaignReport.Finalized(55L, 0, firstRun)));
 
         CampaignReport rerun = step().collect(DAY);
@@ -325,7 +342,7 @@ class CampaignReportStepTest {
     @Test
     void 공개는_그날_리포트를_교체하고_쓴_캠페인_수를_돌려준다() {
         CampaignReport.Row row = new CampaignReport.Row(CAMPAIGN, OWNER, STORE, 0, 0, 0, 0, 0, BigDecimal.ZERO,
-                0, 0, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of());
+                0, 0, 0, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of());
 
         int written = step().publish(DAY, new CampaignReport(List.of(row)));
 
@@ -369,7 +386,7 @@ class CampaignReportStepTest {
     void 공개_지표가_같으면_이력을_남기지_않는다() {
         CampaignReport.Row row = reportRow(4, 0, 2);
         CampaignReport.Metrics stored = new CampaignReport.Row(CAMPAIGN, OWNER, STORE, 1_000, 2, 4, 0, 4,
-                new BigDecimal("0.004"), 2, 2, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of()).metrics();
+                new BigDecimal("0.004"), 2, 2, 0, 0, 0, 0, 0, 0, Map.of(), Map.of(), Map.of(), Map.of()).metrics();
         when(repository.findFinalized(DAY)).thenReturn(Map.of(CAMPAIGN, new CampaignReport.Finalized(55L, 1, stored)));
 
         step().publish(DAY, new CampaignReport(List.of(row)));
@@ -390,7 +407,7 @@ class CampaignReportStepTest {
     private static CampaignReport.Row reportRow(long charged, long refunded, long billable) {
         long spent = charged - refunded;
         return new CampaignReport.Row(CAMPAIGN, OWNER, STORE, 1_000, 2, charged, refunded, spent,
-                BigDecimal.valueOf(spent).divide(BigDecimal.valueOf(1_000)).setScale(6), billable, billable, 0, 0, 0,
+                BigDecimal.valueOf(spent).divide(BigDecimal.valueOf(1_000)).setScale(6), billable, billable, 0, 0, 0, 0,
                 0, 0, Map.of(), Map.of(), Map.of(), Map.of());
     }
 }

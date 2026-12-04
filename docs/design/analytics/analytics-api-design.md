@@ -12,7 +12,7 @@
 | 관리자 캠페인 리포트 | A-14 |
 | 회원 사용 통계 | A-12 |
 | 이벤트 수집 | A-13 |
-| 이벤트 로그 기반 캠페인 성과 | 요청 시 캠페인별 이벤트 집계 |
+| 점주 캠페인 퍼널 | 확정된 캠페인 리포트의 기간 합 |
 | 점주 캠페인 리포트 | 점주용 리포트와 변경 이력 조회 |
 
 A-11 피드 요청 제한 초과 집계는 구현하지 않는다. 요청 제한은 adserving의 운영 지표로 관측하고 회원별 429 건수는 analytics 테이블에 저장하지 않는다.
@@ -21,16 +21,16 @@ A-04 카테고리·지역별 분해와 A-08 점주별 상위 소진도 구현하
 
 ## 2. 공통 원칙
 
-- 배치 지표 조회 API는 analytics의 집계 테이블만 읽는다. 이벤트 로그 기반 캠페인 성과 조회는 `event`에서 자기 로그를 읽는다.
+- 배치 지표 조회 API는 analytics의 집계 테이블만 읽는다.
 - 일별 집계 배치만 원천 도메인의 집계 조회 contract를 부른다.
-- 배치 지표 조회는 다른 업무 도메인을 부르지 않는다. 리포트 소유 확인도 리포트 행의 `owner_id`로 한다(#394). 이벤트 로그 기반 캠페인 성과만 `CampaignQueryService.findAllById`로 소유권을 확인한다(#509). 배치에서는 `CampaignReportStep`이 같은 메서드로 리포트 행에 저장할 점주와 가게를 읽는다(#426, #625).
+- 배치 지표 조회는 다른 업무 도메인을 부르지 않는다. 리포트 소유 확인도 리포트 행의 `owner_id`로 한다(#394). 점주 캠페인 퍼널도 같다(#1499). 배치에서는 `CampaignReportStep`이 같은 메서드로 리포트 행에 저장할 점주와 가게를 읽는다(#426, #625).
 - 확정 리포트의 노출, 발급, 사용 건수는 퍼널 이벤트 로그가 아니라 원천 도메인의 집계 조회에서 온다.
 - `event_log`는 활성 회원과 퍼널 분석에 사용한다. 원천 업무의 확정 건수와 일치한다고 보장하지 않는다.
 - 모든 영업일과 시계열 버킷은 `Asia/Seoul` 기준이다.
 
 ## 3. 시계열 규약
 
-이 절은 배치 지표 조회에 적용한다. 이벤트 로그 기반 캠페인 성과의 요청과 계산 규약은 [API 명세](../../api-spec/analytics-api-spec.md#이벤트-로그-기반-캠페인-성과)를 따른다.
+이 절은 배치 지표 조회에 적용한다. 점주 캠페인 퍼널의 요청과 계산 규약은 [API 명세](../../api-spec/analytics-api-spec.md#점주-캠페인-퍼널)를 따른다.
 
 | `period` | 최대 범위 | 버킷 |
 |---|---|---|
@@ -60,7 +60,7 @@ A-04 카테고리·지역별 분해와 A-08 점주별 상위 소진도 구현하
 | A-10 캠페인 경고 | `daily_campaign_fraud_analytics` | `AdservingStatsQueryService` |
 | A-12 회원 사용 통계 | `daily_member_usage` | `CouponStatsQueryService`, `MemberStatsQueryService`, `event_log` |
 | A-13 이벤트 수집 | `event_log` | HTTP 요청 |
-| 이벤트 로그 기반 캠페인 성과 | `event_log` | 배치 없이 요청 시 조회 |
+| 점주 캠페인 퍼널 | `campaign_daily_report`, 운영 실행 기록 | 캠페인 리포트 집계 |
 | A-14 관리자 캠페인 리포트 | `campaign_daily_report` | `CampaignReportStep` |
 | 점주 캠페인 리포트 | `campaign_daily_report`와 자식 4종 | 캠페인 리포트 집계 |
 
@@ -162,6 +162,7 @@ A-12(`MemberUsageStatsQueryService`)는 본인의 `daily_member_usage` 전체 �
 | 과금 노출, 미과금 사유 넷 | `BillingStatsQueryService.billingCounts`(`BILLED`, `NOT_BILLED_BUDGET`, `NOT_BILLED_PAUSED`, `NOT_BILLED_NO_PLAN`, `NOT_BILLED_CLOSED`) |
 | 쿠폰 소진 뒤 노출, 무효 사유, 시간대, 슬롯 | `AdservingStatsQueryService.campaignStats` |
 | 찜 | analytics 자기 `event_log`의 그날 `wish` 행 수. 계약의 `wishCount`는 31일이 지나면 0이라 쓰지 않는다(퍼널과 같다) |
+| 패스 | analytics 자기 `event_log`의 그날 `pass` 행 수. 점주 캠페인 퍼널만 읽는다(#1499) |
 | 발급, 사용 | `CouponStatsQueryService.dailyCampaignStats` |
 | 점주와 가게 | `CampaignQueryService.findAllById`로 읽어 행에 저장한다(#426). 조회는 이 값으로 소유를 확인한다 |
 
@@ -176,6 +177,7 @@ A-12(`MemberUsageStatsQueryService`)는 본인의 `daily_member_usage` 전체 �
 
 확정 뒤 공개 지표가 바뀌면 `CampaignReportStep`이 변경 전후 JSON과 사유를 `campaign_daily_report_history`에 남긴다(#632). 공개 트랜잭션 안에서 덮어쓰기 전의 확정 행을 읽어 새 값과 비교한다.
 
+* 패스 수는 공개 지표가 아니다. 일별 응답에 없는 값이라 패스 수만 바뀐 재집계는 이력을 남기지 않는다.
 * 공개 지표는 리포트 본문의 13개다. 하루 예산, 단가, 과금액, 정정액, 소진액, 소진율, 유효, 과금, 미과금, 무효 노출, 찜, 발급, 사용이다. 사유별, 시간대, 슬롯 건수는 비교하지 않는다. 점주에게 보이지 않는 시간대 변화만으로 차수가 오르지 않게 한다.
 * 변경 전후 JSON은 13개를 모두 담고 키는 일별 응답 필드 이름이다. 한 차수만 읽어도 그때의 상태 전체를 복원할 수 있다. 소진율은 저장된 값 그대로라 하루 예산이 0이면 `0`이다.
 * 차수는 그 리포트의 마지막 차수에 1을 더한 값이다. 같은 날짜는 실행 행을 잡은 시도 하나만 공개하므로 차수가 겹치지 않는다.
@@ -198,7 +200,7 @@ A-12(`MemberUsageStatsQueryService`)는 본인의 `daily_member_usage` 전체 �
 
 ### 상세 캠페인 리포트
 
-리포트 행의 `owner_id`로 소유를 확인한다(#394). 기간에 집계 행이 있고 소유 점주가 다르면 `403`, 집계 행이 없으면 빈 `items`다. 점주 일별 리포트는 요청에 캠페인 ID를 받지 않고 로그인한 점주의 모든 행만 읽는다. 이벤트 로그 기반 캠페인 성과는 별도 API이며 캠페인 contract로 소유권을 확인한다.
+리포트 행의 `owner_id`로 소유를 확인한다(#394). 기간에 집계 행이 있고 소유 점주가 다르면 `403`, 집계 행이 없으면 빈 `items`다. 점주 일별 리포트는 요청에 캠페인 ID를 받지 않고 로그인한 점주의 모든 행만 읽는다. 점주 캠페인 퍼널도 같은 방법으로 소유를 확인한다.
 
 정정이 가리키는 원래 영업일은 `SettlementMetricsStep`이 미처리 목록에 남긴다. 다음 실행에서 `CampaignReportStep`이 그 날짜의 리포트 값을 다시 쓰고, 정정액이 바뀌었으면 `OVERCHARGE_REVERSAL` 이력을 남긴다.
 
@@ -231,13 +233,16 @@ V2는 `campaign_daily_report.owner_id`와 `store_id`를 nullable로 추가했다
 - 배치는 원천 도메인에서 하루치로 묶은 결과만 받아 메모리에서 합친다.
 - 공개 트랜잭션은 외부 호출 없이 analytics 테이블을 교체하는 시간만 유지한다.
 
-### 이벤트 로그 기반 캠페인 성과 (#509)
+### 점주 캠페인 퍼널
 
-`CampaignFunnelController`는 인증한 점주 ID와 조회 조건을 `CampaignFunnelService`에 전달한다. 서비스는 읽기 전용 트랜잭션에서 `CampaignQueryService.findAllById`로 소유권을 확인한다. `EventLogRepository.countCampaignEvents`가 자기 `event_log`를 조건부 COUNT 한 번으로 읽고 서비스가 비율을 계산한다.
+`CampaignFunnelController`는 인증한 점주 ID와 조회 조건을 `CampaignFunnelQueryService`에 전달한다. 서비스는 `BatchExecutionQueryService.findSucceededBusinessDates`로 기간 안에서 `DAILY_AGGREGATION`이 성공한 마지막 영업일을 찾아 종료일을 그날로 자른다. `CampaignReportQueryRepository.sumFunnel`이 `(campaign_id, business_date)` 유일 키로 그 범위의 확정 행을 최대 31행 읽어 다섯 숫자를 합하고 서비스가 비율을 계산한다.
 
-발생 시각은 한국 날짜의 시작 이상, 종료일 다음 날 시작 미만으로 제한한다. `(campaign_id, occurred_at, event_type)` 인덱스는 캠페인과 시각 범위를 찾으며 집계에 필요한 유형도 포함한다. 새 집계 테이블과 배치 작업은 만들지 않는다.
+* 종료일을 리포트 행이 아니라 실행 기록으로 자른다. 그날 활동이 없던 캠페인은 행이 없고, 일별 집계는 정산의 그날 확정 뒤에만 돌아 01:00보다 늦을 수 있다.
+* 기간 가운데 집계가 실패한 날이 있으면 그날은 확정 행이 없어 0으로 들어간다. 응답 범위는 마지막 성공일까지라 그 날을 따로 알리지 않는다. 미처리 날짜는 다음 집계 실행이 다시 잡는다.
+* 다섯 숫자가 모두 영업일 기준이라 같은 날까지 센다. 패스율의 분자와 분모가 다른 날까지 세어지지 않는다.
+* 소유는 리포트 행의 `owner_id`로 확인한다. 그 점주의 행만 합하고 다른 점주의 행이 하나라도 있으면 `403`이다. `owner_id`가 비어 있는 V2 이전 행은 합하지도 세지도 않는다.
 
-이 API는 로그 애그리거트를 소유한 `analytics.event`에 둔다. 기존 `analytics.query`의 배치 지표 조회 제약은 유지한다. 도메인 경계와 소유권 조회의 예외는 [아키텍처 설계](../../architecture/런치캐치_도메인_구조와_의존성_설계.md#21-의존-규칙)가 소유한다.
+이전에는 `analytics.event`가 요청 때마다 `event_log`를 조건부 COUNT로 읽고 `CampaignQueryService.findAllById`로 소유를 확인했다(#509). 유효 노출을 `event_log`에 쓰지 않으려고(#1500) 원천을 리포트로 옮겼다. 노출, 발급, 사용의 뜻이 이벤트 수에서 원천 도메인의 확정 건수로 바뀌었고 오늘 값은 더 이상 보이지 않는다.
 
 `AnalyticsSecurityConfig`가 이 경로의 OWNER 역할을 검사한다. `CampaignSecurityConfig`의 넓은 캠페인 경로에서는 이 경로만 제외해 보안 체인의 등록 순서에 의존하지 않는다.
 

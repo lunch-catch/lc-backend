@@ -28,8 +28,8 @@ public class CampaignReportRepository {
                 campaign_id, owner_id, store_id, business_date, daily_budget, charged_amount, refunded_amount,
                 spent_amount, budget_spend_rate, impression_unit_cost, valid_impression_count,
                 billable_impression_count, not_billed_impression_count, invalid_impression_count, wish_count,
-                issued_count, redeem_count, report_status, finalized_at, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FINALIZED', ?, ?, ?) AS incoming
+                pass_count, issued_count, redeem_count, report_status, finalized_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FINALIZED', ?, ?, ?) AS incoming
             ON DUPLICATE KEY UPDATE
                 owner_id = incoming.owner_id,
                 store_id = incoming.store_id,
@@ -44,6 +44,7 @@ public class CampaignReportRepository {
                 not_billed_impression_count = incoming.not_billed_impression_count,
                 invalid_impression_count = incoming.invalid_impression_count,
                 wish_count = incoming.wish_count,
+                pass_count = incoming.pass_count,
                 issued_count = incoming.issued_count,
                 redeem_count = incoming.redeem_count,
                 report_status = 'FINALIZED',
@@ -138,11 +139,12 @@ public class CampaignReportRepository {
             statement.setLong(13, row.notBilledCount());
             statement.setLong(14, row.invalidCount());
             statement.setLong(15, row.wishCount());
-            statement.setLong(16, row.issuedCount());
-            statement.setLong(17, row.redeemCount());
-            statement.setTimestamp(18, at);
+            statement.setLong(16, row.passCount());
+            statement.setLong(17, row.issuedCount());
+            statement.setLong(18, row.redeemCount());
             statement.setTimestamp(19, at);
             statement.setTimestamp(20, at);
+            statement.setTimestamp(21, at);
         });
 
         jdbc.update(DELETE_REASONS, date);

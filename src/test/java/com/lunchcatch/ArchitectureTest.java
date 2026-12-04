@@ -285,10 +285,7 @@ class ArchitectureTest {
             })
             .allowEmptyShould(true);
 
-    /*
-     * 규칙 4. analytics.query의 배치 지표 조회는 집계 테이블만 읽는다.
-     * 이벤트 로그 기반 캠페인 성과는 로그를 소유한 analytics.event에서 처리한다.
-     */
+    // 규칙 4. analytics.query의 배치 지표 조회는 집계 테이블만 읽는다
     @ArchTest
     static final ArchRule 분석_조회는_집계만_읽는다 =
             noClasses().that().resideInAPackage("..analytics.query..")

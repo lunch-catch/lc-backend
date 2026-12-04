@@ -1,7 +1,7 @@
-package com.lunchcatch.analytics.event.controller;
+package com.lunchcatch.analytics.query.controller;
 
-import com.lunchcatch.analytics.event.dto.CampaignFunnelResponse;
-import com.lunchcatch.analytics.event.service.CampaignFunnelService;
+import com.lunchcatch.analytics.query.dto.CampaignFunnelResponse;
+import com.lunchcatch.analytics.query.service.CampaignFunnelQueryService;
 import com.lunchcatch.auth.CustomUserDetails;
 import com.lunchcatch.global.response.ResponseEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,23 +18,24 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Tag(name = "점주 캠페인 분석", description = "이벤트 로그에 기록된 캠페인 성과를 조회합니다.")
+@Tag(name = "점주 캠페인 분석", description = "일별 집계가 확정한 캠페인 성과를 조회합니다.")
 public class CampaignFunnelController {
 
-    private final CampaignFunnelService service;
+    private final CampaignFunnelQueryService service;
 
-    public CampaignFunnelController(CampaignFunnelService service) {
+    public CampaignFunnelController(CampaignFunnelQueryService service) {
         this.service = service;
     }
 
     @GetMapping("/v1/owner/campaigns/{campaignId}/analytics/funnel")
-    @Operation(summary = "캠페인 성과 조회", description = "요청 시 이벤트 로그를 집계합니다. 최대 31일이며 "
-            + "같은 기간의 발생 건수로 비율을 계산합니다. 이벤트 기록은 지연되거나 누락될 수 있습니다.")
+    @Operation(summary = "캠페인 성과 조회", description = "확정된 일별 캠페인 리포트를 합산합니다. 최대 31일이며 "
+            + "일별 집계가 끝난 마지막 영업일까지 세고 실제로 센 범위를 돌려줍니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "400", description = "요청 형식 오류 또는 ANALYTICS-001: 조회 기간 오류"),
+            @ApiResponse(responseCode = "400", description = "요청 형식 오류 또는 ANALYTICS-001: 조회 기간 오류. "
+                    + "기간 안에 집계가 끝난 영업일이 없어도 같습니다."),
             @ApiResponse(responseCode = "401", description = "인증 필요"),
-            @ApiResponse(responseCode = "403", description = "점주 권한이 없거나 본인 소유가 아닌 캠페인입니다. 없는 캠페인도 같습니다.")
+            @ApiResponse(responseCode = "403", description = "점주 권한이 없거나 기간의 리포트가 다른 점주의 것입니다.")
     })
     public ResponseEnvelope<CampaignFunnelResponse> funnel(
             @AuthenticationPrincipal CustomUserDetails user,
