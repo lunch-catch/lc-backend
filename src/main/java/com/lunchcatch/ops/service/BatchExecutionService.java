@@ -215,9 +215,13 @@ public class BatchExecutionService {
     /*
      * 돌다 만 행이라고 적어 둔다(#1510). DB 가 끊겨 실패도 재실행도 기록하지 못한 쪽이 부른다.
      * 여기서는 DB 에 쓰지 않는다. 방금 쓰지 못한 DB 라 같은 이유로 실패한다.
+     *
+     * 함께 받은 행은 잠근 채 한 번에 적는다. 적는 도중에 생존 신호가 읽으면 묶음 행만 내놓고 단계 행은 남긴다.
      */
     public void abandon(Collection<String> jobNames, LocalDate businessDate) {
-        jobNames.forEach(jobName -> abandoned.add(new ExecutionKey(jobName, businessDate)));
+        synchronized (abandoned) {
+            jobNames.forEach(jobName -> abandoned.add(new ExecutionKey(jobName, businessDate)));
+        }
     }
 
     /*
@@ -226,7 +230,11 @@ public class BatchExecutionService {
      * 쓰지 못하면 적어 둔 것을 지우지 않아 다음 신호가 다시 한다. 이미 닫혔거나 남의 것이면 0건이다.
      */
     public void releaseAbandoned() {
-        abandoned.stream().collect(Collectors.groupingBy(ExecutionKey::businessDate)).forEach((date, keys) -> {
+        List<ExecutionKey> noted;
+        synchronized (abandoned) {
+            noted = List.copyOf(abandoned);
+        }
+        noted.stream().collect(Collectors.groupingBy(ExecutionKey::businessDate)).forEach((date, keys) -> {
             List<String> jobNames = keys.stream().map(ExecutionKey::jobName).toList();
             int released = logs.release(jobNames, date, ownerId, ABANDONED_OWNER, now());
             keys.forEach(abandoned::remove);

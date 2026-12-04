@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 
+import com.lunchcatch.ops.entity.BatchExecutionLog;
 import com.lunchcatch.ops.job.DailyJobScheduler;
 import com.lunchcatch.ops.repository.BatchExecutionLogRepository;
 import com.lunchcatch.ops.scheduler.BatchAlert;
@@ -23,13 +24,21 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /*
  * 단계가 실패하는 순간 DB 가 끊겨 실패도 재실행도 기록하지 못한 묶음이 DB 가 돌아온 뒤 다시 도는지 본다(#1510).
@@ -53,6 +62,9 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private final List<String> ran = new ArrayList<>();
     private boolean disconnected;
@@ -117,6 +129,35 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
         assertThat(statusOf(BUNDLE)).isEqualTo("RUNNING");
         assertThat(ownerOf(BUNDLE)).isEqualTo("batch-1");
         assertThat(ran).isEmpty();
+    }
+
+    /*
+     * 묶음 행과 단계 행이 서로 다른 서버로 갈리면 묶음을 가진 서버가 단계를 시작하지 못해 묶음이 FAILED 가 된다.
+     * 이어받기의 트랜잭션은 빈의 프록시가 걸어서, 직접 만든 서비스에는 여기서 같은 범위로 건다.
+     */
+    @RepeatedTest(20)
+    @DisplayName("두 서버가 같은 순간에 집어도 묶음과 단계를 한 서버가 함께 가진다")
+    void 동시에_집어도_갈리지_않는다() throws Exception {
+        for (String jobName : List.of(BUNDLE, SECOND)) {
+            realLogs.saveAndFlush(
+                    BatchExecutionLog.running(jobName, today, BatchExecutionService.ABANDONED_OWNER));
+        }
+        CountDownLatch gate = new CountDownLatch(1);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<Integer> left = pool.submit(() -> takeOverAfter(gate, new Server("batch-1")));
+            Future<Integer> right = pool.submit(() -> takeOverAfter(gate, new Server("batch-2")));
+            gate.countDown();
+
+            assertThat(List.of(left.get(20, TimeUnit.SECONDS), right.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(2, 0);
+        }
+        assertThat(ownerOf(BUNDLE)).isEqualTo(ownerOf(SECOND));
+    }
+
+    private int takeOverAfter(CountDownLatch gate, Server server) throws InterruptedException {
+        gate.await();
+        return new TransactionTemplate(transactionManager).execute(status -> server.executions.takeOverStale().size());
     }
 
     private String statusOf(String jobName) {
