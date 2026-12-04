@@ -3,8 +3,10 @@ package com.launchcatch.ops.job;
 import com.launchcatch.ops.entity.BatchExecutionLog;
 import com.launchcatch.ops.scheduler.BatchJobRegistry;
 import com.launchcatch.ops.scheduler.BatchJobRegistry.Kind;
+import com.launchcatch.ops.service.BatchExecutionMetrics;
 import com.launchcatch.ops.service.BatchExecutionService;
 import com.launchcatch.ops.service.BatchJobRunner;
+import com.launchcatch.ops.service.DailyBundleMetrics;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -29,11 +31,16 @@ public class DailyJobScheduler {
     private final BatchJobRunner runner;
     private final BatchJobRegistry registry;
     private final BatchExecutionService executions;
+    private final DailyBundleMetrics bundleMetrics;
+    private final BatchExecutionMetrics executionMetrics;
 
-    public DailyJobScheduler(BatchJobRunner runner, BatchJobRegistry registry, BatchExecutionService executions) {
+    public DailyJobScheduler(BatchJobRunner runner, BatchJobRegistry registry, BatchExecutionService executions,
+                             DailyBundleMetrics bundleMetrics, BatchExecutionMetrics executionMetrics) {
         this.runner = runner;
         this.registry = registry;
         this.executions = executions;
+        this.bundleMetrics = bundleMetrics;
+        this.executionMetrics = executionMetrics;
     }
 
     /*
@@ -54,10 +61,14 @@ public class DailyJobScheduler {
      * 생존 신호다. 이 메서드가 묶음과 같은 스레드를 쓰면 묶음이 도는 동안 한 번도 못 돈다.
      * 그러면 멀쩡히 일하는 서버의 행이 2분 뒤 멈춘 것으로 보여 다른 서버가 빼앗는다.
      * 그래서 application-batch.yml 이 스케줄러 스레드 풀을 1보다 크게 둔다.
+     *
+     * 묶음과 묶음 밖 작업의 실패 지표도 여기서 새로 읽는다(#1505, #1530). 읽기가 실패해도 점유를 잃지 않게 신호를 먼저 보낸다.
      */
     @Scheduled(fixedDelayString = "${launchcatch.batch.heartbeat:30s}")
     public void sendHeartbeat() {
         executions.renewOwned();
+        bundleMetrics.refresh();
+        executionMetrics.refresh();
     }
 
     /*
