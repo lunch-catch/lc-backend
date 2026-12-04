@@ -289,7 +289,7 @@
 | B-134 | 계획 없는 대상 건너뜀 | 60 단계 | FundingJudgementService | - | 대상인데 D 계획 없음(예약 뒤 대상 됨) | BILLING_FUNDING_JUDGE_SKIPPED reason=NO_PLAN, 판정 없음 | D |
 | B-135 | PAUSED(OWNER) 판정 제외 | 60 단계 isJudged | FundingJudgementService | - | PAUSED(OWNER) | 판정 대상 아님, 점주 재개 때 별도 판단 | D |
 | B-136 | 판정 재실행 멱등 | 60 단계 재실행 | CampaignStatusService(*FromFunding) | - | 이미 판정 반영됨 | 같은 판정 재전송해도 결과 동일, 캠페인별 트랜잭션이라 앞 판정 유지 | 같은 D |
-| B-137 | 충전 직후 재개 | fixedDelay PT1M, 재예약 대기 행 선점 | RechargeReservationWorker -> RechargeReservationService.reserve | - | PAUSED(NO_POINTS), 기간 내, D 계획 있음, 충전 후 잔액, 재예약 대기 행 PENDING | RECHARGE_RESERVE 원장(delta), 계획 daily_budget 증가, newReserved >= unit_price 면 RESUME(cause=RECHARGE) -> ACTIVE, store_campaign_summary(D) ACTIVE, 대기 행 DONE. 가게가 요약을 거부하면 예약까지 되돌리고 대기 행은 다시 시도 | D 중 아무 때나(시각 제한 없음), 충전 뒤 1분 주기 |
+| B-137 | 충전 직후 재개 | fixedDelay PT1M, 재예약 대기 행 선점 | RechargeReservationWorker -> RechargeReservationService.reserve | - | PAUSED(NO_POINTS), 기간 내, D 계획 있음, 충전 후 잔액, 재예약 대기 행 PENDING | RECHARGE_RESERVE 원장(delta), 계획 daily_budget 증가, newReserved >= unit_price 면 RESUME(cause=RECHARGE) -> ACTIVE, store_campaign_summary(D) ACTIVE, 대기 행 DONE. 가게가 요약을 거부하면 B-131 처럼 그 캠페인만 건너뛰고(예약은 남음) 같은 점주의 다른 캠페인은 켜며 대기 행 DONE | D 중 아무 때나(시각 제한 없음), 충전 뒤 1분 주기 |
 | B-138 | 충전했으나 여전히 부족 | 충전 커밋 후 | RechargeReservationService | - | newReserved < unit_price | 예약액만 늘리고 PAUSED(NO_POINTS) 유지 | D |
 | B-139 | 충전 시 계획 없음 | 충전 커밋 후 | RechargeReservationService | - | 00:00 예약 전 또는 계획 없는 캠페인 | 건너뜀, 다음 00:00 예약이 충전 잔액으로 배분 | D |
 | B-140 | 같은 대기 행 재처리 | 선점 만료 뒤 같은 행 재선점 | insertRechargeReserveIfAbsent | - | 같은 paymentId RECHARGE_RESERVE 존재 | 0건 삽입, 잔액 다시 빼지 않음 | D |

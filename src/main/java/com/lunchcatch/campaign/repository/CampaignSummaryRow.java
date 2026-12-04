@@ -22,11 +22,12 @@ public record CampaignSummaryRow(
         LocalTime usableEndTime
 ) {
 
-    public static CampaignSummaryRow from(Campaign campaign) {
+    // 상태를 바꾸기 전에 바뀔 상태로 요약을 쓰는 자리가 있어 상태를 따로 받는다(#1524).
+    public static CampaignSummaryRow from(Campaign campaign, CampaignStatus status) {
         return new CampaignSummaryRow(
                 campaign.getStoreId(),
                 campaign.getId(),
-                campaign.getStatus(),
+                status,
                 campaign.getDiscountTargetType(),
                 campaign.getDiscountType(),
                 campaign.getDiscountValue(),

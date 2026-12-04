@@ -83,16 +83,16 @@ class CampaignFundingUpdaterImplTest {
     }
 
     @Test
-    @DisplayName("충전 재예약에서 가게가 요약을 거부하면 예외를 올려 예약까지 함께 되돌린다")
-    void 충전_재예약은_요약이_거부되면_예외를_올린다() {
+    @DisplayName("충전 재예약에서도 가게가 요약을 거부한 캠페인은 건너뛰어 같은 점주의 다른 캠페인이 켜진다")
+    void 충전_재예약도_요약이_거부된_캠페인을_건너뛴다() {
         rejectSummary();
 
-        assertThatThrownBy(() -> updater.applyFundingJudgement(judgement(Judgement.RESUME, Cause.RECHARGE)))
-                .isInstanceOf(StoreSummaryRejectedException.class);
+        assertThatCode(() -> updater.applyFundingJudgement(judgement(Judgement.RESUME, Cause.RECHARGE)))
+                .doesNotThrowAnyException();
     }
 
     @Test
-    @DisplayName("요약 거부가 아닌 예외는 00:00 판정에서도 올린다")
+    @DisplayName("요약 거부가 아닌 예외는 올린다")
     void 요약_거부가_아닌_예외는_올린다() {
         doThrow(new IllegalArgumentException("campaign not found: 1"))
                 .when(campaignStatusService).pauseFromFunding(anyLong(), any(), anyString());

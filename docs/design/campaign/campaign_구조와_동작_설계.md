@@ -194,14 +194,14 @@ sequenceDiagram
         CSS-->>CFI: 조용히 무시(예외 없음)
     else 받는 자리다
         CSS->>CR: 상태 변경 저장, CampaignStatusLog 기록
-        CSS->>CSS: StoreCampaignSummaryUpdater 로 그날 가게 요약 갱신
+        CSS->>CSS: StoreCampaignSummaryUpdater 로 그날 가게 요약 갱신 (다시 켤 때는 상태 변경보다 먼저)
         CSS->>CSS: CampaignStatusChangedEvent 발행
     end
 ```
 
 | 실패 지점 | 남는 상태 | 다시 요청하면 |
 |---|---|---|
-| 가게가 요약을 거부 | 상태와 요약이 함께 되돌아간다. 00:00 판정은 건너뛰고 충전 재예약은 실패한다([장애 처리 설계](./campaign_장애_처리_설계.md)) | 데이터를 고칠 때까지 같은 결과 |
+| 가게가 요약을 거부 | 캠페인은 판정 전 상태로 남고 요약도 쓰지 않는다. 00:00 판정과 충전 재예약 모두 그 캠페인만 건너뛴다([장애 처리 설계](./campaign_장애_처리_설계.md)) | 데이터를 고칠 때까지 같은 결과 |
 | 잠금 대기 중 billing 쪽 트랜잭션 타임아웃 | campaign 상태는 그대로, billing만 실패 | billing이 재시도. 같은 판정이라 멱등하게 같은 결과 |
 | 저장 뒤 이벤트 발행 전 프로세스 종료 | 상태는 바뀌었는데 이벤트가 유실될 수 있다 | 이 문서 범위 밖(커밋 뒤 이벤트 처리는 [장애 처리 설계](./campaign_장애_처리_설계.md)) |
 
