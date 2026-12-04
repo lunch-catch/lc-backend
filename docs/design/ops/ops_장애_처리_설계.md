@@ -9,7 +9,7 @@
 | DB(MySQL) | `batch_execution_log`, `audit_log`의 모든 읽기·쓰기, `platform_setting`의 읽기 | 기본(오류로 올린다 / 트랜잭션을 되돌린다). 배치가 실행 상태를 기록하지 못했을 때는 벗어났다. 아래(#1510) |
 | 배치 서버의 이어받기(`DailyJobScheduler.takeOverStale`, 1분마다) | 수동 재실행의 실제 재개(#1231) | 벗어났다. 아래 |
 | 업무 도메인이 등록한 작업(`DailyJob`, `StandaloneJob`) | 00:00 묶음의 단계와 묶음 밖 작업의 실행 | 기본(일시적 실패만 자동 재실행한다). 묶음은 앞 단계가 실패하면 뒤 단계를 돌지 않고 `FAILED`로 닫는다 |
-| 관리자 알림(`BatchAlert`) | 작업의 실패와 이어받기를 알린다 | 지금은 로그만 남긴다(`LoggingBatchAlert`). 묶음의 실패는 게이지 `batch_daily_bundle_failed`와 그 경보가 알린다 |
+| 관리자 알림(`BatchAlert`) | 작업의 실패와 이어받기를 알린다 | 지금은 로그만 남긴다(`LoggingBatchAlert`). 묶음의 실패는 게이지 `batch_daily_bundle_failed`와 그 경보가 알린다. 묶음 밖 작업의 실패는 게이지 `batch_execution_failed`로 낸다(#1530) |
 
 ## 벗어난 것
 

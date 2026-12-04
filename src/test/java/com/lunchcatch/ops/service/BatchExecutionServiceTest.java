@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -112,6 +113,15 @@ class BatchExecutionServiceTest {
         when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.empty());
 
         assertThat(service.isFailed(JOB, DATE)).isFalse();
+    }
+
+    @Test
+    @DisplayName("가장 최근 실행이 실패한 작업의 이름을 돌려준다")
+    void 최근_실행이_실패한_작업() {
+        List<String> jobNames = List.of(JOB, "COUPON_PREPARE");
+        when(logs.findLatestFailedJobNames(jobNames)).thenReturn(Set.of(JOB));
+
+        assertThat(service.findLatestFailed(jobNames)).containsExactly(JOB);
     }
 
     @ParameterizedTest

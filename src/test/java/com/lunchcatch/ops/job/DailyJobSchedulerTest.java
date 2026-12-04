@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.lunchcatch.ops.entity.BatchExecutionLog;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry.Kind;
+import com.lunchcatch.ops.service.BatchExecutionMetrics;
 import com.lunchcatch.ops.service.BatchExecutionService;
 import com.lunchcatch.ops.service.BatchJobRunner;
 import com.lunchcatch.ops.service.DailyBundleMetrics;
@@ -50,8 +51,11 @@ class DailyJobSchedulerTest {
     @Mock
     private DailyBundleMetrics bundleMetrics;
 
+    @Mock
+    private BatchExecutionMetrics executionMetrics;
+
     private DailyJobScheduler scheduler() {
-        return new DailyJobScheduler(runner, registry, executions, bundleMetrics);
+        return new DailyJobScheduler(runner, registry, executions, bundleMetrics, executionMetrics);
     }
 
     private BatchExecutionLog row(String jobName, int attemptNo) {
@@ -107,17 +111,28 @@ class DailyJobSchedulerTest {
     }
 
     @Test
-    @DisplayName("생존 신호가 묶음의 실패 지표도 새로 읽는다")
+    @DisplayName("생존 신호가 묶음과 묶음 밖 작업의 실패 지표도 새로 읽는다")
     void 생존_신호가_지표를_새로_읽는다() {
         scheduler().sendHeartbeat();
 
         verify(bundleMetrics).refresh();
+        verify(executionMetrics).refresh();
     }
 
     @Test
     @DisplayName("묶음 상태를 읽지 못해도 생존 신호는 이미 보냈다")
     void 상태_읽기가_실패해도_신호는_보낸다() {
         doThrow(new IllegalStateException("DB 오류")).when(bundleMetrics).refresh();
+
+        assertThatThrownBy(() -> scheduler().sendHeartbeat()).isInstanceOf(IllegalStateException.class);
+
+        verify(executions).renewOwned();
+    }
+
+    @Test
+    @DisplayName("묶음 밖 작업의 이력을 읽지 못해도 생존 신호는 이미 보냈다")
+    void 이력_읽기가_실패해도_신호는_보낸다() {
+        doThrow(new IllegalStateException("DB 오류")).when(executionMetrics).refresh();
 
         assertThatThrownBy(() -> scheduler().sendHeartbeat()).isInstanceOf(IllegalStateException.class);
 
