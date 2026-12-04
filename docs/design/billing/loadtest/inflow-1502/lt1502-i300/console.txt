@@ -1,0 +1,104 @@
+== 20:15:24 reset
+0
+
+member	120000
+batch	FAILED
+
+== 20:19:49 prepare
+00:00 묶음이 끝났다(90초)
+== 20:21:26 run lt1502-i300 rate=30
+precheck 실행 600초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 98.0%
+scenario ebd5369
+window 1796383308360 1796383908722
+hold 1796383608468 1796383908468
+    http_req_duration{api:feed,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:feed,phase:hold,expected_response:true}
+    ✗ 'p(99)<300' p(99)=538.51ms
+    http_req_duration{api:impression,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:impression,phase:hold,expected_response:true}
+    ✓ 'p(99)<500' p(99)=24.47ms
+    http_req_failed{api:feed,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    http_req_failed{api:impression,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=90000
+    ✓ feed 200
+    ✓ impression 202
+    impression_results........................................: 137240 228.71588/s
+    http_req_duration.........................................: avg=9.93ms   p(50)=5.43ms  p(95)=34.43ms  p(99)=72.26ms  max=2.35s   
+    http_req_failed...........................................: 0.00%  0 out of 150964
+    http_reqs.................................................: 150964 251.587468/s
+    iterations................................................: 13724  22.871588/s
+    vus_max...................................................: 200    min=200         max=200
+time="2026-12-04T11:31:48Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+errors
+time="2026-12-04T11:31:48Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 38
+수집 BATCH_SCRAPE_MISSED 0
+WARN: lt1502-i300 의 구간에 지표 수집이 빠진 칸이 있다. 이 회차의 수치는 다른 회차와 견주지 않고, 원인을 본 뒤 다시 돈다
+warnings
+없음
+WARN: docs/design/billing/loadtest/micro_DB_노출_유입_한계_시험_결과.md 에 제목이 '경고 로그' 인 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+scale 2026-12-04T11:31:14.250000+00:00	Launching a new EC2 instance: i-0ca597673df6746c6
+metrics lt1502-i300 window 1796383308360 1796383908722
+hikari_pending_max [({}, 0.0)]
+hikari_active_max [({}, 5.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 0.334)]
+hikari_usage_avg_ms [({}, 18.166)]
+mysql_commit_per_s [({}, 49.585)]
+mysql_insert_per_s [({}, 53.002)]
+mysql_threads_running_max [({}, 18.0)]
+app_cpu_avg [({}, 0.288)]
+app_cpu_max [({}, 0.6)]
+loadgen_cpu_max_pct [({}, 5.091)]
+served_cards_inc [({}, 137029.097)]
+serve_log_failed_inc [({}, 0.0)]
+serve_log_dropped_inc [({}, 0.0)]
+impression_dispatch_backlog_max [({}, 196.0)]
+impression_queue_max [({}, 68.0)]
+impression_dropped_inc [({}, 0.0)]
+impression_write_failed_inc [({}, 0.0)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 0.123)]
+relay_deduct_rows_per_s [({}, 227.444)]
+
+rds_CPUUtilization 14.684336707511987	16.01708489054992	23.46741700243082	20.86734863883243	21.873906304684763	24.793250633586766	31.20776815656439	32.263164902469875	37.50645801043281	40.14348877951114
+rds_CPUCreditBalance 0.11330076666666666	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 1.0998166972171304	3.778295605858855	5.816666666666666	5.56759459909985	5.846976277981958	6.5494942795556295	8.861394415649556	9.028120374938332	9.207636425071803	8.917835671342685
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 5.388145083333334	5.077165416666666
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 0.8650806854100815	2.2196261682242993	2.5688073394495414	2.5662389601733047	2.514571190674438	3.1870515601535123	3.716666666666667	3.6814925870398136	3.8371705038371706	3.481592537064801
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 5.2502044	5.619167783333333
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot lt1502-i300 1796383308360 ~ 1796383908468
+[20:32:39] 1. 터널 13000 -> i-001ff2956d7cdf5c4:3000
+[20:32:41]    열렸다
+[20:32:43] 2. 대시보드 1796383308360 ~ 1796383908468 (12 장, 로컬 브라우저)
+[20:33:09]    lc-overview  1600x1546  529589 바이트  21s
+[20:33:14]    lc-sli  1600x1660  128630 바이트  4s
+[20:33:18]    lc-api  1600x2040  176102 바이트  4s
+[20:33:22]    lc-background  1600x2192  231597 바이트  4s
+[20:33:27]    lc-adserving  1600x2838  245409 바이트  4s
+[20:33:31]    lc-app-jvm  1600x2344  363302 바이트  4s
+[20:33:35]    lc-rdb  1600x1090  121355 바이트  4s
+[20:33:39]    lc-in-memory-db  1600x1166  152137 바이트  4s
+[20:33:43]    lc-external  1600x1432  98902 바이트  4s
+[20:33:48]    lc-hosts  1600x1394  199191 바이트  4s
+[20:33:52]    lc-monitoring  1600x976  193168 바이트  4s
+[20:33:56]    lc-loadtest  1600x1052  134999 바이트  4s
+[20:33:56] 2-1. 트레이스 (0 개를 받았고, 0 이면 기준을 넘은 줄마다 3 개를 고른다)
+traces.txt  0 개  기준을 넘은 것은 있지만 그 트레이스가 없다. 트레이싱을 켰는지 본다
+[20:34:00] 3. /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/inflow-1502/lt1502-i300
+[20:34:00]    성공 13 / 실패 0
+result lt1502-i300 -> /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/micro_DB_노출_유입_한계_시험_결과.md
+committed e994c254 docs/design/billing/loadtest/micro_DB_노출_유입_한계_시험_결과.md /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/inflow-1502/lt1502-i300
+valid lt1502-i300
+== 20:36:05 run rc=0
