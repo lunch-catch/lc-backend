@@ -69,7 +69,7 @@ class BatchExecutionFailedMetricIntegrationTest extends AbstractOpsIntegrationTe
         scheduler.sendHeartbeat();
 
         // 다시 도는 동안도 0 이라 성공으로 닫혔는지 함께 본다
-        assertThat(status(TestStandaloneJobs.COUNTED)).isEqualTo("SUCCESS");
+        assertThat(executionStatus(TestStandaloneJobs.COUNTED)).isEqualTo("SUCCESS");
         assertThat(failed(TestStandaloneJobs.COUNTED)).isZero();
     }
 
@@ -89,7 +89,7 @@ class BatchExecutionFailedMetricIntegrationTest extends AbstractOpsIntegrationTe
         return meters.get("batch_execution_failed").tag("job_name", jobName).gauge().value();
     }
 
-    private String status(String jobName) {
+    private String executionStatus(String jobName) {
         return jdbc.queryForObject("SELECT status FROM batch_execution_log WHERE job_name = ? AND business_date = ?",
                 String.class, jobName, TODAY);
     }
