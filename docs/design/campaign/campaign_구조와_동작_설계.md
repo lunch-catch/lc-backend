@@ -32,7 +32,7 @@ campaign/
 │   ├── CampaignRepository.java
 │   └── CampaignStatusLogRepository.java
 └── service/
-    ├── CampaignStatusService.java        전이 5개 + pauseFromFunding/resumeFromFunding, 로그 기록, 이벤트 발행, pause/resume의 가게 요약 갱신(#468)
+    ├── CampaignStatusService.java        전이 5개 + pauseFromFunding/resumeFromFunding, 로그 기록, 이벤트 발행, ACTIVE/PAUSED/ENDED 전이의 가게 요약 갱신
     ├── CampaignDailyTransitionService.java 00:00 배치의 종료(집행 기간 만료)와 집행 시작(SCHEDULED -> ACTIVE) 전환(#569)
     ├── CampaignStoreSummaryService.java  00:00 배치의 새 영업일 가게 요약 준비(#838)
     ├── CampaignPauseResumeService.java   점주용 중단·재개(#468). 점주 상태·본인 소유를 확인하고 CampaignStatusService에 맡긴다
@@ -73,7 +73,7 @@ campaign/
 | 공개 | analytics | `CampaignStatsQueryService.activeCampaignCount(businessDate)`. `businessDate`가 오늘이거나 미래면 `IllegalArgumentException`(#354 리뷰) | 분석의 일별 집계 배치마다(#354) |
 | 받음(직접 호출) | billing | `CampaignFundingUpdater.applyFundingJudgement` | 정산의 00:00 예산 판정, 충전 직후 재예약 판정 때마다. 이벤트가 아니라 정산의 트랜잭션 안에서 직접 부른다 |
 | 쓰기 | store | `StoreCampaignSummaryUpdater` | `pause`/`resume`은 `#468`이 연결했다. 같은 트랜잭션 안에서 상태 변경, `CampaignStatusLog` 저장 다음에 부른다 |
-| 쓰기(`end`는 `#600`, `activate`는 `#569`가 연결) | store | `StoreCampaignSummaryUpdater` | `activate`/`end`/`pauseFromFunding`/`resumeFromFunding` 때도 호출해야 한다(잔액 부족 중단과 충전 후 재개도 가게 요약에 반영돼야 함, 가게 담당 회신). `pauseFromFunding`/`resumeFromFunding` 두 자리는 각자의 구현 이슈가 이어 붙인다 |
+| 쓰기 | store | `StoreCampaignSummaryUpdater` | 00:00 배치의 `activate`, `pause`, `resume`, `end`, `pauseFromFunding`, `resumeFromFunding` 이 상태를 바꾼 때마다. 00:00 묶음 30 은 `ACTIVE` 만 요약을 만들어, 잔액 부족으로 멈춘 채 날이 바뀐 캠페인은 다시 켤 때 만들지 않으면 그날 가게 상세에 할인이 없다(`#1524`) |
 
 받는 이벤트는 해당 없음.
 
@@ -186,7 +186,7 @@ sequenceDiagram
     participant CSS as CampaignStatusService
     participant CR as CampaignRepository
 
-    Billing->>CFI: applyFundingJudgement(judgement) [billing 트랜잭션 안]
+    Billing->>CFI: applyFundingJudgement(judgement) [충전 재예약은 billing 트랜잭션 안]
     CFI->>CSS: pauseFromFunding / resumeFromFunding
     CSS->>CR: findByIdForUpdate [비관 잠금]
     CSS->>CSS: 지금 상태가 이 판정을 받는 자리인지 확인
@@ -194,12 +194,14 @@ sequenceDiagram
         CSS-->>CFI: 조용히 무시(예외 없음)
     else 받는 자리다
         CSS->>CR: 상태 변경 저장, CampaignStatusLog 기록
+        CSS->>CSS: StoreCampaignSummaryUpdater 로 그날 가게 요약 갱신 (다시 켤 때는 상태 변경보다 먼저)
         CSS->>CSS: CampaignStatusChangedEvent 발행
     end
 ```
 
 | 실패 지점 | 남는 상태 | 다시 요청하면 |
 |---|---|---|
+| 가게가 요약을 거부 | 캠페인은 판정 전 상태로 남고 요약도 쓰지 않는다. 00:00 판정과 충전 재예약 모두 그 캠페인만 건너뛴다([장애 처리 설계](./campaign_장애_처리_설계.md)) | 데이터를 고칠 때까지 같은 결과 |
 | 잠금 대기 중 billing 쪽 트랜잭션 타임아웃 | campaign 상태는 그대로, billing만 실패 | billing이 재시도. 같은 판정이라 멱등하게 같은 결과 |
 | 저장 뒤 이벤트 발행 전 프로세스 종료 | 상태는 바뀌었는데 이벤트가 유실될 수 있다 | 이 문서 범위 밖(커밋 뒤 이벤트 처리는 [장애 처리 설계](./campaign_장애_처리_설계.md)) |
 
@@ -287,7 +289,6 @@ sequenceDiagram
 
 | 미정 항목 | 어디까지 정해졌나 | 막는 것 |
 |---|---|---|
-| `StoreCampaignSummaryUpdater` 호출(`pauseFromFunding`/`resumeFromFunding`) | 전달 필드, 트랜잭션 기준, 호출 지점까지 가게 담당과 확정했다(아래 "가게·분석 확정 사항" 참고). `activate`, `pause`, `resume`, `end` 는 이미 부르고 이 두 자리는 부르지 않는다 | 정산의 잔액 부족 중단과 충전 후 재개를 가게 요약에 반영하려면 이 두 자리에서 부르도록 이어 붙여야 한다 |
 | `newPriorityUntil` | `ad_candidate`에만 컬럼이 있고 `campaign`엔 없다(#156 결정). `CampaignInfo`엔 항상 `null`로 채워 보낸다 | "신규 우선 노출" 계산 규칙 자체가 문서에 없다. campaign에 컬럼을 추가할지부터 정해야 한다 |
 
 **"예약이 있는 PAUSED"의 정확한 의미는 `#198`에서 풀렸다.** billing이 `findServableOn`을 그대로 재사용하기로 해서(3장), 그 의미를 두 곳에서 따로 정의할 일이 없어졌다.

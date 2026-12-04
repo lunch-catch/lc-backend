@@ -85,7 +85,9 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
         for (Long campaignId : campaignIds) {
             jdbc.update("delete from campaign_status_log where campaign_id = ?", campaignId);
             jdbc.update("delete from campaign where campaign_id = ?", campaignId);
+            jdbc.update("delete from store_campaign_summary where campaign_id = ?", campaignId);
         }
+        jdbc.update("delete from store where store_id >= ?", BASE_ID);
         redis.execute((RedisCallback<Object>) connection -> {
             connection.serverCommands().flushAll();
             return null;
@@ -122,6 +124,24 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
         return campaignId;
     }
 
+    // 판정이 캠페인을 멈추거나 켜면 가게 요약을 쓰는데 요약은 가게 행을 가리키는 FK 가 있다
+    private void store(long ownerId, long storeId) {
+        jdbc.update("""
+                insert into store (store_id, owner_id, name, category_code, representative_name, created_at, updated_at)
+                values (?, ?, '요약 시험 가게', 'KOREAN', '대표자', now(6), now(6))
+                """, storeId, ownerId);
+    }
+
+    private List<String> summaryStatuses(long campaignId) {
+        return jdbc.queryForList("""
+                select campaign_status from store_campaign_summary where campaign_id = ? and business_date = ?
+                """, String.class, campaignId, DAY);
+    }
+
+    private String status(long campaignId) {
+        return jdbc.queryForObject("select status from campaign where campaign_id = ?", String.class, campaignId);
+    }
+
     private void runAllSteps() {
         reservationJob.run(DAY);
         judgementJob.run(DAY);
@@ -151,6 +171,7 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
         long ownerB = BASE_ID + 2;
         charge(ownerA, 15000L);
         charge(ownerB, 5L);
+        store(ownerB, BASE_ID + 201);
         long a1 = campaign(ownerA, BASE_ID + 101, "ACTIVE", null, 10000L);
         long a2 = campaign(ownerA, BASE_ID + 102, "ACTIVE", null, 10000L);
         long a3 = campaign(ownerA, BASE_ID + 103, "PAUSED", "OWNER", 3000L);
@@ -175,6 +196,47 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
                 .isEqualTo("ACTIVE");
 
         assertThat(redis.opsForHash().get("billing:day:" + DAY + ":" + a1, "reserved")).isEqualTo("10000");
+    }
+
+    // 00:00 묶음 30 은 ACTIVE 만 요약을 만들어, 60 이 다시 켠 캠페인은 여기서 만들지 않으면 그날 가게 상세에 할인이 없다
+    @Test
+    void 판정이_캠페인을_멈추거나_다시_켜면_그날_가게_요약도_같은_상태가_된다() {
+        long charged = BASE_ID + 1;
+        long poor = BASE_ID + 2;
+        charge(charged, 10000L);
+        charge(poor, 5L);
+        store(charged, BASE_ID + 101);
+        store(poor, BASE_ID + 201);
+        long resumed = campaign(charged, BASE_ID + 101, "PAUSED", "NO_POINTS", 10000L);
+        long paused = campaign(poor, BASE_ID + 201, "ACTIVE", null, 3000L);
+
+        runAllSteps();
+
+        assertThat(status(resumed)).isEqualTo("ACTIVE");
+        assertThat(summaryStatuses(resumed)).containsExactly("ACTIVE");
+        assertThat(status(paused)).isEqualTo("PAUSED");
+        assertThat(summaryStatuses(paused)).containsExactly("PAUSED");
+    }
+
+    @Test
+    void 가게가_요약을_거부한_캠페인은_판정_전_상태로_남고_다음_캠페인의_판정은_이어진다() {
+        long brokenOwner = BASE_ID + 1;
+        long healthyOwner = BASE_ID + 2;
+        charge(brokenOwner, 10000L);
+        charge(healthyOwner, 10000L);
+        store(brokenOwner, BASE_ID + 101);
+        store(healthyOwner, BASE_ID + 201);
+        long broken = campaign(brokenOwner, BASE_ID + 101, "PAUSED", "NO_POINTS", 10000L);
+        long healthy = campaign(healthyOwner, BASE_ID + 201, "PAUSED", "NO_POINTS", 10000L);
+        jdbc.update("update campaign set discount_target_type = 'MENU', target_menu_id = ? where campaign_id = ?",
+                Long.MAX_VALUE, broken);
+
+        runAllSteps();
+
+        assertThat(status(broken)).isEqualTo("PAUSED");
+        assertThat(summaryStatuses(broken)).isEmpty();
+        assertThat(status(healthy)).isEqualTo("ACTIVE");
+        assertThat(summaryStatuses(healthy)).containsExactly("ACTIVE");
     }
 
     @Test
