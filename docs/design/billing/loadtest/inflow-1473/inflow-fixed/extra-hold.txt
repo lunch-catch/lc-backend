@@ -1,0 +1,72 @@
+== hold 1796270859924 1796271459924
+== extra
+funnel_recorded [({}, 220923.077)]
+funnel_duplicate [({}, 0.0)]
+funnel_rejected [({}, 0.0)]
+funnel_failed [({}, 0.0)]
+relay_published_total [({}, 36923.077)]
+relay_published_per_s [({}, 61.538)]
+relay_delay_p99_s [({}, 533.263)]
+relay_backlog_max [({}, 173890.0)]
+impression_dispatch_backlog_max [({}, 342280.0)]
+impression_dropped_inc [({}, 352491.528)]
+impression_requests [({}, 599262.564)]
+row_lock_waits [({}, 1.026)]
+row_lock_time_ms [({}, 15.385)]
+loadgen_cpu_max_pct_same_sample [({}, 13.952)]
+loadgen_samples [({}, 40.0)]
+
+rds_EBSByteBalance% 79.5 65.5 
+rds_CPUCreditBalance 0.0 0.0 
+rds_CPUSurplusCreditBalance 7.2706198 10.913137833333334 
+rds_CPUUtilization 48.67529266789895 46.675884126534626 48.84423956976317 47.030649748050095 45.476515883862795 42.608188109730676 44.17767706892817 47.521005601493734 48.09875141884222 44.417277913610434 
+rds_FreeableMemory 87187456.0 88080384.0 80781312.0 77385728.0 80629760.0 81981440.0 84656128.0 82481152.0 
+== warnings ANALYTICS_
+없음
+
+== warnings BILLING_
+없음
+
+== warnings ADSERVING_
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED - 28
+ERROR ADSERVING_FEED_SERVE_LOG_WRITE_FAILED - 1
+
+== digest
++----------------------------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+| q                                                                                                              | n     | lock_s | total_s | avg_ms |
++----------------------------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+| SELECT `m1_0` . `member_id` , `m1_0` . `created_at` , `m1_0` . `last_login_at` , `m1_0` . `location_opt_in` ,  | 75539 |    9.6 |   740.2 |    9.8 |
+| UPDATE `ad_candidate` SET `reserved_amount` = ? , `unit_price` = ? , `updated_at` = ? WHERE `business_date` =  |  3977 |    2.4 |   244.1 |   61.4 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campaign_id` , `store_id`  |  2623 |      2 |  1628.6 |  620.9 |
+| SELECT `mp1_0` . `member_profile_id` , `mp1_0` . `age_group` , `mp1_0` . `created_at` , `mp1_0` . `gender` , ` | 75565 |    1.5 |   443.4 |    5.9 |
+| SELECT `ac1_0` . `business_date` , `ac1_0` . `campaign_id` , `ac1_0` . `campaign_created_at` , `ac1_0` . `camp |   525 |    0.8 |    60.7 |  115.5 |
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , `store_id` , `serve |  2656 |    0.7 |  2704.6 | 1018.3 |
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` , `campaign_id` , `sto | 11426 |    0.4 |  2819.3 |  246.7 |
+| UPDATE `batch_execution_log` `bel1_0` SET `updated_at` = ? WHERE `bel1_0` . `owner_id` = ? AND `bel1_0` . `sta |    86 |    0.3 |    11.8 |  137.3 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `lng_rounded` , `creat |  2538 |    0.2 |    73.2 |   28.9 |
+| SELECT * FROM `recharge_reservation_outbox` WHERE STATUS = ? AND `next_retry_at` <= ? ORDER BY `next_retry_at` |    42 |    0.2 |     9.2 |  219.8 |
+| SELECT `r` . `OBJECT_NAME` , `r` . `INDEX_NAME` , `r` . `LOCK_MODE` , `b` . `LOCK_MODE` FROM `performance_sche |   186 |    0.2 |    19.3 |  103.9 |
+| SELECT `serve_id` , `member_id` , `campaign_id` , `business_date` , `created_at` FROM `impression_log` WHERE ` |   637 |    0.2 |      30 |   47.1 |
+| INSERT INTO `deduction_result` ( `serve_id` , `campaign_id` , `owner_id` , `business_date` , `billing_status`  |   556 |    0.2 |   317.2 |  570.5 |
+| SELECT `ff1_0` . `member_id` , `ff1_0` . `sort_type` FROM `feed_filter` `ff1_0` WHERE `ff1_0` . `member_id` =  |  9998 |    0.1 |     8.4 |    0.8 |
+| SELECT `bdp1_0` . `budget_daily_plan_id` , `bdp1_0` . `business_date` , `bdp1_0` . `campaign_id` , `bdp1_0` .  |   556 |    0.1 |    17.6 |   31.7 |
++----------------------------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+
+== digest by total
++----------------------------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+| q                                                                                                              | n     | lock_s | total_s | avg_ms |
++----------------------------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` , `campaign_id` , `sto | 11426 |    0.4 |  2819.3 |  246.7 |
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , `store_id` , `serve |  2656 |    0.7 |  2704.6 | 1018.3 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campaign_id` , `store_id`  |  2623 |      2 |  1628.6 |  620.9 |
+| SELECT COALESCE ( SUM ( `created_at` >= ? AND `dispatch_abandoned_at` IS NULL ) , ? ) , MIN ( CASE WHEN `creat |   411 |      0 |     986 | 2399.1 |
+| SELECT `m1_0` . `member_id` , `m1_0` . `created_at` , `m1_0` . `last_login_at` , `m1_0` . `location_opt_in` ,  | 75539 |    9.6 |   740.2 |    9.8 |
+| SELECT `mp1_0` . `member_profile_id` , `mp1_0` . `age_group` , `mp1_0` . `created_at` , `mp1_0` . `gender` , ` | 75565 |    1.5 |   443.4 |    5.9 |
+| INSERT INTO `deduction_result` ( `serve_id` , `campaign_id` , `owner_id` , `business_date` , `billing_status`  |   556 |    0.2 |   317.2 |  570.5 |
+| UPDATE `ad_candidate` SET `reserved_amount` = ? , `unit_price` = ? , `updated_at` = ? WHERE `business_date` =  |  3977 |    2.4 |   244.1 |   61.4 |
+| UPDATE `impression_log` SET `dispatched_at` = ? , `updated_at` = ? WHERE ( `serve_id` , `member_id` ) IN ( (.. |   556 |    0.1 |   199.8 |  359.3 |
+| COMMIT                                                                                                         | 89483 |      0 |   185.2 |    2.1 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `lng_rounded` , `creat |  8905 |    0.1 |   134.1 |   15.1 |
+| ROLLBACK                                                                                                       |    38 |      0 |   119.3 | 3139.9 |
++----------------------------------------------------------------------------------------------------------------+-------+--------+---------+--------+
+

@@ -1,0 +1,29 @@
++--------------------------------------------------------------------------------------------+----+--------+---------+--------+
+| q                                                                                          | n  | lock_s | total_s | avg_ms |
++--------------------------------------------------------------------------------------------+----+--------+---------+--------+
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` ,  | 54 |      0 |    28.1 |    520 |
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , |  5 |      0 |     5.6 |   1123 |
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `l | 53 |      0 |     7.3 |    138 |
+| SELECT @@SESSION . `auto_increment_increment` AS `auto_increment_increment` , @@`character | 12 |      0 |     1.8 |    149 |
+| SET SESSION `time_zone` = ?                                                                | 12 |      0 |     0.8 |     64 |
+| INSERT IGNORE INTO `impression_log` ( `serve_id` , `member_id` , `business_date` , `campai |  2 |      0 |     0.6 |    308 |
+| SET `sql_mode` = ?                                                                         | 12 |      0 |     0.6 |     49 |
+| SET `character_set_results` = ?                                                            | 12 |      0 |     0.5 |     43 |
+| SHOW WARNINGS                                                                              | 12 |      0 |     0.4 |     31 |
+| SELECT `serve_id` , `member_id` , `created_at` FROM `impression_log` WHERE ( `serve_id` ,  |  2 |      0 |     0.2 |    106 |
+| COMMIT                                                                                     |  2 |      0 |     0.2 |     94 |
+| SELECT @@`version_comment` LIMIT ?                                                         |  1 |      0 |     0.1 |     99 |
++--------------------------------------------------------------------------------------------+----+--------+---------+--------+
++--------------------------------------------------------------------------------------------+----+--------+
+| q                                                                                          | n  | lock_s |
++--------------------------------------------------------------------------------------------+----+--------+
+| INSERT IGNORE INTO `feed_visit_daily` ( `business_date` , `member_id` , `lat_rounded` , `l | 53 |      0 |
+| INSERT IGNORE INTO `serve_log` ( `serve_id` , `business_date` , `feed_id` , `member_id` ,  | 54 |      0 |
+| SELECT `serve_id` , `member_id` , `created_at` FROM `impression_log` WHERE ( `serve_id` ,  |  2 |      0 |
+| INSERT IGNORE INTO `event_log` ( `event_id` , `event_type` , `member_id` , `campaign_id` , |  5 |      0 |
+| SELECT DISTINCTROW `event` . `business_date` FROM `member_coupon` `coupon` JOIN `coupon_ev |  2 |      0 |
+| SELECT LEFT ( `DIGEST_TEXT` , ? ) `q` , `COUNT_STAR` `n` , `ROUND` ( `SUM_LOCK_TIME` / ?,  |  1 |      0 |
+| SELECT `page_size` , `buffer_pool_instance` , `pages_used` , `pages_free` , `relocation_op |  1 |      0 |
+| SELECT `page_size` , `compress_ops` , `compress_ops_ok` , `compress_time` , `uncompress_op |  1 |      0 |
++--------------------------------------------------------------------------------------------+----+--------+
+
