@@ -91,4 +91,9 @@ public class AdservingStatsQueryServiceImpl implements AdservingStatsQueryServic
                         r.getTopMembersValidCount()))
                 .toList();
     }
+
+    @Override
+    public List<Long> validImpressionMemberIds(LocalDate businessDate) {
+        return impressionLogRepository.findValidMemberIdsOn(businessDate);
+    }
 }

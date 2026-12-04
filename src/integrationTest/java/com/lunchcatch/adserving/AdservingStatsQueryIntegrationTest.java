@@ -132,6 +132,29 @@ class AdservingStatsQueryIntegrationTest extends AbstractAdservingIntegrationTes
                 new CampaignMemberConcentration(OTHER_CAMPAIGN, 1, 1));
     }
 
+    @Test
+    void 유효_노출을_받은_회원을_한_번씩만_돌려주고_쿠폰_소진_뒤_노출도_넣는다() {
+        valid(CAMPAIGN, 3001L, "ALLOCATION", false, LocalTime.of(10, 5));
+        valid(CAMPAIGN, 3001L, "RELEVANCE", false, LocalTime.of(11, 0));
+        valid(OTHER_CAMPAIGN, 3001L, "ALLOCATION", false, LocalTime.of(12, 0));
+        valid(CAMPAIGN, 3002L, "ALLOCATION", true, LocalTime.of(12, 30));
+        valid(CAMPAIGN, 3003L, "ALLOCATION", false, LocalTime.of(13, 0));
+        invalid(CAMPAIGN, 3003L, "NOT_OWNER", "ALLOCATION", LocalTime.of(13, 1));
+
+        assertThat(adservingStatsQueryService.validImpressionMemberIds(DATE))
+                .containsExactlyInAnyOrder(3001L, 3002L, 3003L);
+    }
+
+    @Test
+    void 무효_노출만_받은_회원과_다른_영업일에만_받은_회원은_돌려주지_않는다() {
+        invalid(CAMPAIGN, 3001L, "NOT_OWNER", "ALLOCATION", LocalTime.of(10, 10));
+        invalid(CAMPAIGN, 3002L, "EXPIRED_OR_UNKNOWN", null, LocalTime.of(11, 0));
+        insertImpression(CAMPAIGN, 3003L, DATE.minusDays(1), "VALID", null, "ALLOCATION", false, LocalTime.of(23, 59));
+        insertImpression(CAMPAIGN, 3004L, DATE.plusDays(1), "VALID", null, "ALLOCATION", false, LocalTime.of(0, 0));
+
+        assertThat(adservingStatsQueryService.validImpressionMemberIds(DATE)).isEmpty();
+    }
+
     // 시와 건수를 번갈아 받아 24칸을 채운다. 받지 않은 시는 0 이다
     private static List<Long> hours(int... hourAndCount) {
         Long[] counts = new Long[24];
