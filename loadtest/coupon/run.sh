@@ -10,8 +10,8 @@
 #   AWS_PROFILE=<프로필> loadtest/coupon/run.sh rows                   발급 결과의 행 수
 #   AWS_PROFILE=<프로필> loadtest/coupon/run.sh switch <sha> [...]       앱과 배치를 그 커밋 이미지로 다시 띄운다. 선택지는 광고 서빙의 switch 와 같다
 #   AWS_PROFILE=<프로필> loadtest/coupon/run.sh dashboard              lc-infra 작업 트리의 쿠폰 대시보드를 모니터링 서버의 그라파나에 넣는다
-#   AWS_PROFILE=<프로필> loadtest/coupon/run.sh version <버전> --sha <sha> --rate 90 --hold 30s --env COUPON_ISSUE_START_TIME=00:10 --env COUPON_ISSUE_END_TIME=23:50 [--from measure|diag]
-#                      버전 하나를 API 서버 대수 고정, switch, 측정 3회까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다
+#   AWS_PROFILE=<프로필> loadtest/coupon/run.sh version <버전> --sha <sha> --rate 90 --hold 30s --env COUPON_ISSUE_START_TIME=00:10 --env COUPON_ISSUE_END_TIME=23:50 [--from measure|diag] [--runs 측정 회차 수]
+#                      버전 하나를 API 서버 대수 고정, switch, 측정 1회(--runs 로 3회까지 늘린다)까지 돌고 멈춘다. 회차마다 reset, prepare 를 먼저 부른다
 #
 # version 에는 --rate 와 --hold 를 꼭 준다. 주지 않으면 공통의 기본값(100, 5m)이 넘어와 유지 구간이 몰림(약 30초)보다 길어져 무효가 된다.
 # 발급 시간은 기본이 11:00 ~ 14:00 이다. 하루 중 언제든 재도록 --env 로 넓힌다. 큐 준비가 오픈 5분 전이라 시작을 00:10 보다 당기지 않는다.
@@ -97,7 +97,7 @@ select 'wishlist', count(*) from wishlist where member_id >= 30000001;
 select 'batch', job_name, status from batch_execution_log where business_date = '\$D' and job_name like 'COUPON_%';\""
 }
 
-# 측정 3회와 진단은 회차마다 reset 으로 데이터베이스째 다시 만들어 같은 회원 대역을 다시 쓴다
+# 측정과 진단은 회차마다 reset 으로 데이터베이스째 다시 만들어 같은 회원 대역을 다시 쓴다
 version_bands() {
   [ -z "$1$2" ] || die "쿠폰 시험은 --scenario 와 --no-pool 을 받지 않는다"
   RUN_BASES=(30000001 30000001 30000001); DIAG_BASE=30000001

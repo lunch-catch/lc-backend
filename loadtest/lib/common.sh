@@ -682,7 +682,7 @@ record_warnings() {
 #
 #
 # 버전 하나를 명령 하나로 돈다(#1306). 순서는 README 의 회차 순서다.
-#   측정(--from measure, 기본): switch(트레이싱을 붙임) -> 측정 3회(회차마다 API 서버 2대에서 시작) -> 멈춤
+#   측정(--from measure, 기본): switch(트레이싱을 붙임) -> 측정 1회(--runs 로 늘린다, 회차마다 API 서버 2대에서 시작) -> 멈춤
 #   진단(--from diag): 프로파일링을 붙인 진단 회차 하나 -> 멈춤
 # 측정 회차와 진단 회차는 회차마다 reset -> prepare -> run 이다. run 은 램프업으로 데운 뒤 유지 구간을 잰다(#1361).
 # 앞 회차가 남긴 데이터와 데워진 상태가 다음 회차로 넘어가지 않아 회차끼리 같은 조건에서 시작한다.
@@ -690,7 +690,7 @@ record_warnings() {
 # 회차마다의 지표, 캡처, 무효 판정은 도메인의 run 이 after_run 으로 한다(#1305). 무효(3)나 캡처 실패(4)면 그 자리에서 멈춘다.
 #
 # 도메인의 run.sh 가 정하는 것
-#   version_bands <시나리오> <풀 끔이면 1>  RUN_BASES(측정 3회), DIAG_BASE 를 정한다. 회원 대역은 도메인의 부하 시험 문서가 갖는다
+#   version_bands <시나리오> <풀 끔이면 1>  RUN_BASES(측정 회차마다 하나, 원소 수가 --runs 의 상한), DIAG_BASE 를 정한다. 회원 대역은 도메인의 부하 시험 문서가 갖는다
 #   PREPARE_STEP                           1 이면 reset 뒤에 prepare 를 부른다
 #   version_dir <버전 이름> <시나리오>      결과 문서 옆의 버전 폴더(저장소 기준 경로)를 출력한다. 회차 폴더와 결과 문서의 그림이 그 아래에 남는다(#1326)
 #
@@ -800,9 +800,11 @@ fresh_run() {
 run_version() {
   local self="$1" name="$2"; shift 2
   local sha="" from=measure scenario="" nopool="" rate="" hold="" servers="" switch_args=() scen_args=() i rc base
-  local baseline="" baseline_sha="" fixed=()
+  local baseline="" baseline_sha="" fixed=() runs=1
   while [ $# -gt 0 ]; do
     case "$1" in
+      # 측정 회차 수다(#1542). 기본은 1회다. 더 재는 경우는 README 의 회차 순서 절이 갖는다
+      --runs) runs="${2:?--runs 뒤에 측정 회차 수를 준다}"; shift 2 ;;
       --sha) sha="${2:?--sha 뒤에 이미지 커밋을 준다}"; shift 2 ;;
       # 견줄 앞 버전과 그 커밋, 이 버전에서 고친 함수다(#1343). 계획 실행기는 같은 시나리오의 바로 앞 줄을 준다
       --baseline) baseline="${2:?--baseline 뒤에 앞 버전 이름을 준다}"; shift 2 ;;
@@ -830,6 +832,7 @@ run_version() {
     start_app_count
   fi
   version_bands "$scenario" "$nopool"
+  [[ "$runs" =~ ^[1-9][0-9]*$ ]] && [ "$runs" -le "${#RUN_BASES[@]}" ] || die "--runs 는 1 부터 ${#RUN_BASES[@]} 까지다"
   #
   # 멈출 때 출력하는 이어서 할 명령이다. 그대로 복사해 부를 수 있게 인자마다 셸 인용을 붙이고(공백이 든 --app-env 값 등),
   # 부하 시험 환경이면 명령 앞에만 준 AWS_PROFILE 도 붙인다. 접근 키는 붙이지 않는다.
@@ -843,6 +846,7 @@ run_version() {
   [ -z "$rate" ] || again_args+=(--rate "$rate")
   [ -z "$hold" ] || again_args+=(--hold "$hold")
   [ -z "$servers" ] || again_args+=(--servers "$servers")
+  [ "$runs" -eq 1 ] || again_args+=(--runs "$runs")
   [ -z "$baseline" ] || again_args+=(--baseline "$baseline")
   [ -z "$baseline_sha" ] || again_args+=(--baseline-sha "$baseline_sha")
   # 고른 고친 함수도 남긴다. 빠지면 다시 돌린 진단 회차의 baseline.json 에 고친 함수가 없다
@@ -874,7 +878,7 @@ run_version() {
         "$self" switch "$sha" --tracing "$name" ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
       fi
       i=0
-      for base in "${RUN_BASES[@]}"; do
+      for base in "${RUN_BASES[@]:0:$runs}"; do
         i=$((i + 1)); rc=0
         fresh_run "$self" "$name-run$i"
         "$self" ${LOCAL:+--local} run "$name-run$i" "$base" ${rate:-100} ${hold:-5m} ${scen_args[@]+"${scen_args[@]}"} || rc=$?
@@ -897,7 +901,7 @@ run_version() {
           echo "WARN: 고친 함수 후보를 뽑지 못했다. $baseline_sha 와 $sha 가 이 저장소에 있는지 본다(git fetch --tags)" >&2
         fi
       fi
-      echo "STOP measure-done $name. 측정 3회가 끝났다. 위의 회차마다 valid, metrics, scrape gaps, 캡처 폴더를 보고 진단 회차를 돌릴지 정한다"
+      echo "STOP measure-done $name. 측정 ${runs}회가 끝났다. 위의 회차마다 valid, metrics, scrape gaps, 캡처 폴더를 보고 진단 회차를 돌릴지 정한다"
       echo "next 진단을 돌리려면: $again --from diag"
       # 후보는 앞 버전과 이 버전 사이의 develop 작업이 많으면 수십 개가 된다. 명령에 붙이지 않고 고른 것만 넘긴다
       [ ! -s "$cand" ] \
@@ -1673,7 +1677,7 @@ def parse(lines):
     return out
 
 def kind(name):
-    # 3회 묶음과 CloudWatch 의 여러 값을 하나로 줄이는 법이다. 크레딧과 최소는 가장 작은 값, 최대와 건수는 가장 큰 값, 나머지는 평균이다
+    # 회차 묶음과 CloudWatch 의 여러 값을 하나로 줄이는 법이다. 크레딧과 최소는 가장 작은 값, 최대와 건수는 가장 큰 값, 나머지는 평균이다
     if 'Credit' in name or name.endswith('_min'):
         return 'min'
     if name.endswith(('_max', '_inc', '_max_pct')) or 'Exceeded' in name or 'CPUUtilization' in name:
@@ -1897,7 +1901,8 @@ def render(doc, version_dir):
     version = re.sub(r'-run\d+$', '', runs[0]['name']) if runs else tag
     out = ['<!-- result:%s -->' % tag, '### %s' % version, '']
     out.append('`run` 이 회차마다 적는다(#1326). 유지 구간만 센다. 지연은 k6 가 본 성공한 요청의 p99 로, 오류는 k6 가 본 실패율로 판정한다(#1449). 분위수는 같은 uri 의 메서드를 합쳐 센다.')
-    out.append('3회 묶음은 핵심 수치와 상세의 평균, 시간, 초당 값은 평균이고, 이름이 `_max`, `_inc`(건수)로 끝나거나 CPU 최대, 허용량 초과인 값은 가장 큰 값, 크레딧과 `_min` 은 가장 작은 값이다.')
+    if len(runs) > 1:
+        out.append('%d회 묶음은 핵심 수치와 상세의 평균, 시간, 초당 값은 평균이고, 이름이 `_max`, `_inc`(건수)로 끝나거나 CPU 최대, 허용량 초과인 값은 가장 큰 값, 크레딧과 `_min` 은 가장 작은 값이다.' % len(runs))
     # 판정은 k6 값으로 한다(#1329, #1449). 성공한 요청의 p99 가 지연 판정, 실패율이 오류 판정이다. 실패한 요청의 p99 는 실패가 빠른지(바로 돌아온 5xx) 느린지(시간 초과)를 가른다
     out += ['', '#### 핵심 수치(k6, 유지 구간)', '', '통과 기준은 이 표로 판정한다. 성공 p50 / p95 / p99 는 성공한 요청(상태 200~399)만으로 낸 지연이고, 실패율에는 5xx 와 시간 초과, 앱에 닿기 전의 실패가 모두 든다. 실패 p99 는 판정에 쓰지 않는다.',
             '', '| API(k6 꼬리표) | 회차 | 요청 | 초당 | 성공 p50 / p95 / p99 | 실패 | 실패율 | 실패 p99 |', '|---|---|---|---|---|---|---|---|']
