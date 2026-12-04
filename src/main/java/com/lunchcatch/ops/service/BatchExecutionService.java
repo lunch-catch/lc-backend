@@ -414,6 +414,18 @@ public class BatchExecutionService {
     }
 
     /*
+     * 이미 성공한 묶음 단계를 다시 돌게 FAILED 로 되돌린다(#1544). 앞 단계를 다시 돌리기 전에 실행기가 부른다.
+     * 실행 중으로 바꾸지 않는다. 앞 단계가 다시 실패해 묶음이 멈추면 아무도 돌지 않는 행이 생존 신호로 살아 있게 된다.
+     * 성공하지 않은 단계와 아직 돌지 않은 단계는 건드리지 않는다.
+     */
+    public void requireRerun(List<String> jobNames, LocalDate businessDate) {
+        int reopened = logs.reopenSucceeded(jobNames, businessDate, "앞 단계를 다시 돌려 이 단계도 다시 돌린다", now());
+        if (reopened > 0) {
+            log.info("event=BATCH_STEPS_REOPENED businessDate={} rowCount={}", businessDate, reopened);
+        }
+    }
+
+    /*
      * 관리자의 수동 재실행이다. retry 와 같이 실패한 행만 되돌리되, 소유자를 이 서버가 아니라
      * 요청 표식으로 둔다. 요청을 받은 API 서버는 묶음을 돌리지 않고, 배치 서버의 이어받기가
      * 다음 스캔에 집어 배치 설정의 시간 제한으로 돈다(#1231).
