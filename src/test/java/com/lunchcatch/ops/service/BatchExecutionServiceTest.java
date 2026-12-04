@@ -387,6 +387,20 @@ class BatchExecutionServiceTest {
     }
 
     @Test
+    @DisplayName("이 서버가 다시 돌리려고 되돌린 행은 지금 돌고 있으므로 내놓지 않는다")
+    void 되돌려_다시_도는_행은_내놓지_않는다() {
+        LocalDate otherDate = DATE.minusDays(1);
+        service.abandon(List.of(JOB), DATE);
+        service.abandon(List.of(JOB), otherDate);
+
+        service.retry(JOB, DATE);
+        service.rerun(JOB, otherDate);
+        service.releaseAbandoned();
+
+        verify(logs, never()).release(any(), any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("내놓는 중에는 같은 서버가 그 행을 집지 못해 새로 도는 행을 내놓지 않는다")
     void 내놓는_중에는_집지_못한다() throws InterruptedException {
         when(logs.findByJobNameAndBusinessDate(JOB, DATE))

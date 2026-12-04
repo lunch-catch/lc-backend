@@ -379,6 +379,7 @@ public class BatchExecutionService {
      */
     @Transactional
     public boolean retry(String jobName, LocalDate businessDate) {
+        forgetAbandoned(List.of(new ExecutionKey(jobName, businessDate)));
         return logs.restartFailed(jobName, businessDate, ownerId, now()) == 1;
     }
 
@@ -399,6 +400,7 @@ public class BatchExecutionService {
      */
     @Transactional
     public boolean rerun(String jobName, LocalDate businessDate) {
+        forgetAbandoned(List.of(new ExecutionKey(jobName, businessDate)));
         return logs.restartFinished(jobName, businessDate, ownerId, now()) == 1;
     }
 
