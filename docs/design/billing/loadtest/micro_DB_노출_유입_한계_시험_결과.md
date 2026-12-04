@@ -242,3 +242,6 @@ p99 는 k6 가 본 유지 구간의 성공한 요청 p99 다(위 핵심 수치�
 | lt1502-i150 | - | 없음 | 0 |
 | lt1502-i150 | 수집 | APP_SCRAPE_MISSED | 25 |
 | lt1502-i150 | 수집 | BATCH_SCRAPE_MISSED | 0 |
+| lt1502-i500 | ERROR | ADSERVING_IMPRESSION_WRITE_FAILED | 4 |
+| lt1502-i500 | 수집 | APP_SCRAPE_MISSED | 36 |
+| lt1502-i500 | 수집 | BATCH_SCRAPE_MISSED | 0 |
