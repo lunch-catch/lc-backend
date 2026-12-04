@@ -42,7 +42,7 @@ import org.springframework.stereotype.Component;
  * AdservingStatsQueryService, 발급과 사용은 CouponStatsQueryService 가 캠페인별로 세어 준다. 분석이 캠페인 ID 로 합친다.
  * 소진액은 매출(A-07)과 같은 SpendFormula 로 계산한다.
  *
- * 찜은 계약의 wishCount 가 아니라 event_log 의 wish 로 센다. 퍼널과 같은 이유다.
+ * 찜은 계약의 wishCount 가 아니라 event_log 의 wish 로 센다. 퍼널과 같은 이유다. 패스도 event_log 의 pass 로 센다.
  *
  * 점주와 가게는 CampaignQueryService.findAllById 로 읽어 행에 저장한다(#426). 조회가 다른 도메인을 부르지 않고
  * 이 값으로 소유를 확인하기 때문이다. 찾지 못한 캠페인 ID 는 행을 만들지 않는다. 무효 노출은 요청이 보낸 캠페인 ID 라
@@ -96,6 +96,7 @@ public class CampaignReportStep implements AggregationStep<CampaignReport> {
                 DailyCampaignCouponStats::campaignId);
         Map<Long, long[]> ledger = ledgerByCampaign(sources.ledgerSums(businessDate));
         Map<Long, Long> wishes = eventLog.countWishesByCampaign(businessDate);
+        Map<Long, Long> passes = eventLog.countPassesByCampaign(businessDate);
 
         Set<Long> campaignIds = new TreeSet<>();
         campaignIds.addAll(budgets.keySet());
@@ -104,6 +105,7 @@ public class CampaignReportStep implements AggregationStep<CampaignReport> {
         campaignIds.addAll(couponStats.keySet());
         campaignIds.addAll(ledger.keySet());
         campaignIds.addAll(wishes.keySet());
+        campaignIds.addAll(passes.keySet());
         if (campaignIds.isEmpty()) {
             metrics.recordViolations(VALID_IMPRESSION_CHECK, 0);
             return new CampaignReport(List.of());
@@ -122,7 +124,7 @@ public class CampaignReportStep implements AggregationStep<CampaignReport> {
             }
             CampaignReport.Row row = row(info, budgets.get(campaignId), counts.get(campaignId),
                     impressions.get(campaignId), couponStats.get(campaignId), ledger.get(campaignId),
-                    wishes.getOrDefault(campaignId, 0L));
+                    wishes.getOrDefault(campaignId, 0L), passes.getOrDefault(campaignId, 0L));
             CampaignImpressionStats served = impressions.get(campaignId);
             if (served != null && served.validCount() != row.validCount()) {
                 mismatched++;
@@ -184,7 +186,8 @@ public class CampaignReportStep implements AggregationStep<CampaignReport> {
      * 거부되고 그날 집계 전체가 실패한다. 어긋남은 collect 가 지표와 로그로 남긴다.
      */
     private CampaignReport.Row row(CampaignInfo info, CampaignDailyBudget budget, CampaignBillingCount count,
-            CampaignImpressionStats served, DailyCampaignCouponStats coupon, long[] ledger, long wishCount) {
+            CampaignImpressionStats served, DailyCampaignCouponStats coupon, long[] ledger, long wishCount,
+            long passCount) {
         long dailyBudget = budget == null ? 0 : budget.dailyBudget();
         long charged = ledger == null ? 0 : -ledger[0];
         long refunded = ledger == null ? 0 : ledger[1];
@@ -219,6 +222,7 @@ public class CampaignReportStep implements AggregationStep<CampaignReport> {
                 billable + notBilledCount, billable, notBilledCount,
                 invalid.values().stream().mapToLong(Long::longValue).sum(),
                 wishCount,
+                passCount,
                 coupon == null ? 0 : coupon.issuedCount(),
                 coupon == null ? 0 : coupon.usedCount(),
                 notBilled, invalid, hourly, slots);

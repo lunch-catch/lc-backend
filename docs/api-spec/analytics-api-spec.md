@@ -478,7 +478,7 @@ GET /v1/owner/report?from=2026-10-16&to=2026-10-17
 
 점주가 자신의 캠페인 광고 성과를 조회한다. 리포트 집계와 데이터 소유, 성능 기준은 [analytics API 설계](../design/analytics/analytics-api-design.md)에 있다. 쿠폰 발급·사용 이력은 coupon 도메인의 `GET /v1/owner/stores/{storeId}/coupon-usages`가 소유한다.
 
-아래 소유 확인 표는 상세 리포트와 변경 이력에 적용한다. 이벤트 로그 기반 성과 조회는 캠페인 공개 contract로 현재 소유를 확인하며 해당 절의 오류 규칙을 따른다. 점주 일별 리포트는 로그인한 점주의 집계만 조회한다.
+아래 소유 확인 표는 상세 리포트와 변경 이력에 적용한다. 점주 캠페인 퍼널도 리포트 행으로 소유를 확인하며 해당 절의 규칙을 따른다. 점주 일별 리포트는 로그인한 점주의 집계만 조회한다.
 
 | 상황 | 응답 |
 | --- | --- |
@@ -492,9 +492,9 @@ GET /v1/owner/report?from=2026-10-16&to=2026-10-17
 | --- | --- | --- |
 | `GET /v1/owner/campaigns/{campaignId}/reports` | ACTIVE OWNER | 광고주 노출 리포트 |
 | `GET /v1/owner/campaigns/{campaignId}/reports/{businessDate}/history` | ACTIVE OWNER | 확정 뒤 변경 내역 |
-| `GET /v1/owner/campaigns/{campaignId}/analytics/funnel` | OWNER | 요청 시 이벤트 로그로 캠페인 성과 계산 |
+| `GET /v1/owner/campaigns/{campaignId}/analytics/funnel` | OWNER | 확정된 일별 캠페인 리포트로 캠페인 퍼널 계산 |
 
-## 이벤트 로그 기반 캠페인 성과
+## 점주 캠페인 퍼널
 
 `GET /v1/owner/campaigns/{campaignId}/analytics/funnel?from=2026-10-01&to=2026-10-07`
 
@@ -506,7 +506,7 @@ GET /v1/owner/report?from=2026-10-16&to=2026-10-17
 | `from` | 쿼리 | string(date) | 예 | 한국 시각의 조회 시작일. 해당 날짜를 포함한다 |
 | `to` | 쿼리 | string(date) | 예 | 한국 시각의 조회 종료일. 해당 날짜를 포함한다 |
 
-`from <= to`여야 하며 양끝 포함 최대 31일이다. 오늘을 포함할 수 있다. 요청 시점에 저장된 이벤트를 조회하며 배치 완료를 기다리지 않는다. `status`와 `aggregatedAt`은 반환하지 않는다.
+`from <= to`여야 하며 양끝 포함 최대 31일이다. 일별 집계가 확정한 캠페인 리포트를 합한다. 일별 집계가 성공한 마지막 영업일이 `to`보다 이르면 그날까지만 세고, 실제로 센 범위를 응답의 `from`과 `to`로 돌려준다. 오늘이 든 기간을 요청하면 집계가 끝난 전날까지 센 값이 온다. 기간 안에 집계가 끝난 영업일이 없으면 `ANALYTICS-001`이다. `status`와 `aggregatedAt`은 반환하지 않는다.
 
 ### 응답 `200`
 
@@ -534,21 +534,22 @@ GET /v1/owner/report?from=2026-10-16&to=2026-10-17
 | 필드 | 타입 | null 가능 | 의미 |
 |---|---|---|---|
 | `campaignId` | integer | 아니오 | 조회한 캠페인 ID |
-| `from`, `to` | string(date) | 아니오 | 조회한 날짜 범위 |
-| `impressionCount` | integer(int64) | 아니오 | 기간 중 기록된 유효 노출(`impression`) 건수 |
+| `from`, `to` | string(date) | 아니오 | 실제로 센 날짜 범위. `from`은 요청과 같고 `to`는 요청한 `to`와 일별 집계가 끝난 마지막 영업일 중 이른 날이다 |
+| `impressionCount` | integer(int64) | 아니오 | 정산이 판정한 유효 노출 건수. 과금과 미과금의 합이고 점주 리포트의 `validImpressionCount`와 같다 |
 | `wishCount` | integer(int64) | 아니오 | 기간 중 기록된 피드의 찜 스와이프(`wish`) 건수 |
 | `passCount` | integer(int64) | 아니오 | 기간 중 기록된 패스 스와이프(`pass`) 건수 |
-| `issuedCount` | integer(int64) | 아니오 | 기간 중 기록된 쿠폰 발급(`issue`) 건수 |
-| `redeemCount` | integer(int64) | 아니오 | 기간 중 기록된 쿠폰 사용(`redeem`) 건수 |
+| `issuedCount` | integer(int64) | 아니오 | 쿠폰 도메인이 확정한 발급 건수 |
+| `redeemCount` | integer(int64) | 아니오 | 쿠폰 도메인이 확정한 사용 건수 |
 | `wishRate` | number | 예 | `wishCount / impressionCount` |
 | `passRate` | number | 예 | `passCount / impressionCount` |
 | `wishToIssueRate` | number | 예 | `issuedCount / wishCount` |
 | `issueToRedeemRate` | number | 예 | `redeemCount / issuedCount` |
 
-- 건수는 회원 수나 현재 남아 있는 찜 수가 아니라 기간 중 발생한 이벤트 수다. 가게 상세에서 누른 찜은 수집하지 않으므로 포함하지 않는다.
+- 건수는 회원 수나 현재 남아 있는 찜 수가 아니라 기간 중 발생한 건수다. 가게 상세에서 누른 찜은 수집하지 않으므로 포함하지 않는다.
 - 비율은 소수점 여섯 자리로 반올림한다. `0.2`는 20%이며 분모가 0이면 `null`이다. 기록이 없으면 모든 건수는 0이고 모든 비율은 `null`이다.
 - 같은 기간의 발생 건수끼리 나눈다. 같은 고객이나 같은 쿠폰의 전환을 추적하는 계약이 아니므로 비율이 1을 넘을 수 있으며 상한을 적용하지 않는다.
-- 이벤트의 비동기 기록은 지연되거나 누락될 수 있다. 이 통계는 원천 업무의 확정 건수나 과금 근거를 대신하지 않는다.
+- 노출, 발급, 사용은 원천 도메인의 확정 건수라 점주 리포트와 관리자 퍼널(A-03)과 같은 기준이다. 찜과 패스는 유실을 허용하는 이벤트 기록으로 세어 아주 조금 낮을 수 있다.
+- 소유는 기간의 리포트 행으로 확인한다. 기간에 다른 점주의 리포트 행이 있으면 `403`이다. 행이 없으면 남의 캠페인이나 없는 캠페인이어도 모든 건수 0을 돌려준다. 자기 캠페인에 활동이 없던 기간과 응답이 같아 존재 여부가 새지 않는다.
 
 ### 오류
 
@@ -556,9 +557,9 @@ GET /v1/owner/report?from=2026-10-16&to=2026-10-17
 |---|---|---|
 | `400` | `COMMON-002` | 양수가 아닌 캠페인 ID |
 | `400` | `COMMON-003` | 필수값 누락, 날짜 형식 오류, 식별자 타입 오류 |
-| `400` | `ANALYTICS-001` | 기간이 역전되거나 31일을 초과함 |
+| `400` | `ANALYTICS-001` | 기간이 역전되거나 31일을 초과함. 기간 안에 일별 집계가 끝난 영업일이 없음 |
 | `401` | 공통 인증 코드 | 인증 쿠키가 없거나 유효하지 않음 |
-| `403` | `AUTH-006` | 점주 역할이 아니거나 본인 소유가 아닌 캠페인. 없는 캠페인도 동일하게 처리함 |
+| `403` | `AUTH-006` | 점주 역할이 아니거나 기간에 다른 점주의 리포트 행이 있음 |
 
 ## 광고주 노출 리포트
 
