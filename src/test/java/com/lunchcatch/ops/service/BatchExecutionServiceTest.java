@@ -687,6 +687,17 @@ class BatchExecutionServiceTest {
     }
 
     @Test
+    @DisplayName("앞 단계를 다시 돌리면 성공한 뒤 단계를 이유와 함께 되돌린다")
+    void 뒤_단계_재실행_표시() {
+        List<String> steps = List.of(JOB, "NEXT_STEP");
+        when(logs.reopenSucceeded(steps, DATE, "앞 단계를 다시 돌려 이 단계도 다시 돌린다", NOW)).thenReturn(2);
+
+        service.requireRerun(steps, DATE);
+
+        verify(logs).reopenSucceeded(steps, DATE, "앞 단계를 다시 돌려 이 단계도 다시 돌린다", NOW);
+    }
+
+    @Test
     @DisplayName("재실행은 끝난 행을 되돌린다")
     void 재실행() {
         when(logs.restartFinished(JOB, DATE, ME, NOW)).thenReturn(1);
