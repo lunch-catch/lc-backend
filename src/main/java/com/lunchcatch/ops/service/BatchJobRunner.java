@@ -9,6 +9,7 @@ import com.lunchcatch.ops.scheduler.TransientFailures;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -47,8 +48,24 @@ public class BatchJobRunner {
      *
      * 단계마다 먼저 묶음 점유를 갱신한다. 0건이면 이미 다른 서버가 이어받은 것이라 멈춘다.
      * 그대로 진행하면 두 서버가 같은 단계를 겹쳐 돈다.
+     *
+     * 예외가 여기까지 오면 실행 상태를 기록하지 못한 것이다. 단계의 실패는 runStep 이 기록하고 false 로 끝낸다.
+     * 묶음 행과 단계 행이 RUNNING 으로 남으므로 함께 내놓아 이어받기가 집게 한다(#1510).
      */
     public void runBundle(LocalDate businessDate) {
+        try {
+            runSteps(businessDate);
+        } catch (RuntimeException e) {
+            executions.abandon(bundleRows(), businessDate);
+            throw e;
+        }
+    }
+
+    private List<String> bundleRows() {
+        return Stream.concat(Stream.of(BUNDLE), jobs.stream().map(DailyJob::jobName)).toList();
+    }
+
+    private void runSteps(LocalDate businessDate) {
         for (DailyJob job : jobs) {
             if (!executions.renew(BUNDLE, businessDate)) {
                 log.warn("event=BATCH_BUNDLE_STOPPED reason=OWNERSHIP_LOST businessDate={} stoppedJob={}", businessDate, job.jobName());
@@ -81,8 +98,13 @@ public class BatchJobRunner {
             return;
         }
         StandaloneJob job = registry.standaloneJob(jobName);
-        attempt(attemptLease(job.jobName(), businessDate, attemptNo),
-                () -> job.runCounting(businessDate, attemptNo), 1, () -> { });
+        try {
+            attempt(attemptLease(job.jobName(), businessDate, attemptNo),
+                    () -> job.runCounting(businessDate, attemptNo), 1, () -> { });
+        } catch (RuntimeException e) {
+            executions.abandon(List.of(jobName), businessDate);
+            throw e;
+        }
     }
 
     /*

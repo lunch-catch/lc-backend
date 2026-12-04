@@ -2,6 +2,7 @@ package com.lunchcatch.ops.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -18,6 +19,7 @@ import com.lunchcatch.ops.scheduler.BatchAlert;
 import com.lunchcatch.ops.scheduler.BatchServerId;
 import com.lunchcatch.ops.scheduler.StepOutcome;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,6 +37,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.sql.SQLException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -58,6 +61,8 @@ class BatchExecutionServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 6, 0, 0);
     private static final LocalDateTime STALE_BEFORE = NOW.minusMinutes(2);
     private static final String REQUESTED = BatchExecutionService.RETRY_REQUESTED_OWNER;
+    private static final String ABANDONED = BatchExecutionService.ABANDONED_OWNER;
+    private static final List<String> MARKERS = List.of(REQUESTED, ABANDONED);
 
     @Mock
     private BatchExecutionLogRepository logs;
@@ -250,7 +255,7 @@ class BatchExecutionServiceTest {
                 .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME)));
 
         assertThat(service.begin(JOB, DATE)).isEqualTo(StepOutcome.STARTED);
-        verify(logs, never()).takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, REQUESTED);
+        verify(logs, never()).takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS);
     }
 
     @Test
@@ -258,7 +263,7 @@ class BatchExecutionServiceTest {
     void 단계_이어받기() {
         when(logs.findByJobNameAndBusinessDate(JOB, DATE))
                 .thenReturn(Optional.of(row(BatchStatus.RUNNING, OTHER)));
-        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, REQUESTED)).thenReturn(1);
+        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS)).thenReturn(1);
 
         assertThat(service.begin(JOB, DATE)).isEqualTo(StepOutcome.STARTED);
     }
@@ -272,7 +277,7 @@ class BatchExecutionServiceTest {
     void 단계_이어받기_실패() {
         when(logs.findByJobNameAndBusinessDate(JOB, DATE))
                 .thenReturn(Optional.of(row(BatchStatus.RUNNING, OTHER)));
-        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, REQUESTED)).thenReturn(0);
+        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS)).thenReturn(0);
 
         assertThat(service.begin(JOB, DATE)).isEqualTo(StepOutcome.BLOCKED);
     }
@@ -303,6 +308,116 @@ class BatchExecutionServiceTest {
         when(logs.renewOwned(ME, NOW)).thenReturn(2);
 
         assertThat(service.renewOwned()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("돌다 만 행이 없으면 생존 신호가 아무것도 내놓지 않는다")
+    void 돌다_만_행이_없다() {
+        service.releaseAbandoned();
+
+        verifyNoInteractions(logs);
+    }
+
+    @Test
+    @DisplayName("돌다 만 행을 한 번만 내놓는다")
+    void 돌다_만_행을_내놓는다() {
+        service.abandon(List.of(JOB), DATE);
+
+        service.releaseAbandoned();
+        service.releaseAbandoned();
+
+        verify(logs, times(1)).release(List.of(JOB), DATE, ME, ABANDONED, NOW);
+    }
+
+    @Test
+    @DisplayName("DB 가 아직 끊겨 내놓지 못하면 다음 생존 신호가 다시 내놓는다")
+    void 내놓지_못하면_다시_한다() {
+        service.abandon(List.of(JOB), DATE);
+        when(logs.release(List.of(JOB), DATE, ME, ABANDONED, NOW))
+                .thenThrow(new DataAccessResourceFailureException("연결이 끊겼다"))
+                .thenReturn(1);
+
+        assertThatThrownBy(service::releaseAbandoned).isInstanceOf(DataAccessResourceFailureException.class);
+        service.releaseAbandoned();
+
+        verify(logs, times(2)).release(List.of(JOB), DATE, ME, ABANDONED, NOW);
+    }
+
+    @Test
+    @DisplayName("실패로 닫지 못한 행은 돌다 만 행으로 내놓는다")
+    void 실패를_기록하지_못하면_내놓는다() {
+        when(logs.close(JOB, DATE, BatchStatus.FAILED, "원본을 읽지 못했다", null, ME, null, NOW))
+                .thenThrow(new DataAccessResourceFailureException("연결이 끊겼다"));
+        assertThatThrownBy(() -> service.fail(JOB, DATE, "원본을 읽지 못했다"))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+
+        service.releaseAbandoned();
+
+        verify(logs).release(List.of(JOB), DATE, ME, ABANDONED, NOW);
+        verifyNoInteractions(alert);
+    }
+
+    @Test
+    @DisplayName("점유한 뒤 다시 읽지 못한 행은 돌다 만 행으로 내놓는다")
+    void 점유_결과를_모르면_내놓는다() {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE))
+                .thenThrow(new DataAccessResourceFailureException("연결이 끊겼다"));
+        assertThatThrownBy(() -> service.claim(JOB, DATE)).isInstanceOf(DataAccessResourceFailureException.class);
+
+        service.releaseAbandoned();
+
+        verify(logs).release(List.of(JOB), DATE, ME, ABANDONED, NOW);
+    }
+
+    @Test
+    @DisplayName("다시 집은 행은 지금 돌고 있으므로 내놓지 않는다")
+    void 다시_집은_행은_내놓지_않는다() {
+        service.abandon(List.of(JOB), DATE);
+        when(logs.findTakeOverTargets(ME, STALE_BEFORE, MARKERS))
+                .thenReturn(List.of(row(BatchStatus.RUNNING, ABANDONED)));
+        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS)).thenReturn(1);
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE))
+                .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME)));
+        service.takeOverStale();
+
+        service.releaseAbandoned();
+
+        verify(logs, never()).release(any(), any(), any(), any(), any());
+        verify(alert).takenOver(JOB, DATE, ABANDONED, ME);
+    }
+
+    @Test
+    @DisplayName("이 서버가 다시 돌리려고 되돌린 행은 지금 돌고 있으므로 내놓지 않는다")
+    void 되돌려_다시_도는_행은_내놓지_않는다() {
+        LocalDate otherDate = DATE.minusDays(1);
+        service.abandon(List.of(JOB), DATE);
+        service.abandon(List.of(JOB), otherDate);
+
+        service.retry(JOB, DATE);
+        service.rerun(JOB, otherDate);
+        service.releaseAbandoned();
+
+        verify(logs, never()).release(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("내놓는 중에는 같은 서버가 그 행을 집지 못해 새로 도는 행을 내놓지 않는다")
+    void 내놓는_중에는_집지_못한다() throws InterruptedException {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE))
+                .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME)));
+        service.abandon(List.of(JOB), DATE);
+        Thread claiming = new Thread(() -> service.claim(JOB, DATE));
+        when(logs.release(List.of(JOB), DATE, ME, ABANDONED, NOW)).thenAnswer(call -> {
+            claiming.start();
+            await().atMost(Duration.ofSeconds(5)).until(() -> claiming.getState() == Thread.State.BLOCKED);
+            verify(logs, never()).upsertClaim(any(), any(), any(), any());
+            return 1;
+        });
+
+        service.releaseAbandoned();
+        claiming.join(5_000);
+
+        verify(logs).upsertClaim(JOB, DATE, ME, NOW);
     }
 
     @Test
@@ -364,9 +479,9 @@ class BatchExecutionServiceTest {
     @Test
     @DisplayName("멈춘 행을 이어받고 관리자에게 알린다")
     void 멈춘_행을_이어받는다() {
-        when(logs.findTakeOverTargets(ME, STALE_BEFORE, REQUESTED))
+        when(logs.findTakeOverTargets(ME, STALE_BEFORE, MARKERS))
                 .thenReturn(List.of(row(BatchStatus.RUNNING, OTHER)));
-        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, REQUESTED)).thenReturn(1);
+        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS)).thenReturn(1);
         when(logs.findByJobNameAndBusinessDate(JOB, DATE))
                 .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME)));
 
@@ -381,9 +496,9 @@ class BatchExecutionServiceTest {
     @Test
     @DisplayName("그 사이 되살아난 행은 이어받지 않는다")
     void 되살아난_행은_건드리지_않는다() {
-        when(logs.findTakeOverTargets(ME, STALE_BEFORE, REQUESTED))
+        when(logs.findTakeOverTargets(ME, STALE_BEFORE, MARKERS))
                 .thenReturn(List.of(row(BatchStatus.RUNNING, OTHER)));
-        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, REQUESTED)).thenReturn(0);
+        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS)).thenReturn(0);
 
         assertThat(service.takeOverStale()).isEmpty();
         verifyNoInteractions(alert);
@@ -396,9 +511,9 @@ class BatchExecutionServiceTest {
     @Test
     @DisplayName("재실행을 요청받은 행은 이어받되 이어받기 경보를 보내지 않는다")
     void 재실행_요청_행은_경보_없이_이어받는다() {
-        when(logs.findTakeOverTargets(ME, STALE_BEFORE, REQUESTED))
+        when(logs.findTakeOverTargets(ME, STALE_BEFORE, MARKERS))
                 .thenReturn(List.of(row(BatchStatus.RUNNING, REQUESTED)));
-        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, REQUESTED)).thenReturn(1);
+        when(logs.takeOver(JOB, DATE, ME, NOW, STALE_BEFORE, MARKERS)).thenReturn(1);
         when(logs.findByJobNameAndBusinessDate(JOB, DATE))
                 .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME)));
 

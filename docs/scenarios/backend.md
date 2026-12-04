@@ -500,7 +500,7 @@
 | B-270 | 같은 작업+날짜 재시도 차단 | claim upsert(ON DUPLICATE KEY) | BatchExecutionService.claim | - | (job, date) 행 SUCCESS 또는 FAILED | 점유 false, 재실행 안 함(재실행은 관리자 수동만) | 같은 영업일 |
 | B-271 | 점유 경합 일시적 오류 | upsertClaim 교착/락 대기 | BatchExecutionService.claim | - | 두 서버 동시 upsert | 일시적 오류면 1회 재시도로 승패 결정 | 동시 |
 | B-272 | 성공 단계 건너뛰기 | runStep begin | BatchExecutionService.begin | ALREADY_DONE | 단계 행 SUCCESS | 건너뛰고 다음 단계 | 재개 시 |
-| B-273 | 생존 신호 | 30초마다 | DailyJobScheduler.sendHeartbeat -> renewOwned | - | 내 소유 RUNNING 행 | updated_at 갱신(스케줄러 풀 > 1 이어야 묶음 중에도 동작), 오늘 묶음 행이 FAILED 면 batch_daily_bundle_failed = 1. 00:10 부터는 SUCCESS 가 아니면 1 이고, 행이 없으면 이전 영업일의 묶음 기록이 있을 때만 1. 그 밖에는 0 | 30s fixed delay |
+| B-273 | 생존 신호 | 30초마다 | DailyJobScheduler.sendHeartbeat -> renewOwned, releaseAbandoned | - | 내 소유 RUNNING 행 | updated_at 갱신(스케줄러 풀 > 1 이어야 묶음 중에도 동작), 돌다 만 행은 소유자를 ABANDONED 로 바꿈, 오늘 묶음 행이 FAILED 면 batch_daily_bundle_failed = 1. 00:10 부터는 SUCCESS 가 아니면 1 이고, 행이 없으면 이전 영업일의 묶음 기록이 있을 때만 1. 그 밖에는 0 | 30s fixed delay |
 | B-274 | 멈춘 묶음 인계 | 1분마다 takeOverStale | DailyJobScheduler.takeOverStale | - | 남의 RUNNING 행, updated_at < now-2분 | 소유자 변경, attemptNo+1, takenOver 알림, 묶음이면 runBundle 재개(SUCCESS 단계 건너뜀) | 1m fixed delay, 2분 경과 |
 | B-275 | 멈춘 단계 행 인계 | takeOverStale | Kind.STEP | - | 단계 행 stale | 소유자만 바꾸고 직접 실행 안 함, 묶음 재개 시 begin 이 내 RUNNING 으로 보고 STARTED | 2분 경과 |
 | B-276 | 멈춘 묶음 밖 작업 인계 | takeOverStale | Kind.STANDALONE -> runner.resume | - | DAILY_AGGREGATION, BILLING_PG_VS_CHARGE_RECON, EVENT_LOG_RETENTION 등 StandaloneJob | runCounting(date, attemptNo) 재실행, 세대 기준으로 닫음 | 2분 경과 |
@@ -519,7 +519,7 @@
 | B-289 | FAILED 아님 | 수동 재실행 | BatchExecutionRetryService | OPS-003 | 행 RUNNING 또는 SUCCESS | 409 | - |
 | B-290 | 동시 두 번 재실행 | 수동 재실행 경합 | restartFailed 조건부 UPDATE | OPS-003 | 같은 FAILED 행에 동시 요청 | 하나만 202/성공, 뒤 요청 409 | 동시 |
 | B-291 | 배치 서버가 없을 때 수동 재실행 | 재실행을 커밋한 뒤 집을 서버 없음 | BatchExecutionRetryService.retry | - | (job, date) FAILED, 배치 서버 0대 | 응답은 성공, 행은 소유자 RETRY_REQUESTED 인 RUNNING 으로 남음. 배치 서버가 뜨면 다음 스캔에 집어 실행 | 요청 시 |
-| B-292 | 이어받은 재개 중 예외 | runner.resume 이 예외를 던짐 | DailyJobScheduler.takeOverStale | - | 재실행이나 실패를 기록하는 UPDATE 가 연결 오류로 실패 | SCHEDULER_FAILED 로그, 같은 스캔의 나머지 행은 돌지 않음, 행은 이 서버 RUNNING 으로 남음 | 이어받은 뒤 |
+| B-292 | 실행 상태를 기록하지 못함 | runBundle 또는 runner.resume 이 예외를 던짐 | BatchJobRunner -> BatchExecutionService.abandon | - | 재실행이나 실패를 기록하는 UPDATE 가 연결 오류로 실패 | SCHEDULER_FAILED 로그, 이어받기였으면 같은 스캔의 나머지 행은 마저 돎. DB 가 돌아오면 생존 신호가 묶음 행과 단계 행의 소유자를 ABANDONED 로 바꾸고, 다음 스캔에 배치 서버 한 대가 집어(내놓은 서버 포함) SUCCESS 가 아닌 단계부터 다시 돎 | DB 복구 뒤 30초(내놓기)와 1분(스캔) 안 |
 | B-293 | 수동 재실행 후 이어받기 | 재개 중 서버 다운 | takeOverStale | - | 재실행 행 RUNNING, 2분 경과 | 다른 서버가 attemptNo+1 로 이어받아 재실행 | 2분 경과 |
 | B-294 | 세대 확인 | StandaloneJob 결과 공개 트랜잭션 | BatchAttemptGuard.assertCurrentAttempt | - | 행 잠금 후 소유자/attemptNo 비교 | 다르면 IllegalStateException 으로 롤백 | 공개 시 |
 

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
 
 /*
@@ -161,6 +162,32 @@ class BatchJobRunnerTest {
         order.verify(executions).succeed(FIRST, DATE);
         order.verify(executions).succeed(SECOND, DATE);
         order.verify(executions).succeed(BatchJobRegistry.BUNDLE, DATE);
+    }
+
+    @Test
+    @DisplayName("단계의 실패를 기록하지 못하면 묶음과 단계를 함께 내놓고 예외를 올린다")
+    void 실패를_기록하지_못한_묶음은_내놓는다() {
+        stubRenew();
+        when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.STARTED);
+        RuntimeException disconnected = new DataAccessResourceFailureException("연결이 끊겼다");
+        when(executions.recordRetry(eq(FIRST), eq(DATE), anyString())).thenThrow(disconnected);
+
+        assertThatThrownBy(() -> runner(failingTimes(FIRST, 1, disconnected), job(SECOND)).runBundle(DATE))
+                .isSameAs(disconnected);
+
+        verify(executions).abandon(List.of(BatchJobRegistry.BUNDLE, FIRST, SECOND), DATE);
+    }
+
+    @Test
+    @DisplayName("이어받은 묶음 밖 작업의 실패를 기록하지 못하면 그 작업을 내놓고 예외를 올린다")
+    void 실패를_기록하지_못한_묶음_밖_작업은_내놓는다() {
+        RuntimeException disconnected = new DataAccessResourceFailureException("연결이 끊겼다");
+        when(executions.recordRetryAttempt(eq(FIRST), eq(DATE), eq(2), anyString())).thenThrow(disconnected);
+
+        assertThatThrownBy(() -> runnerWithStandalone(failingStandaloneTimes(FIRST, 1, disconnected))
+                .resume(FIRST, DATE, 2)).isSameAs(disconnected);
+
+        verify(executions).abandon(List.of(FIRST), DATE);
     }
 
     /*
