@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
  *
  * 정산을 읽지 못하면 값을 바꾸지 않고 세며 예외를 올리지 않는다. 장애 처리 가이드의 기본 처리(오류로 올린다)에서 벗어난다.
  * 적재 단계를 실패시키면 재시도까지 실패할 때 그날 피드가 비고 뒤 단계도 돌지 않는다. 값이 비어 있는 동안 피드는 예산 규칙 없이 나간다(#307, #837).
- * 정산을 읽는 동안 DB 트랜잭션을 잡지 않는다. 행마다 같은 값을 덮어써 다시 불려도 결과가 같다.
+ * 정산을 읽는 동안 DB 트랜잭션을 잡지 않는다. 값이 바뀐 행만 덮어 다시 불려도 결과가 같다.
  */
 @Slf4j
 @Service
@@ -66,8 +66,11 @@ public class CandidateBudgetService {
             BudgetProgress p = found.get(id);
             return p == null ? new CandidateBudget(id, 0L, 0L) : new CandidateBudget(id, p.reservedAmount(), p.unitPrice());
         }).toList();
-        adCandidateRepository.updateBudgets(businessDate, budgets, LocalDateTime.now(clock));
-        candidateChangeNotifier.reloaded(businessDate);
+        int changed = adCandidateRepository.updateBudgets(businessDate, budgets, LocalDateTime.now(clock));
+        // 바뀐 행이 없으면 서버마다 당일 광고 후보 전체를 다시 읽게 하지 않는다(#1547)
+        if (changed > 0) {
+            candidateChangeNotifier.reloaded(businessDate);
+        }
         return budgets.size();
     }
 
