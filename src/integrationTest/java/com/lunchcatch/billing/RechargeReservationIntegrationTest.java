@@ -58,6 +58,8 @@ class RechargeReservationIntegrationTest extends AbstractBillingIntegrationTest 
         jdbc.update("delete from budget_daily_plan where campaign_id = ?", CAMPAIGN);
         jdbc.update("delete from campaign_status_log where campaign_id = ?", CAMPAIGN);
         jdbc.update("delete from campaign where campaign_id = ?", CAMPAIGN);
+        jdbc.update("delete from store_campaign_summary where campaign_id = ?", CAMPAIGN);
+        jdbc.update("delete from store where store_id = ?", STORE);
         for (Long paymentId : paymentIds) {
             jdbc.update("delete from recharge_reservation_outbox where payment_id = ?", paymentId);
             jdbc.update("delete from payment where payment_id = ?", paymentId);
@@ -65,7 +67,12 @@ class RechargeReservationIntegrationTest extends AbstractBillingIntegrationTest 
         redis.delete("billing:day:" + DAY + ":" + CAMPAIGN);
     }
 
+    // 캠페인을 다시 켜면 가게 요약을 쓰는데 요약은 가게 행을 가리키는 FK 가 있다
     private void campaignPausedForNoPoints(long dailyBudget) {
+        jdbc.update("""
+                insert into store (store_id, owner_id, name, category_code, representative_name, created_at, updated_at)
+                values (?, ?, '요약 시험 가게', 'KOREAN', '대표자', now(6), now(6))
+                """, STORE, OWNER);
         jdbc.update("""
                 insert into campaign
                     (campaign_id, owner_id, store_id, status, status_changed_at, paused_reason, discount_target_type,
@@ -109,6 +116,12 @@ class RechargeReservationIntegrationTest extends AbstractBillingIntegrationTest 
                 "select status from recharge_reservation_outbox where payment_id = ?", String.class, paymentId);
     }
 
+    private List<String> todaySummaryStatuses() {
+        return jdbc.queryForList("""
+                select campaign_status from store_campaign_summary where campaign_id = ? and business_date = ?
+                """, String.class, CAMPAIGN, DAY);
+    }
+
     private String campaignStatus() {
         return jdbc.queryForObject("select status from campaign where campaign_id = ?", String.class, CAMPAIGN);
     }
@@ -132,7 +145,7 @@ class RechargeReservationIntegrationTest extends AbstractBillingIntegrationTest 
     }
 
     @Test
-    void 워커가_대기_행을_집으면_예약과_계획과_캠페인_재개가_함께_커밋되고_행을_닫는다() {
+    void 워커가_대기_행을_집으면_예약과_계획과_캠페인_재개와_가게_요약이_함께_커밋되고_행을_닫는다() {
         campaignPausedForNoPoints(10000L);
         plan(3000L, 10L);
         long paymentId = requestedPayment(20000L);
@@ -145,8 +158,29 @@ class RechargeReservationIntegrationTest extends AbstractBillingIntegrationTest 
                 "select daily_budget from budget_daily_plan where campaign_id = ? and business_date = ?",
                 Long.class, CAMPAIGN, DAY)).isEqualTo(10000L);
         assertThat(campaignStatus()).isEqualTo("ACTIVE");
+        assertThat(todaySummaryStatuses()).containsExactly("ACTIVE");
         assertThat(redis.opsForHash().get("billing:day:" + DAY + ":" + CAMPAIGN, "reserved")).isEqualTo("10000");
         assertThat(outboxStatus(paymentId)).isEqualTo("DONE");
+    }
+
+    // 요약이 거부된 캠페인은 후보 적재도 빼서 광고가 나가지 않는다. 켜지 않고 포인트도 잔액에 남긴다
+    @Test
+    void 가게가_요약을_거부하면_예약과_재개를_모두_되돌리고_대기_행을_남긴다() {
+        campaignPausedForNoPoints(10000L);
+        jdbc.update("update campaign set discount_target_type = 'MENU', target_menu_id = ? where campaign_id = ?",
+                Long.MAX_VALUE, CAMPAIGN);
+        plan(3000L, 10L);
+        long paymentId = requestedPayment(20000L);
+        paymentResultService.approve(paymentId, null);
+
+        retryService.reserveDue();
+
+        assertThat(campaignStatus()).isEqualTo("PAUSED");
+        assertThat(todaySummaryStatuses()).isEmpty();
+        assertThat(jdbc.queryForObject(
+                "select count(*) from point_ledger where entry_type = 'RESERVE' and payment_id = ?",
+                Integer.class, paymentId)).isZero();
+        assertThat(outboxStatus(paymentId)).isEqualTo("PENDING");
     }
 
     // 재예약을 커밋한 뒤 행을 닫기 전에 서버가 죽으면 선점이 만료된 뒤 같은 행을 다시 처리한다

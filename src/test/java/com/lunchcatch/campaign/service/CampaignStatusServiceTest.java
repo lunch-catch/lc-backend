@@ -591,7 +591,7 @@ class CampaignStatusServiceTest {
     }
 
     @Test
-    @DisplayName("ACTIVE 캠페인에 pauseFromFunding을 보내면 PAUSED(NO_POINTS)로 바뀌고 SYSTEM으로 기록된다")
+    @DisplayName("ACTIVE 캠페인에 pauseFromFunding을 보내면 PAUSED(NO_POINTS)로 바뀌고 SYSTEM으로 기록되며 그날 가게 요약도 PAUSED 가 된다")
     void ACTIVE에_pauseFromFunding을_보내면_PAUSED_NO_POINTS로_바뀐다() {
         Campaign campaign = activeCampaign();
         when(campaignRepository.findByIdForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaign));
@@ -605,7 +605,9 @@ class CampaignStatusServiceTest {
         assertThat(log.getReason()).isEqualTo("cause=DAILY");
         CampaignStatusChangedEvent event = captureStatusChangedEvent();
         assertThat(event.servable()).isFalse();
-        verify(storeCampaignSummaryUpdater, never()).update(anyLong(), anyLong(), any());
+        verify(storeCampaignSummaryUpdater).update(20L, CAMPAIGN_ID, new StoreCampaignSummaryCommand(
+                BUSINESS_DATE, StoreCampaignStatus.PAUSED, StoreDiscountTargetType.ALL, StoreDiscountType.AMOUNT,
+                10, null, LocalTime.of(11, 0), LocalTime.of(14, 0)));
     }
 
     @Test
@@ -619,6 +621,7 @@ class CampaignStatusServiceTest {
         assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.PAUSED);
         verify(campaignStatusLogRepository, never()).save(any());
         verify(events, never()).publishEvent(any());
+        verify(storeCampaignSummaryUpdater, never()).update(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -633,6 +636,7 @@ class CampaignStatusServiceTest {
         assertThat(campaign.getPausedReason()).isEqualTo(PauseReason.ADMIN);
         verify(campaignStatusLogRepository, never()).save(any());
         verify(events, never()).publishEvent(any());
+        verify(storeCampaignSummaryUpdater, never()).update(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -649,7 +653,7 @@ class CampaignStatusServiceTest {
     }
 
     @Test
-    @DisplayName("PAUSED(NO_POINTS) 캠페인에 resumeFromFunding을 보내면 ACTIVE로 바뀐다")
+    @DisplayName("PAUSED(NO_POINTS) 캠페인에 resumeFromFunding을 보내면 ACTIVE로 바뀌고 그날 가게 요약도 ACTIVE 가 된다")
     void PAUSED_NO_POINTS에_resumeFromFunding을_보내면_ACTIVE로_바뀐다() {
         Campaign campaign = pausedCampaign(PauseReason.NO_POINTS);
         when(campaignRepository.findByIdForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaign));
@@ -662,7 +666,9 @@ class CampaignStatusServiceTest {
         assertThat(log.getReason()).isEqualTo("cause=RECHARGE");
         CampaignStatusChangedEvent event = captureStatusChangedEvent();
         assertThat(event.servable()).isTrue();
-        verify(storeCampaignSummaryUpdater, never()).update(anyLong(), anyLong(), any());
+        verify(storeCampaignSummaryUpdater).update(20L, CAMPAIGN_ID, new StoreCampaignSummaryCommand(
+                BUSINESS_DATE, StoreCampaignStatus.ACTIVE, StoreDiscountTargetType.ALL, StoreDiscountType.AMOUNT,
+                10, null, LocalTime.of(11, 0), LocalTime.of(14, 0)));
     }
 
     @Test
@@ -676,6 +682,7 @@ class CampaignStatusServiceTest {
         assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
         verify(campaignStatusLogRepository, never()).save(any());
         verify(events, never()).publishEvent(any());
+        verify(storeCampaignSummaryUpdater, never()).update(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -690,6 +697,7 @@ class CampaignStatusServiceTest {
         assertThat(campaign.getPausedReason()).isEqualTo(PauseReason.OWNER);
         verify(campaignStatusLogRepository, never()).save(any());
         verify(events, never()).publishEvent(any());
+        verify(storeCampaignSummaryUpdater, never()).update(anyLong(), anyLong(), any());
     }
 
     @Test

@@ -37,10 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  * IllegalStateException이 그대로 막는다.
  *
  * store.contract.StoreCampaignSummaryUpdater 호출(설계 문서 2.4, campaign -> store 간선)은
- * pause, resume에서만 건다(#468). 같은 트랜잭션 안에서 상태 변경과 로그 저장 다음에 부른다.
- * schedule, activate, end, pauseFromFunding, resumeFromFunding은 아직 호출하지 않는다. 멱등한
- * 재시도로 조용히 반환하는 자리(이미 목표 상태)에서는 아무것도 바뀌지 않으므로 이 호출도 하지
- * 않는다.
+ * ACTIVE, PAUSED, ENDED로 바꾸는 전이에서 건다. 같은 트랜잭션 안에서 상태 변경과 로그 저장
+ * 다음에 부른다. 멱등한 재시도로 조용히 반환하는 자리(이미 목표 상태)에서는 아무것도 바뀌지
+ * 않으므로 이 호출도 하지 않는다.
  *
  * pauseFromFunding, resumeFromFunding은 정산의 FundingJudgement 전용 전이다(#198). pause,
  * resume과 다른 점은 "지금 상태가 그 판정을 받을 자리가 아니면 예외 대신 무시한다" 는 것이다.
@@ -252,6 +251,7 @@ public class CampaignStatusService {
         LocalDateTime now = LocalDateTime.now(clock);
         campaign.pause(PauseReason.NO_POINTS, now);
         log(campaignId, from, campaign.getStatus(), ActorType.SYSTEM, judgementNote);
+        updateStoreSummary(campaign, businessDate);
         events.publishEvent(new CampaignStatusChangedEvent(campaignId, businessDate, false, now));
     }
 
@@ -268,6 +268,7 @@ public class CampaignStatusService {
         LocalDateTime now = LocalDateTime.now(clock);
         campaign.resume(now);
         log(campaignId, from, campaign.getStatus(), ActorType.SYSTEM, judgementNote);
+        updateStoreSummary(campaign, businessDate);
         events.publishEvent(new CampaignStatusChangedEvent(campaignId, businessDate, true, now));
     }
 
