@@ -50,6 +50,9 @@ public class BatchExecutionService {
      */
     private static final int MAX_AUTO_RETRIES = 2;
 
+    // 행을 만들 때의 세대다. 이어받기와 수동 재실행이 하나씩 올린다
+    private static final int FIRST_ATTEMPT = 1;
+
     /*
      * 관리자가 재실행을 요청했고 아직 아무 배치 서버도 집지 않은 행의 소유자다(#1231).
      * 서버 식별자(호스트명)와 겹치지 않는 값이다. 이어받기가 이 값의 행을 멈출 때까지 기다리지 않고 집는다.
@@ -62,7 +65,11 @@ public class BatchExecutionService {
      */
     public static final String ABANDONED_OWNER = "ABANDONED";
 
-    private static final List<String> MARKER_OWNERS = List.of(RETRY_REQUESTED_OWNER, ABANDONED_OWNER);
+    // 시작했어야 하는 시각에 어느 서버도 점유하지 못해 뒤늦게 만든 행의 소유자다(#1516).
+    public static final String NOT_STARTED_OWNER = "NOT_STARTED";
+
+    private static final List<String> MARKER_OWNERS =
+            List.of(RETRY_REQUESTED_OWNER, ABANDONED_OWNER, NOT_STARTED_OWNER);
 
     private final BatchExecutionLogRepository logs;
     private final BatchAlert alert;
@@ -110,6 +117,9 @@ public class BatchExecutionService {
      * owner_id만 보면 끝난 단계를 다시 점유한 것으로 잘못 읽는다. begin()이 그 구분을
      * 상태로 가르게 하려면 claim()이 RUNNING 이 아닌 내 행은 점유로 보지 않아야 한다.
      *
+     * 첫 세대인지도 본다. 세대가 오른 내 행은 이 서버가 이어받아 이미 돌고 있는 것이다. 그것을 점유로 보면
+     * 늦게 온 점유가 같은 서버에서 같은 작업을 겹쳐 돌린다(#1516).
+     *
      * 두 서버가 같은 순간에 upsert 를 시도하면 상대의 커밋을 기다리는 구간이 있어 락 대기
      * 시간 초과나 교착(TransientFailures.isTransient 가 가리는 쪽)을 낼 수 있다(#515). 그
      * 경합은 상대의 트랜잭션이 끝나는 순간 풀리므로, 한 번 더 시도하면 깨끗하게 갈린다.
@@ -139,7 +149,7 @@ public class BatchExecutionService {
     private boolean attemptClaim(String jobName, LocalDate businessDate) {
         logs.upsertClaim(jobName, businessDate, ownerId, now());
         BatchExecutionLog row = reload(jobName, businessDate);
-        return row.getStatus() == BatchStatus.RUNNING && isMine(row);
+        return row.getStatus() == BatchStatus.RUNNING && isMine(row) && row.getAttemptNo() == FIRST_ATTEMPT;
     }
 
     /*
@@ -194,6 +204,21 @@ public class BatchExecutionService {
         return logs.findByJobNameAndBusinessDate(jobName, businessDate)
                 .filter(row -> row.getStatus() == BatchStatus.FAILED)
                 .isPresent();
+    }
+
+    /*
+     * 시작했어야 하는데 행이 없는 작업의 행을 표식 소유자로 만든다. 이어받기가 그 행을 집어 돈다(#1516).
+     *
+     * 이 서버가 점유해 바로 돌지 않는다. 표식으로 두면 두 서버가 함께 만들어도 이어받기의 조건부 UPDATE 가
+     * 한 서버에만 걸린다.
+     *
+     * 이전 영업일의 기록이 없으면 만들지 않는다. 새로 만든 환경이라 시작했어야 하는 시각에 돌 서버가 없었다.
+     */
+    public void requestNotStarted(String jobName, LocalDate businessDate) {
+        if (logs.findByJobNameAndBusinessDate(jobName, businessDate).isEmpty()
+                && logs.existsByJobNameAndBusinessDateBefore(jobName, businessDate)) {
+            logs.upsertClaim(jobName, businessDate, NOT_STARTED_OWNER, now());
+        }
     }
 
     /*

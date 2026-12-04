@@ -82,7 +82,7 @@ public class DailyJobScheduler {
     }
 
     /*
-     * 멈춘 실행을 이어받는다.
+     * 멈춘 실행을 이어받는다. 00:00 에 DB 가 끊겼거나 배치 서버가 없어 시작하지 못한 오늘 묶음도 여기서 시작한다(#1516).
      *
      * 묶음의 단계는 따로 손대지 않는다(Kind.STEP). 묶음을 다시 도는 길에서 begin 이 그
      * 행을 다시 가져간다. 묶음이거나 등록된 묶음 밖 작업(StandaloneJob)이면 runner.resume 이
@@ -94,6 +94,7 @@ public class DailyJobScheduler {
      */
     @Scheduled(fixedDelayString = "${lunchcatch.batch.takeover-scan:1m}")
     public void takeOverStale() {
+        executions.requestNotStarted(BatchJobRegistry.BUNDLE, executions.businessDate());
         List<BatchExecutionLog> taken = executions.takeOverStale();
         RuntimeException firstFailure = null;
         for (BatchExecutionLog row : taken) {
