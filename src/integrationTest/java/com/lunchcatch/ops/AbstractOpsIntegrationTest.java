@@ -32,6 +32,7 @@ public abstract class AbstractOpsIntegrationTest extends IntegrationTestSupport 
 
         static final String COUNTED = "OPS_TEST_COUNTED";
         static final String UNCOUNTED = "OPS_TEST_UNCOUNTED";
+        static final String FAILING = "OPS_TEST_FAILING";
         static final int COUNT = 5;
 
         @Bean
@@ -65,6 +66,22 @@ public abstract class AbstractOpsIntegrationTest extends IntegrationTestSupport 
                 @Override
                 public void run(LocalDate businessDate, int attemptNo) {
                     // 건수 없이 끝나는 작업이다
+                }
+            };
+        }
+
+        // 다시 돌려도 늘 실패하는 작업이다(#1530). 일시적 오류가 아니라 자동 재실행 없이 바로 FAILED 가 된다
+        @Bean
+        StandaloneJob failingTestJob() {
+            return new StandaloneJob() {
+                @Override
+                public String jobName() {
+                    return FAILING;
+                }
+
+                @Override
+                public void run(LocalDate businessDate, int attemptNo) {
+                    throw new IllegalStateException("테스트 실패");
                 }
             };
         }

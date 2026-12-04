@@ -12,8 +12,10 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -157,6 +159,30 @@ public class BatchExecutionService {
     @Transactional
     public boolean renewAttempt(String jobName, LocalDate businessDate, int attemptNo) {
         return logs.renew(jobName, businessDate, ownerId, attemptNo, now()) == 1;
+    }
+
+    // 그 작업이 그 영업일에 지금 FAILED 인지 본다. 행이 없으면 아직 돌지 않은 것이라 false 다
+    public boolean isFailed(String jobName, LocalDate businessDate) {
+        return logs.findByJobNameAndBusinessDate(jobName, businessDate)
+                .filter(row -> row.getStatus() == BatchStatus.FAILED)
+                .isPresent();
+    }
+
+    /*
+     * 그 작업이 그 영업일에 아직 성공하지 못했는지 본다. 시작했어야 하는 시각이 지난 뒤에 부른다.
+     *
+     * 행이 없으면 점유조차 못 한 것이라 끝나지 않은 것으로 본다. 다만 이전 영업일의 기록도 없으면 새로 만든
+     * 환경이라 아니라고 본다. 낮에 빈 DB 로 띄운 부하 시험 환경은 오늘 00:00 에 돌 서버가 없었다.
+     */
+    public boolean isUnfinished(String jobName, LocalDate businessDate) {
+        return logs.findByJobNameAndBusinessDate(jobName, businessDate)
+                .map(row -> row.getStatus() != BatchStatus.SUCCESS)
+                .orElseGet(() -> logs.existsByJobNameAndBusinessDateBefore(jobName, businessDate));
+    }
+
+    // 가장 최근 영업일의 실행이 지금 FAILED 인 작업의 이름이다. 행이 없는 작업은 아직 돌지 않은 것이라 들지 않는다
+    public Set<String> findLatestFailed(Collection<String> jobNames) {
+        return logs.findLatestFailedJobNames(jobNames);
     }
 
     /** 내가 들고 있는 실행 중 행을 모두 갱신한다. 30초마다 도는 생존 신호가 부른다. */
