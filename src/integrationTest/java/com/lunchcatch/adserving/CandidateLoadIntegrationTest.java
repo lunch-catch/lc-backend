@@ -165,6 +165,30 @@ class CandidateLoadIntegrationTest extends AbstractAdservingIntegrationTest {
         assertThat(budget(102)).containsEntry("reserved_amount", 5_000L).containsEntry("unit_price", 10L);
     }
 
+    // 두 값이 모두 달라야 쓰는 조건이면 둘 중 하나만 바뀐 행을 놓친다
+    @Test
+    void 예산_갱신은_예약액만_바뀌거나_단가만_바뀐_행도_쓴다() {
+        when(campaignQueryService.findServableOn(TODAY)).thenReturn(List.of(
+                campaign(101, 55, CampaignStatus.ACTIVE, null, DiscountTargetType.ALL, null, CHANGED_AT),
+                campaign(102, 56, CampaignStatus.ACTIVE, null, DiscountTargetType.MENU, 7001L, CHANGED_AT)));
+        when(campaignQueryService.findAllById(anyList())).thenReturn(List.of());
+        when(budgetQueryService.getProgress(anyCollection(), eq(TODAY))).thenThrow(new IllegalStateException("카운터 장애"));
+        job.run(TODAY);
+        LocalDateTime now = LocalDateTime.of(2026, 10, 1, 11, 0);
+        adCandidateRepository.updateBudgets(TODAY,
+                List.of(new CandidateBudget(101L, 24_000, 10), new CandidateBudget(102L, 24_000, 10)), now);
+
+        int reservedOnly = adCandidateRepository.updateBudgets(TODAY,
+                List.of(new CandidateBudget(101L, 30_000, 10), new CandidateBudget(102L, 24_000, 10)), now);
+        int unitPriceOnly = adCandidateRepository.updateBudgets(TODAY,
+                List.of(new CandidateBudget(101L, 30_000, 10), new CandidateBudget(102L, 24_000, 20)), now);
+
+        assertThat(reservedOnly).isEqualTo(1);
+        assertThat(unitPriceOnly).isEqualTo(1);
+        assertThat(budget(101)).containsEntry("reserved_amount", 30_000L).containsEntry("unit_price", 10L);
+        assertThat(budget(102)).containsEntry("reserved_amount", 24_000L).containsEntry("unit_price", 20L);
+    }
+
     private LocalDateTime updatedAt(long campaignId) {
         return jdbcTemplate.queryForObject("SELECT updated_at FROM ad_candidate WHERE business_date = ? AND campaign_id = ?",
                 LocalDateTime.class, TODAY, campaignId);
