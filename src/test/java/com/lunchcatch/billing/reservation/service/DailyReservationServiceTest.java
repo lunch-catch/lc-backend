@@ -257,6 +257,7 @@ class DailyReservationServiceTest {
         assertThatThrownBy(() -> service.reserve(DAY))
                 .isInstanceOf(PartialStepFailureException.class).hasMessageContaining("ownerIds=[7]");
 
+        verify(recorder).reserveForOwner(8L, List.of(c2), DAY, 10L);
         verify(recorder).confirmStatus(List.of(2L), DAY);
         // 계획이 없는 캠페인을 넘기면 해시 만들기가 예외로 끝나 같은 묶음의 해시도 만들지 못한다
         verify(hashRebuild).rebuildAllIfAbsent(DAY, List.of(2L));

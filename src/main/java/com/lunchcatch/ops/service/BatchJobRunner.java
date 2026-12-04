@@ -75,7 +75,7 @@ public class BatchJobRunner {
         List<String> failedSteps = new ArrayList<>();
         for (DailyJob job : jobs) {
             if (!executions.renew(BUNDLE, businessDate)) {
-                log.warn("event=BATCH_BUNDLE_STOPPED reason=OWNERSHIP_LOST businessDate={} stoppedJob={}", businessDate, job.jobName());
+                stopBundle(job, businessDate);
                 return;
             }
             if (!runStep(job, businessDate, failedSteps)) {
@@ -140,8 +140,9 @@ public class BatchJobRunner {
             return true;
         }
         if (outcome == StepOutcome.BLOCKED) {
-            if (!job.continueOnFailure()) {
-                executions.requireRerun(stepsToRerunAfter(job), businessDate);
+            if (!job.continueOnFailure() && !executions.requireRerun(stepsToRerunAfter(job), businessDate)) {
+                stopBundle(job, businessDate);
+                return false;
             }
             if (!executions.retry(job.jobName(), businessDate)) {
                 executions.fail(BUNDLE, businessDate, job.jobName() + " 단계를 시작할 수 없다");
@@ -175,6 +176,11 @@ public class BatchJobRunner {
                 .filter(DailyJob::rerunAfterEarlierStep)
                 .map(DailyJob::jobName)
                 .toList();
+    }
+
+    // 이어받은 서버가 돌고 있어 묶음 행을 닫지 않는다
+    private void stopBundle(DailyJob job, LocalDate businessDate) {
+        log.warn("event=BATCH_BUNDLE_STOPPED reason=OWNERSHIP_LOST businessDate={} stoppedJob={}", businessDate, job.jobName());
     }
 
     private void failBundle(LocalDate businessDate, List<String> failedSteps) {

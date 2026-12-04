@@ -325,6 +325,7 @@ class BatchJobRunnerTest {
         when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.ALREADY_DONE);
         when(executions.begin(SECOND, DATE)).thenReturn(StepOutcome.BLOCKED);
         when(executions.begin(third, DATE)).thenReturn(StepOutcome.STARTED);
+        when(executions.requireRerun(List.of(third), DATE)).thenReturn(true);
         when(executions.retry(SECOND, DATE)).thenReturn(true);
 
         runner(job(FIRST), job(SECOND), job(third)).runBundle(DATE);
@@ -336,6 +337,20 @@ class BatchJobRunnerTest {
     }
 
     @Test
+    @DisplayName("뒤 단계를 표시하기 전에 묶음 점유를 잃었으면 실패한 단계를 다시 돌리지 않고 멈춘다")
+    void 표시하기_전에_점유를_잃으면_멈춘다() {
+        stubRenew();
+        when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.BLOCKED);
+        when(executions.requireRerun(List.of(SECOND), DATE)).thenReturn(false);
+
+        runner(job(FIRST), job(SECOND)).runBundle(DATE);
+
+        verify(executions, never()).retry(any(), any());
+        verify(executions, never()).fail(any(), any(), any());
+        verify(executions, never()).succeed(BatchJobRegistry.BUNDLE, DATE);
+    }
+
+    @Test
     @DisplayName("앞 단계를 따라 다시 돌지 않는 단계는 다시 돌 것으로 표시하지 않는다")
     void 따라_돌지_않는_단계는_표시하지_않는다() {
         String third = "LOAD_AFTER_FAILURE";
@@ -343,6 +358,7 @@ class BatchJobRunnerTest {
         when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.BLOCKED);
         when(executions.begin(SECOND, DATE)).thenReturn(StepOutcome.ALREADY_DONE);
         when(executions.begin(third, DATE)).thenReturn(StepOutcome.STARTED);
+        when(executions.requireRerun(List.of(third), DATE)).thenReturn(true);
         when(executions.retry(FIRST, DATE)).thenReturn(true);
         DailyJob once = new DailyJob() {
             @Override
@@ -418,6 +434,7 @@ class BatchJobRunnerTest {
     void 막힌_단계를_되돌리지_못하면_묶음을_닫는다() {
         stubRenew();
         when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.BLOCKED);
+        when(executions.requireRerun(List.of(SECOND), DATE)).thenReturn(true);
         when(executions.retry(FIRST, DATE)).thenReturn(false);
 
         runner(job(FIRST), job(SECOND)).runBundle(DATE);
@@ -437,6 +454,7 @@ class BatchJobRunnerTest {
     void 막힌_단계를_되돌리면_다시_돌아_묶음을_마친다() {
         stubRenew();
         when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.BLOCKED);
+        when(executions.requireRerun(List.of(SECOND), DATE)).thenReturn(true);
         when(executions.retry(FIRST, DATE)).thenReturn(true);
         when(executions.begin(SECOND, DATE)).thenReturn(StepOutcome.STARTED);
 
