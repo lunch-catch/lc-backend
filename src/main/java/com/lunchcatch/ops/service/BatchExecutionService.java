@@ -13,10 +13,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -74,8 +74,9 @@ public class BatchExecutionService {
     /*
      * 이 서버가 돌다 말았지만 DB 에 그렇게 적지 못한 행이다(#1510). 생존 신호가 DB 가 돌아온 뒤 내놓는다.
      * 메모리에만 둔다. 서버가 죽으면 생존 신호도 멈춰 2분 뒤 다른 서버가 이어받는다.
+     * 읽고 쓸 때 이 집합을 잠근다.
      */
-    private final Set<ExecutionKey> abandoned = ConcurrentHashMap.newKeySet();
+    private final Set<ExecutionKey> abandoned = new HashSet<>();
 
     public BatchExecutionService(BatchExecutionLogRepository logs,
                                  BatchAlert alert,
@@ -114,6 +115,7 @@ public class BatchExecutionService {
      * 경합은 상대의 트랜잭션이 끝나는 순간 풀리므로, 한 번 더 시도하면 깨끗하게 갈린다.
      */
     public boolean claim(String jobName, LocalDate businessDate) {
+        forgetAbandoned(List.of(new ExecutionKey(jobName, businessDate)));
         try {
             return claimWithRetry(jobName, businessDate);
         } catch (RuntimeException failure) {
@@ -228,21 +230,32 @@ public class BatchExecutionService {
      * 돌다 만 행을 내놓는다. 30초마다 도는 생존 신호가 부르고, 이어받기가 다음 스캔에 집는다(#1510).
      * 내놓지 않으면 renewOwned 가 계속 갱신해 돌고 있지 않은 행이 살아 있는 것으로 보인다.
      * 쓰지 못하면 적어 둔 것을 지우지 않아 다음 신호가 다시 한다. 이미 닫혔거나 남의 것이면 0건이다.
+     *
+     * DB 에 쓰는 동안에도 잠근다. 풀어 두면 그 사이 이 서버가 다시 집어 돌기 시작한 행을 내놓아 두 서버가 겹쳐 돈다.
+     * 적어 둔 것이 없으면 DB 를 부르지 않으므로 평소에는 기다릴 일이 없다.
      */
     public void releaseAbandoned() {
-        List<ExecutionKey> noted;
         synchronized (abandoned) {
-            noted = List.copyOf(abandoned);
+            List.copyOf(abandoned).stream().collect(Collectors.groupingBy(ExecutionKey::businessDate)).forEach((date, keys) -> {
+                List<String> jobNames = keys.stream().map(ExecutionKey::jobName).toList();
+                int released = logs.release(jobNames, date, ownerId, ABANDONED_OWNER, now());
+                keys.forEach(abandoned::remove);
+                if (released > 0) {
+                    log.warn("event=BATCH_EXECUTION_RELEASED reason=ABANDONED businessDate={} owner={} rowCount={}",
+                            date, ownerId, released);
+                }
+            });
         }
-        noted.stream().collect(Collectors.groupingBy(ExecutionKey::businessDate)).forEach((date, keys) -> {
-            List<String> jobNames = keys.stream().map(ExecutionKey::jobName).toList();
-            int released = logs.release(jobNames, date, ownerId, ABANDONED_OWNER, now());
+    }
+
+    /*
+     * 이 서버가 집으려는 행을 적어 둔 것에서 지운다. 집기 전에 부른다(#1510).
+     * 내놓은 것은 커밋됐는데 응답만 잃으면 적어 둔 것이 남는다. 지우지 않고 집으면 지금부터 도는 행을 다시 내놓는다.
+     */
+    private void forgetAbandoned(Collection<ExecutionKey> keys) {
+        synchronized (abandoned) {
             keys.forEach(abandoned::remove);
-            if (released > 0) {
-                log.warn("event=BATCH_EXECUTION_RELEASED reason=ABANDONED businessDate={} owner={} rowCount={}",
-                        date, ownerId, released);
-            }
-        });
+        }
     }
 
     @Transactional
@@ -312,11 +325,13 @@ public class BatchExecutionService {
     public List<BatchExecutionLog> takeOverStale() {
         LocalDateTime staleBefore = now().minus(STALE_AFTER);
         List<BatchExecutionLog> taken = new ArrayList<>();
-        for (BatchExecutionLog stale : logs.findTakeOverTargets(ownerId, staleBefore, MARKER_OWNERS)) {
+        List<BatchExecutionLog> targets = logs.findTakeOverTargets(ownerId, staleBefore, MARKER_OWNERS);
+        // 행을 하나라도 잠근 뒤에 지우면, 그 행을 기다리며 집합을 잠근 releaseAbandoned 와 서로 기다린다
+        forgetAbandoned(targets.stream()
+                .map(target -> new ExecutionKey(target.getJobName(), target.getBusinessDate())).toList());
+        for (BatchExecutionLog stale : targets) {
             if (logs.takeOver(stale.getJobName(), stale.getBusinessDate(), ownerId, now(), staleBefore,
                     MARKER_OWNERS) == 1) {
-                // 내놓은 것은 커밋됐는데 응답만 잃었으면 적어 둔 것이 남아, 지금부터 도는 행을 다시 내놓는다
-                abandoned.remove(new ExecutionKey(stale.getJobName(), stale.getBusinessDate()));
                 if (RETRY_REQUESTED_OWNER.equals(stale.getOwnerId())) {
                     log.info("event=BATCH_MANUAL_RETRY_STARTED job={} businessDate={} owner={}",
                             stale.getJobName(), stale.getBusinessDate(), ownerId);

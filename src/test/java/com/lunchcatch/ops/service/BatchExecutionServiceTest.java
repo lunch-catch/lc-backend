@@ -2,6 +2,7 @@ package com.lunchcatch.ops.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -18,6 +19,7 @@ import com.lunchcatch.ops.scheduler.BatchAlert;
 import com.lunchcatch.ops.scheduler.BatchServerId;
 import com.lunchcatch.ops.scheduler.StepOutcome;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -382,6 +384,26 @@ class BatchExecutionServiceTest {
 
         verify(logs, never()).release(any(), any(), any(), any(), any());
         verify(alert).takenOver(JOB, DATE, ABANDONED, ME);
+    }
+
+    @Test
+    @DisplayName("내놓는 중에는 같은 서버가 그 행을 집지 못해 새로 도는 행을 내놓지 않는다")
+    void 내놓는_중에는_집지_못한다() throws InterruptedException {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE))
+                .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME)));
+        service.abandon(List.of(JOB), DATE);
+        Thread claiming = new Thread(() -> service.claim(JOB, DATE));
+        when(logs.release(List.of(JOB), DATE, ME, ABANDONED, NOW)).thenAnswer(call -> {
+            claiming.start();
+            await().atMost(Duration.ofSeconds(5)).until(() -> claiming.getState() == Thread.State.BLOCKED);
+            verify(logs, never()).upsertClaim(any(), any(), any(), any());
+            return 1;
+        });
+
+        service.releaseAbandoned();
+        claiming.join(5_000);
+
+        verify(logs).upsertClaim(JOB, DATE, ME, NOW);
     }
 
     @Test

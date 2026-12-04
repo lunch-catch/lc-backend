@@ -6,6 +6,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -67,7 +68,8 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
     private PlatformTransactionManager transactionManager;
 
     private final List<String> ran = new ArrayList<>();
-    private boolean disconnected;
+    private String brokenStep;
+    private Runnable whileSecondRuns = () -> { };
     private LocalDate today;
 
     @BeforeEach
@@ -85,7 +87,7 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
     @DisplayName("배치 서버가 한 대여도 DB 가 돌아오면 돌다 만 묶음을 스스로 다시 집는다")
     void 혼자서도_다시_집는다() {
         Server server = new Server("batch-1");
-        server.breakDuringSecondStep();
+        server.breakDuring(SECOND);
         assertThat(statusOf(BUNDLE)).isEqualTo("RUNNING");
         assertThat(statusOf(SECOND)).isEqualTo("RUNNING");
 
@@ -103,7 +105,7 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
     void 다른_서버가_집는다() {
         Server broken = new Server("batch-1");
         Server healthy = new Server("batch-2");
-        broken.breakDuringSecondStep();
+        broken.breakDuring(SECOND);
 
         broken.reconnect();
         broken.scheduler.sendHeartbeat();
@@ -113,6 +115,32 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
         assertThat(statusOf(BUNDLE)).isEqualTo("SUCCESS");
         assertThat(ownerOf(BUNDLE)).isEqualTo("batch-2");
         assertThat(ran).containsExactly(FIRST, SECOND, SECOND);
+    }
+
+    /*
+     * 내놓은 것은 커밋됐는데 응답을 잃으면 서버는 내놓지 못한 것으로 안다. 그 서버가 다시 집어 도는 동안
+     * 다음 생존 신호가 뒤 단계를 내놓으면 다른 서버가 그 행을 집어 간다.
+     */
+    @Test
+    @DisplayName("내놓은 응답을 잃은 서버가 다시 집어 도는 단계는 다음 생존 신호가 내놓지 않는다")
+    void 다시_집어_도는_단계는_내놓지_않는다() {
+        Server server = new Server("batch-1");
+        Server other = new Server("batch-2");
+        server.breakDuring(FIRST);
+        server.reconnect();
+        server.loseNextReleaseResponse();
+        assertThatThrownBy(server.scheduler::sendHeartbeat).isInstanceOf(DataAccessResourceFailureException.class);
+        whileSecondRuns = () -> {
+            server.scheduler.sendHeartbeat();
+            other.scheduler.takeOverStale();
+        };
+
+        server.scheduler.takeOverStale();
+
+        assertThat(statusOf(BUNDLE)).isEqualTo("SUCCESS");
+        assertThat(statusOf(SECOND)).isEqualTo("SUCCESS");
+        assertThat(ownerOf(SECOND)).isEqualTo("batch-1");
+        assertThat(ran).containsExactly(FIRST, FIRST, SECOND);
     }
 
     @Test
@@ -180,8 +208,11 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
             @Override
             public void run(LocalDate businessDate) {
                 ran.add(name);
-                if (disconnected && SECOND.equals(name)) {
+                if (name.equals(brokenStep)) {
                     throw new DataAccessResourceFailureException("연결이 끊겼다");
+                }
+                if (SECOND.equals(name)) {
+                    whileSecondRuns.run();
                 }
             }
         };
@@ -203,15 +234,22 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
                     registry, executions, mock(DailyBundleMetrics.class));
         }
 
-        private void breakDuringSecondStep() {
-            disconnected = true;
+        private void breakDuring(String step) {
+            brokenStep = step;
             doThrow(new DataAccessResourceFailureException("연결이 끊겼다")).when(logs)
                     .recordRetry(anyString(), any(), any(), any(), any(), anyInt(), any());
             assertThatThrownBy(scheduler::runDailyBundle).isInstanceOf(DataAccessResourceFailureException.class);
         }
 
+        private void loseNextReleaseResponse() {
+            doAnswer(call -> {
+                call.getMethod().invoke(realLogs, call.getArguments());
+                throw new DataAccessResourceFailureException("응답을 잃었다");
+            }).doAnswer(delegatesTo(realLogs)).when(logs).release(any(), any(), any(), any(), any());
+        }
+
         private void reconnect() {
-            disconnected = false;
+            brokenStep = null;
             reset(logs);
         }
     }
