@@ -336,7 +336,7 @@ Cookie: adminAccessToken=<JWT>
 | `data.items[].startedAt` | string (date-time) | 아니오 | 이 시도를 시작한 시각. 재실행하면 그 시각으로 바뀐다 |
 | `data.items[].finishedAt` | string (date-time) | 예 | 끝난 시각. `RUNNING`이면 `null` |
 | `data.items[].processedCount` | number | 예 | 처리 건수. 건수의 뜻은 작업마다 다르다. 실행 중이거나 실패했거나 건수를 남기지 않는 작업이면 `null` |
-| `data.items[].executedBy` | string | 아니오 | 지금 그 기록을 가진 배치 서버. 이어받으면 이어받은 서버로 바뀐다 |
+| `data.items[].executedBy` | string | 아니오 | 지금 그 기록을 가진 배치 서버. 이어받으면 이어받은 서버로 바뀐다. 배치 서버가 집기를 기다리는 동안은 서버 이름 대신 `RETRY_REQUESTED`(재실행을 요청했다), `ABANDONED`(서버가 돌다 말고 내놓았다), `NOT_STARTED`(시작했어야 하는 시각에 시작하지 못했다) 가운데 하나다. 이때 `status`는 `RUNNING`이다 |
 | `data.items[].retryCount` | number | 아니오 | 이 시도에서 일시적 오류로 자동 재실행한 횟수. 0~2 |
 | `data.items[].failureReason` | string | 예 | 실패 사유 원문. 최대 500자. `FAILED`일 때만 값이 있다 |
 | `data.items[].attemptNo` | number | 아니오 | 실행 세대. 처음 실행하면 1이고 이어받기와 수동 재실행마다 1씩 오른다. 관리자 수동 재실행은 재실행 요청과 배치 서버의 이어받기에서 한 번씩, 모두 2가 오른다 |
