@@ -343,7 +343,7 @@ A 를 고른다. 가게 상세 찜을 리포트에 넣어야 하면 그 찜을 �
 
 | 방향 | 대상 도메인 | 인터페이스 | 시점 |
 |---|---|---|---|
-| 읽기 | member | `MemberQueryService.findById` | 피드 요청마다 1번 |
+| 읽기 | member | `MemberQueryService.findById` | 피드 요청에서 서버 메모리에 그 회원이 없을 때 1번(7장 "피드의 나머지 읽기를 어디서 하나") |
 | 읽기 | campaign | `CampaignQueryService.findServableOn`, `findAllById` | 00:00 후보 적재에 1번씩. 적재 대상과 적재 직후 재조회다(#582). 재조회는 이번 적재가 넣은 캠페인과 당일 광고 후보에 이미 있는 캠페인을 함께 읽는다(#782) |
 | 읽기 | campaign | `CampaignQueryService.findAllById` | 찜 요청(가게 상세 찜, 스와이프 WISH)마다 1번. 찜을 넣은 뒤 캠페인이 `ENDED` 면 그 캠페인의 끝나지 않은 찜을 `statusChangedAt` 으로 종료 표시한다. 종료 이벤트는 다시 오지 않아서다(#780) |
 | 읽기 | store | `StoreQueryService.findAdCandidatesByStoreIds`, `findMenusByIdIn` | 00:00 후보 적재에서. 가게는 계약 상수 `MAX_AD_CANDIDATE_STORE_IDS` 단위로 나눠 부른다(#582) |
@@ -362,7 +362,7 @@ A 를 고른다. 가게 상세 찜을 리포트에 넣어야 하면 그 찜을 �
 - 무효 노출은 정산에 넘기지 않아 과금 판정에 없다. `adserving_impression_invalid_total`(꼬리표 `reason`)로 따로 센다(#1512). 노출 저장 워커가 커밋한 뒤 새로 저장한 것만 세므로, 다시 온 노출과 저장하지 못한 노출은 들어가지 않는다. `reason` 은 `impression_log.invalid_reason` 의 두 값이고 둘 다 기동 때 0 으로 둔다.
 - 그날 예산 계획이 없는 캠페인의 노출은 정산이 `NOT_BILLED_NO_PLAN` 으로 돌려준다. 00:00 묶음이 계획을 만들기 전이거나 전날 집행이 끝난 캠페인이고, serve 기록 TTL 때문에 자정 직후 30분 안에서만 생긴다.
 - **후보 적재는 정산의 예약(`DailyReservationJob`, 00:00 묶음 50) 뒤에 돌아야 한다.** 먼저 돌면 계획이 없는 캠페인을 내려주고 그 노출은 모두 `NOT_BILLED_NO_PLAN` 으로 과금되지 않는다. 후보 적재는 00:00 묶음 75 다(10장, #582).
-- 회원 조회는 캐시를 두지 않는다. 정지와 온보딩처럼 바로 반영돼야 하는 값이다. 예약액은 00:00 예약과 충전 재예약 때만 바뀌어 10분 늦게 반영해도 된다. 늦는 동안 재개된 캠페인은 노출 상한에 걸려 나오지 않는다(#837 에서 정했다).
+- 예약액은 00:00 예약과 충전 재예약 때만 바뀌어 10분 늦게 반영해도 된다. 늦는 동안 재개된 캠페인은 노출 상한에 걸려 나오지 않는다(#837 에서 정했다).
 - 메뉴 조회는 [store 조회 계약](../store/store-query-contract.md#메뉴-조회-결과-788)의 정상 메뉴 목록으로 메뉴명을 연결한다(#788). 데이터 오류 메뉴(`invalidMenuIds`)의 캠페인만 제외하며 메뉴가 없는 것과 가르도록 `menu_invalid` 로 세고 `ADSERVING_CANDIDATE_MENU_INVALID` 로 캠페인과 메뉴 ID 를 남긴다(#779). CDN 설정 오류와 DB 장애는 후보 제외로 바꾸지 않고 적재를 실패시킨다.
 
 ## 6. 구조와 동작 그림

@@ -14,7 +14,7 @@
 | Valkey(후보 변경 알림) | 당일 광고 후보를 바꾼 서버가 다른 서버에 알리는 pub/sub | 벗어났다. 아래 |
 | MySQL 쓰기(요청 안) | `wishlist`, `swipe_log`, `feed_filter`, `feed_filter_category`, 쿠폰의 소진 통보로 바꾸는 `ad_candidate.sold_out_at` | 기본(트랜잭션을 되돌린다). 스와이프는 찜과 기록을 따로 커밋하고 순서로 맞춘다(구조와 동작 설계 7장) |
 | MySQL 쓰기 | 응답 뒤의 `impression_log`, `serve_log`, `feed_visit_daily` | 벗어났다. 아래 |
-| member 의 `MemberQueryService` | 온보딩, 위치, 노출 대상 판정 | 기본(오류로 올린다). 같은 프로세스 안의 호출이다 |
+| member 의 `MemberQueryService` | 온보딩, 위치, 노출 대상 판정 | 기본(오류로 올린다). 같은 프로세스 안의 호출이다. 서버 메모리에 있는 회원은 부르지 않아 피드가 나간다 |
 | billing 의 `BudgetQueryService` | 당일 광고 후보의 예약액과 단가. 부르는 시점은 [구조와 동작 설계](./adserving_구조와_동작_설계.md) 5장이 갖는다 | 벗어났다. 아래 |
 | billing 의 `PointDeductor` | 릴레이가 커밋된 유효 노출을 넘기는 `deductAll` | 벗어났다. 아래 |
 | Valkey(릴레이 점유) | 배치 서버 한 대만 릴레이를 돌리는 점유 | 벗어났다. 아래 |
@@ -208,7 +208,7 @@ B 를 고른다(#323). 원본(`impression_log`)이 이미 커밋돼 있어서 �
 | 응답 지연 | 벗어나지는 않는다. Valkey 가 느려지면 피드는 Valkey 호출마다 최대 1초(`timeout`), 파이프라인은 풀 대기 최대 1초(`max-wait`)가 더해져 목표(p99 300ms)를 넘는다. 피드는 Valkey 를 네 번 부른다. 시간 제한에 걸린 호출은 캐시 다운과 같은 규칙으로 빠진다 |
 | 캐시 스탬피드 | 해당 없음. 원본에서 다시 채우는 캐시가 아니다 |
 | 분산 락 | 해당 없음. 락을 잡지 않는다 |
-| 낡은 값 | 해당 없음. 정지와 탈퇴의 판정은 인증이 하고 회원 조회는 캐시하지 않는다 |
+| 낡은 값 | 벗어나지 않는다. 읽기마다 받는 낡음의 상한은 [요청 중 읽기 설계](./adserving_요청_중_읽기_설계.md)가 갖는다. 정지와 탈퇴의 판정은 회원 캐시가 아니라 인증이 한다 |
 
 Valkey 가 멈춰 통과시킨 횟수는 `adserving_cache_bypass_total` 이 센다. 태그 `use` 로 쓰는 곳을 가른다.
 
