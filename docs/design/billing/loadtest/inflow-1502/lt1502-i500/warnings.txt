@@ -1,2 +1,4 @@
-fatal: Unable to read current working directory: No such file or directory
-fatal: Unable to read current working directory: No such file or directory
+없음
+
+없음
+
