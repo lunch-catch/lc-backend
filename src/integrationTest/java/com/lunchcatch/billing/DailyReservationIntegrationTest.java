@@ -3,6 +3,7 @@ package com.lunchcatch.billing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.lunchcatch.billing.deduction.cache.DailySpendCounter;
 import com.lunchcatch.billing.deduction.dto.ServeIds;
 import com.lunchcatch.billing.exception.BillingErrorCode;
 import com.lunchcatch.billing.exception.BillingException;
@@ -57,6 +58,7 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
     @Autowired FundingJudgementJob judgementJob;
     @Autowired BudgetDailyPlanRepository planRepository;
     @Autowired SpendReconciliationService spendReconciliation;
+    @Autowired DailySpendCounter spendCounter;
     @Autowired JdbcTemplate jdbc;
     @Autowired StringRedisTemplate redis;
     @Autowired DailyReservationRecorder recorder;
@@ -69,7 +71,7 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
 
     @AfterEach
     void clean() {
-        jdbc.update("delete from settlement_mismatch where check_type = 'CAMPAIGN_OVERSPEND' and target_id >= ?", BASE_ID);
+        jdbc.update("delete from settlement_mismatch where target_id >= ?", BASE_ID);
         jdbc.update("delete from budget_daily_plan");
         jdbc.update("delete from point_ledger");
         jdbc.update("delete from refund_request where owner_id >= ?", BASE_ID);
@@ -304,6 +306,55 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
                 select concat(expected_value, ':', actual_value) from settlement_mismatch
                  where check_type = 'CAMPAIGN_OVERSPEND' and target_id = ? and business_date = ?
                 """, String.class, campaign, PREV)).containsExactly("5000:6000");
+    }
+
+    /*
+     * 전일 대사가 실패하면 묶음은 예약으로 넘어가고 대사는 해제 뒤에 다시 돈다(#1507).
+     * 해제 전에 돌렸을 때와 같은 불일치를 찾고 행을 더하지 않아야 한다.
+     */
+    @Test
+    void 전일_대사는_해제_뒤에_다시_돌려도_같은_불일치를_기록한다() {
+        long owner = BASE_ID + 22;
+        long matched = BASE_ID + 2201;
+        long wrongCounter = BASE_ID + 2202;
+        long overspent = BASE_ID + 2203;
+        charge(owner, 20000L);
+        prevPlanWithCounter(owner, matched, 2, 2000L);
+        prevPlanWithCounter(owner, wrongCounter, 3, 4000L);
+        prevPlanWithCounter(owner, overspent, 6, 6000L);
+
+        assertThat(spendReconciliation.reconcilePreviousDay(DAY, "TEST_BILLING_SPEND_RECON")).isEqualTo(2);
+        List<String> beforeRelease = prevMismatches();
+        assertThat(beforeRelease).hasSize(2);
+
+        reservationJob.run(DAY);
+        assertThat(jdbc.queryForList("""
+                select campaign_id from point_ledger where entry_type = 'RELEASE' and owner_id = ? order by campaign_id
+                """, Long.class, owner)).containsExactly(matched, wrongCounter);
+
+        // 해제 뒤에 처음 돌린 것처럼 앞의 기록을 지우고 다시 견준다
+        jdbc.update("delete from settlement_mismatch where target_id >= ?", BASE_ID);
+        assertThat(spendReconciliation.reconcilePreviousDay(DAY, "TEST_BILLING_SPEND_RECON")).isEqualTo(2);
+        assertThat(prevMismatches()).isEqualTo(beforeRelease);
+    }
+
+    private void prevPlanWithCounter(long owner, long campaign, int billed, long counterSpend) {
+        jdbc.update("""
+                insert into budget_daily_plan
+                    (campaign_id, owner_id, business_date, daily_budget, unit_price, paused, created_at, updated_at)
+                values (?, ?, ?, 5000, 1000, false, now(6), now(6))
+                """, campaign, owner, PREV);
+        for (int i = 0; i < billed; i++) {
+            deduct(owner, campaign, PREV);
+        }
+        spendCounter.rebuildIfAbsent(PREV, campaign, 5000, counterSpend, false, null);
+    }
+
+    private List<String> prevMismatches() {
+        return jdbc.queryForList("""
+                select concat_ws(':', check_type, target_id, expected_value, actual_value) from settlement_mismatch
+                 where target_id >= ? and business_date = ? order by check_type, target_id
+                """, String.class, BASE_ID, PREV);
     }
 
     private void deduct(long owner, long campaign, LocalDate businessDate) {

@@ -946,6 +946,7 @@
 | B-102 | API 서버에서는 돌지 않음 | `NONE:없음` |
 | B-103 | 단계 사이 묶음 점유 상실 | `NONE:장애` |
 | B-104 | 앞 단계 실패 시 뒤 단계 미실행 | `OPS.UNIT_PRICE_ZERO`, `CMP.ACTIVE` |
+| B-434 | 전일 소진 대사 실패 시 뒤 단계 계속 | `NONE:장애` |
 | B-105 | 전일 소진 대사 일치 | `BIL.PLAN_D1`, `CACHE.SPEND_HASH_D1_MATCH` |
 | B-106 | 전일 계획 없음 | `NONE:없음` |
 | B-107 | 카운터와 판정 불일치 | `BIL.PLAN_D1`, `CACHE.SPEND_HASH_D1_MISMATCH` |

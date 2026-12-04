@@ -75,6 +75,25 @@ class BatchJobRunnerTest {
         };
     }
 
+    private DailyJob continuing(DailyJob job) {
+        return new DailyJob() {
+            @Override
+            public String jobName() {
+                return job.jobName();
+            }
+
+            @Override
+            public void run(LocalDate businessDate) {
+                job.run(businessDate);
+            }
+
+            @Override
+            public boolean continueOnFailure() {
+                return true;
+            }
+        };
+    }
+
     private BatchJobRunner runner(DailyJob... jobs) {
         return new BatchJobRunner(List.of(jobs), new BatchJobRegistry(List.of(jobs), List.of()), executions, backoff);
     }
@@ -205,6 +224,57 @@ class BatchJobRunnerTest {
         verify(executions).fail(FIRST, DATE, "IllegalStateException: 원본을 읽지 못했다");
         verify(executions).fail(BatchJobRegistry.BUNDLE, DATE, FIRST + " 단계가 실패했다");
         verify(executions, never()).begin(SECOND, DATE);
+    }
+
+    /*
+     * 뒤 단계가 결과를 읽지 않는 단계는 실패해도 묶음을 이어간다(#1507).
+     * 묶음은 FAILED 로 닫는다. 성공으로 닫으면 관리자가 실패한 단계를 다시 돌릴 길이 없다.
+     */
+    @Test
+    @DisplayName("실패해도 이어가는 단계가 실패하면 뒤 단계를 끝까지 돌고 묶음은 실패로 닫는다")
+    void 이어가는_단계가_실패하면_끝까지_돌고_실패로_닫는다() {
+        stubRenew();
+        when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.STARTED);
+        when(executions.begin(SECOND, DATE)).thenReturn(StepOutcome.STARTED);
+
+        runner(continuing(failing(FIRST)), job(SECOND)).runBundle(DATE);
+
+        InOrder order = inOrder(executions);
+        order.verify(executions).fail(FIRST, DATE, "IllegalStateException: 원본을 읽지 못했다");
+        order.verify(executions).succeed(SECOND, DATE);
+        order.verify(executions).fail(BatchJobRegistry.BUNDLE, DATE, FIRST + " 단계가 실패했다");
+        verify(executions, never()).succeed(BatchJobRegistry.BUNDLE, DATE);
+    }
+
+    @Test
+    @DisplayName("이어간 뒤에 멈추는 단계가 실패하면 거기서 멈추고 묶음의 사유에 두 단계를 모두 적는다")
+    void 이어간_뒤에_멈추는_단계가_실패하면_멈춘다() {
+        String third = "LOAD_AFTER_FAILURE";
+        stubRenew();
+        when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.STARTED);
+        when(executions.begin(SECOND, DATE)).thenReturn(StepOutcome.STARTED);
+
+        runner(continuing(failing(FIRST)), failing(SECOND), job(third)).runBundle(DATE);
+
+        verify(executions).fail(BatchJobRegistry.BUNDLE, DATE, FIRST + ", " + SECOND + " 단계가 실패했다");
+        verify(executions, never()).begin(third, DATE);
+    }
+
+    // 이어가는 것은 실패했을 때뿐이다. 임대를 잃었으면 이어받은 서버가 나머지를 돈다.
+    @Test
+    @DisplayName("실패해도 이어가는 단계도 기다리는 사이 임대를 잃으면 뒤 단계로 가지 않는다")
+    void 이어가는_단계도_임대를_잃으면_멈춘다() {
+        stubRenew();
+        when(executions.begin(FIRST, DATE)).thenReturn(StepOutcome.STARTED);
+        when(executions.recordRetry(eq(FIRST), eq(DATE), anyString())).thenReturn(true);
+        when(backoff.pause(anyInt())).thenReturn(true);
+        when(executions.renew(FIRST, DATE)).thenReturn(false);
+
+        runner(continuing(failingTimes(FIRST, 9, new QueryTimeoutException("응답이 없다"))), job(SECOND))
+                .runBundle(DATE);
+
+        verify(executions, never()).begin(SECOND, DATE);
+        verify(executions, never()).fail(eq(BatchJobRegistry.BUNDLE), eq(DATE), anyString());
     }
 
     /*

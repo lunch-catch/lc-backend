@@ -256,7 +256,8 @@
 | B-101 | 배치 서버 두 대 동시 시도 | 두 서버가 같은 시각 upsertClaim | DailyJobScheduler.runDailyBundle | - | 두 서버 모두 스케줄러 켜짐 | owner_id 가 자기인 서버만 RUNNING 으로 점유해 실행, 다른 서버는 "다른 배치 서버가 점유" 로그 후 종료 | D 00:00 |
 | B-102 | API 서버에서는 돌지 않음 | 스케줄러 설정 꺼짐 | SchedulingConfig(@ConditionalOnProperty) | - | lunchcatch.scheduler.enabled 미설정 또는 false | @Scheduled 작업 전부 미기동 | 상시 |
 | B-103 | 단계 사이 묶음 점유 상실 | 각 단계 전 renew(DAILY_0000) 0건 | BatchJobRunner.runBundle | - | 다른 서버가 묶음 행을 이어받음 | 다음 단계로 가지 않고 중단, 묶음 행은 이어받은 서버가 판정 | 실행 중 |
-| B-104 | 앞 단계 실패 시 뒤 단계 미실행 | 단계 예외(비일시적) | BatchJobRunner.runStep | FAILED | 예: 40 단계 실패 | 그 단계 행 FAILED, (DAILY_0000, D) FAILED 사유 "<단계> 단계가 실패했다", 50 이후 단계 행 없음, runDailyBundle 이 예외를 던져 batch.job.duration 에 failure 로 남음 | D 00:00 |
+| B-104 | 앞 단계 실패 시 뒤 단계 미실행 | 단계 예외(비일시적) | BatchJobRunner.runStep | FAILED | 예: 50 단계 실패 | 그 단계 행 FAILED, (DAILY_0000, D) FAILED 사유 "<단계> 단계가 실패했다", 60 이후 단계 행 없음, runDailyBundle 이 예외를 던져 batch.job.duration 에 failure 로 남음 | D 00:00 |
+| B-434 | 전일 소진 대사 실패 시 뒤 단계 계속 | 40 단계 예외(비일시적) | BatchJobRunner.runStep (continueOnFailure) | FAILED | 40 BILLING_SPEND_RECON_PREV 가 실패 | 40 단계 행 FAILED, 50~90 단계 행 SUCCESS, (DAILY_0000, D) FAILED 사유 "BILLING_SPEND_RECON_PREV 단계가 실패했다", D 후보가 적재되어 광고가 나감. 묶음을 수동 재실행하면 40 만 다시 돎 | D 00:00. 재실행은 D+1 까지 |
 | B-105 | 전일 소진 대사 일치 | 40 BILLING_SPEND_RECON_PREV | SpendReconciliationService.reconcilePreviousDay | - | D-1 budget_daily_plan 존재, Valkey 카운터 = 판정 BILLED 단가 합, BILLED 단가 합 <= daily_budget | settlement_mismatch 기록 없음, 단계 SUCCESS | 대상일 D-1 |
 | B-106 | 전일 계획 없음 | 40 단계 | SpendReconciliationService | - | D-1 budget_daily_plan 0건 | 0 반환, 기록 없음, SUCCESS | 대상일 D-1 |
 | B-107 | 카운터와 판정 불일치 | 40 단계 | SpendMismatchRecorder.insertCampaignSpendMismatchIfAbsent | CAMPAIGN_SPEND_VS_LEDGER | 카운터 spend != 판정 BILLED 단가 합 | 불일치 행 1건(종류+캠페인당 1건), resolution_type 비움, 카운터 재구성 안 함, 단계 SUCCESS | 대상일 D-1 |
@@ -300,7 +301,7 @@
 | B-147 | 가게 없음/메뉴명 없음 | 75 단계 | CandidateLoadService.skip | - | 가게 미등록/좌표 없음, 또는 MENU 할인인데 메뉴 없음 | 해당 캠페인만 건너뜀, adserving_candidate_load_skipped_total{reason=store_missing/menu_missing} 증가 | D |
 | B-148 | 적재 중 상태 전이 반영 | 75 단계 reconcile | CandidateLoadService.reconcile | - | 적재 후 statusChangedAt 이 더 늦은 캠페인 | 별도 트랜잭션에서 상태를 SERVABLE/PAUSED 로 갱신 | D |
 | B-149 | 7일 지난 후보 삭제 | 75 단계 | deleteByBusinessDateBefore | - | business_date < D-7 후보 | 삭제 | D |
-| B-150 | 후보 적재 미실행 영향 | 10~60 중 실패 | BatchJobRunner | FAILED | 앞 단계 FAILED | D 후보 없음 -> 당일 광고 후보 없음, 10분 예산 갱신도 할 일 없음, 쿠폰 준비도 영향 | D |
+| B-150 | 후보 적재 미실행 영향 | 10~60 중 실패(40 제외) | BatchJobRunner | FAILED | 앞 단계 FAILED | D 후보 없음 -> 당일 광고 후보 없음, 10분 예산 갱신도 할 일 없음, 쿠폰 준비도 영향 | D |
 | B-151 | 끝난 찜 정리 | 80 ADSERVING_ENDED_WISHLIST_CLEANUP | WishlistService.deleteExpiredEndedWishes | - | campaign_ended_at < (D-3) 00:00 | 해당 찜 삭제, 그 이후 끝난 찜은 유지 | D, 예: 10/5 실행 -> 10/1 까지 끝난 찜 삭제 |
 | B-152 | 찜 정리 재실행 | 80 단계 재실행 | WishlistService | - | 이미 정리됨 | 지울 행 없음, 결과 동일 | 같은 D |
 | B-153 | 가게 반경 대상 인원 | 90 ADSERVING_STORE_AUDIENCE | StoreAudienceService.aggregate | - | 서빙 대상 캠페인의 가게, D-7~D-1 feed_visit 위치, 회원 성별/연령대 | 칸 계산 후 StoreAudienceUpdater.overwrite 로 덮어쓰기 | 접속 D-7~D-1 |
