@@ -12,8 +12,12 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,12 +56,26 @@ public class BatchExecutionService {
      */
     public static final String RETRY_REQUESTED_OWNER = "RETRY_REQUESTED";
 
+    /*
+     * 서버가 돌다 말고 내놓았고 아직 아무 배치 서버도 집지 않은 행의 소유자다(#1510).
+     * 내놓은 서버도 이 값의 행은 자기 것이 아니라서, 배치 서버가 한 대여도 다시 집는다.
+     */
+    public static final String ABANDONED_OWNER = "ABANDONED";
+
+    private static final List<String> MARKER_OWNERS = List.of(RETRY_REQUESTED_OWNER, ABANDONED_OWNER);
+
     private final BatchExecutionLogRepository logs;
     private final BatchAlert alert;
     private final Clock clock;
 
     /** 이 배치 서버의 식별자다. 이어받으면 행의 소유자가 이 값으로 바뀐다. */
     private final String ownerId;
+
+    /*
+     * 이 서버가 돌다 말았지만 DB 에 그렇게 적지 못한 행이다(#1510). 생존 신호가 DB 가 돌아온 뒤 내놓는다.
+     * 메모리에만 둔다. 서버가 죽으면 생존 신호도 멈춰 2분 뒤 다른 서버가 이어받는다.
+     */
+    private final Set<ExecutionKey> abandoned = ConcurrentHashMap.newKeySet();
 
     public BatchExecutionService(BatchExecutionLogRepository logs,
                                  BatchAlert alert,
@@ -96,6 +114,16 @@ public class BatchExecutionService {
      * 경합은 상대의 트랜잭션이 끝나는 순간 풀리므로, 한 번 더 시도하면 깨끗하게 갈린다.
      */
     public boolean claim(String jobName, LocalDate businessDate) {
+        try {
+            return claimWithRetry(jobName, businessDate);
+        } catch (RuntimeException failure) {
+            // 점유는 커밋됐는데 다시 읽지 못했을 수 있다. 부르는 쪽은 돌지 않으므로 내놓을 행으로 적어 둔다(#1510)
+            abandon(List.of(jobName), businessDate);
+            throw failure;
+        }
+    }
+
+    private boolean claimWithRetry(String jobName, LocalDate businessDate) {
         try {
             return attemptClaim(jobName, businessDate);
         } catch (RuntimeException failure) {
@@ -184,6 +212,31 @@ public class BatchExecutionService {
         return logs.renewOwned(ownerId, now());
     }
 
+    /*
+     * 돌다 만 행이라고 적어 둔다(#1510). DB 가 끊겨 실패도 재실행도 기록하지 못한 쪽이 부른다.
+     * 여기서는 DB 에 쓰지 않는다. 방금 쓰지 못한 DB 라 같은 이유로 실패한다.
+     */
+    public void abandon(Collection<String> jobNames, LocalDate businessDate) {
+        jobNames.forEach(jobName -> abandoned.add(new ExecutionKey(jobName, businessDate)));
+    }
+
+    /*
+     * 돌다 만 행을 내놓는다. 30초마다 도는 생존 신호가 부르고, 이어받기가 다음 스캔에 집는다(#1510).
+     * 내놓지 않으면 renewOwned 가 계속 갱신해 돌고 있지 않은 행이 살아 있는 것으로 보인다.
+     * 쓰지 못하면 적어 둔 것을 지우지 않아 다음 신호가 다시 한다. 이미 닫혔거나 남의 것이면 0건이다.
+     */
+    public void releaseAbandoned() {
+        abandoned.stream().collect(Collectors.groupingBy(ExecutionKey::businessDate)).forEach((date, keys) -> {
+            List<String> jobNames = keys.stream().map(ExecutionKey::jobName).toList();
+            int released = logs.release(jobNames, date, ownerId, ABANDONED_OWNER, now());
+            keys.forEach(abandoned::remove);
+            if (released > 0) {
+                log.warn("event=BATCH_EXECUTION_RELEASED reason=ABANDONED businessDate={} owner={} rowCount={}",
+                        date, ownerId, released);
+            }
+        });
+    }
+
     @Transactional
     public void succeed(String jobName, LocalDate businessDate) {
         close(jobName, businessDate, BatchStatus.SUCCESS, null, null, null);
@@ -202,11 +255,8 @@ public class BatchExecutionService {
      * 실패로 닫고 관리자에게 알린다.
      * 사유는 500자 컬럼이라 잘라 넣는다. 넘치면 저장이 실패해서 실패 기록 자체가 사라진다.
      */
-    @Transactional
     public void fail(String jobName, LocalDate businessDate, String reason) {
-        if (close(jobName, businessDate, BatchStatus.FAILED, shorten(reason), null, null)) {
-            alert.failed(jobName, businessDate, reason);
-        }
+        closeAsFailed(jobName, businessDate, reason, null);
     }
 
     /*
@@ -219,18 +269,33 @@ public class BatchExecutionService {
     }
 
     // 세대까지 맞을 때만 실패로 닫고, 닫았을 때만 알린다(#591).
-    @Transactional
     public void failAttempt(String jobName, LocalDate businessDate, int attemptNo, String reason) {
-        if (close(jobName, businessDate, BatchStatus.FAILED, shorten(reason), null, attemptNo)) {
+        closeAsFailed(jobName, businessDate, reason, attemptNo);
+    }
+
+    /*
+     * 실패로 닫는 쪽은 그 작업을 더 돌지 않는다. 그래서 닫지 못하면 돌다 만 행으로 적어 둔다(#1510).
+     * 트랜잭션은 저장소의 close 가 연다. 여기에 걸면 커넥션을 얻지 못한 예외가 이 메서드 밖에서 나 잡지 못한다.
+     */
+    private void closeAsFailed(String jobName, LocalDate businessDate, String reason, Integer attemptNo) {
+        boolean closed;
+        try {
+            closed = close(jobName, businessDate, BatchStatus.FAILED, shorten(reason), null, attemptNo);
+        } catch (RuntimeException failure) {
+            abandon(List.of(jobName), businessDate);
+            throw failure;
+        }
+        if (closed) {
             alert.failed(jobName, businessDate, reason);
         }
     }
 
     /*
-     * 멈춘 행과 재실행을 요청받은 행을 찾아 이어받는다. 이어받은 행을 돌려준다.
+     * 멈춘 행과 소유자가 표식인 행을 찾아 이어받는다. 이어받은 행을 돌려준다.
      *
      * 내 소유는 찾지 않는다. 내가 들고 있는데 갱신이 멈췄다면 내 생존 신호가 막힌 것이고,
-     * 그것을 내가 다시 가져오는 것은 아무 의미가 없다.
+     * 그것을 내가 다시 가져오면 돌고 있는 작업을 한 번 더 돌릴 수 있다. 내가 돌다 만 행은
+     * releaseAbandoned 가 표식으로 바꿔 내놓으므로 여기서 다시 집는다(#1510).
      *
      * 재실행을 요청받은 행은 멈춘 서버를 이어받은 것이 아니라 관리자의 요청을 시작한 것이라
      * 이어받기 경보를 보내지 않고 시작만 남긴다(#1231).
@@ -239,10 +304,11 @@ public class BatchExecutionService {
     public List<BatchExecutionLog> takeOverStale() {
         LocalDateTime staleBefore = now().minus(STALE_AFTER);
         List<BatchExecutionLog> taken = new ArrayList<>();
-        for (BatchExecutionLog stale : logs.findTakeOverTargets(
-                ownerId, staleBefore, RETRY_REQUESTED_OWNER)) {
+        for (BatchExecutionLog stale : logs.findTakeOverTargets(ownerId, staleBefore, MARKER_OWNERS)) {
             if (logs.takeOver(stale.getJobName(), stale.getBusinessDate(), ownerId, now(), staleBefore,
-                    RETRY_REQUESTED_OWNER) == 1) {
+                    MARKER_OWNERS) == 1) {
+                // 내놓은 것은 커밋됐는데 응답만 잃었으면 적어 둔 것이 남아, 지금부터 도는 행을 다시 내놓는다
+                abandoned.remove(new ExecutionKey(stale.getJobName(), stale.getBusinessDate()));
                 if (RETRY_REQUESTED_OWNER.equals(stale.getOwnerId())) {
                     log.info("event=BATCH_MANUAL_RETRY_STARTED job={} businessDate={} owner={}",
                             stale.getJobName(), stale.getBusinessDate(), ownerId);
@@ -387,7 +453,7 @@ public class BatchExecutionService {
     /** 멈춘 실행 중 행 하나를 이어받는다. 조건에 걸린 서버만 1건을 받는다. */
     private boolean takeOver(String jobName, LocalDate businessDate) {
         LocalDateTime at = now();
-        return logs.takeOver(jobName, businessDate, ownerId, at, at.minus(STALE_AFTER), RETRY_REQUESTED_OWNER) == 1;
+        return logs.takeOver(jobName, businessDate, ownerId, at, at.minus(STALE_AFTER), MARKER_OWNERS) == 1;
     }
 
     private String shorten(String reason) {
@@ -396,5 +462,8 @@ public class BatchExecutionService {
 
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
+    }
+
+    private record ExecutionKey(String jobName, LocalDate businessDate) {
     }
 }

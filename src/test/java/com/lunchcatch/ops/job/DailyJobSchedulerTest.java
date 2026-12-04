@@ -133,6 +133,14 @@ class DailyJobSchedulerTest {
     }
 
     @Test
+    @DisplayName("생존 신호가 돌다 만 행을 내놓는다")
+    void 생존_신호가_돌다_만_행을_내놓는다() {
+        scheduler().sendHeartbeat();
+
+        verify(executions).releaseAbandoned();
+    }
+
+    @Test
     @DisplayName("이어받은 행이 묶음의 단계면 따로 손대지 않는다")
     void 단계는_따로_손대지_않는다() {
         when(executions.takeOverStale()).thenReturn(List.of(row(FIRST, 1)));
@@ -166,6 +174,20 @@ class DailyJobSchedulerTest {
 
         verify(executions).fail("EXPIRE_COUPON:42", DATE, "멈춘 실행을 이어받았으나 다시 돌릴 경로가 없다");
         verify(runner, never()).resume(any(), any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("이어받은 행 하나가 예외로 끝나도 나머지를 마저 돌고 끝에 던진다")
+    void 한_행이_터져도_나머지를_돈다() {
+        RuntimeException failure = new IllegalStateException("DB 오류");
+        when(executions.takeOverStale()).thenReturn(List.of(row(BatchJobRegistry.BUNDLE, 2), row("STANDALONE", 3)));
+        when(registry.classify(BatchJobRegistry.BUNDLE)).thenReturn(Kind.BUNDLE);
+        when(registry.classify("STANDALONE")).thenReturn(Kind.STANDALONE);
+        doThrow(failure).when(runner).resume(BatchJobRegistry.BUNDLE, DATE, 2);
+
+        assertThatThrownBy(() -> scheduler().takeOverStale()).isSameAs(failure);
+
+        verify(runner).resume("STANDALONE", DATE, 3);
     }
 
     @Test
