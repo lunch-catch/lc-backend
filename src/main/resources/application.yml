@@ -229,7 +229,7 @@ lunchcatch:
         "[POST /v1/swipes]": 300ms
         "[POST /v1/impressions]": 500ms
         "[GET /v1/wishlist]": 300ms
-        "[POST /v1/coupons]": 1000ms
+        "[POST /v1/coupons]": 300ms
       # 릴레이의 발행 지연(넘긴 순간에 잰 저장 뒤 넘기기까지의 시간)의 p99 기준이다. 품질 문서 데이터 무결성의 아웃박스 발행 지연이다(#1205)
       relay-default: 5s
       # 키는 공통 지표의 relay 꼬리표다
