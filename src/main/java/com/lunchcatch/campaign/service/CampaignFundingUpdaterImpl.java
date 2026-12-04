@@ -34,7 +34,7 @@ public class CampaignFundingUpdaterImpl implements CampaignFundingUpdater {
                 throw e;
             }
             log.error("event=CAMPAIGN_FUNDING_JUDGEMENT_SKIPPED reason=DATA_ERROR campaignId={} businessDate={} judgement={} detail={}",
-                    judgement.campaignId(), judgement.businessDate(), judgement.judgement(), e.getMessage());
+                    judgement.campaignId(), judgement.businessDate(), judgement.judgement(), e.getMessage(), e);
         }
     }
 
