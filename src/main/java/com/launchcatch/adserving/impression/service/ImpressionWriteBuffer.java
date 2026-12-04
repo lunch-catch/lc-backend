@@ -4,9 +4,11 @@ import com.launchcatch.adserving.contract.ImpressionServedEvent;
 import com.launchcatch.adserving.feed.repository.ImpressionCountRepository;
 import com.launchcatch.adserving.impression.entity.ImpressionLog;
 import com.launchcatch.adserving.impression.entity.ImpressionLogId;
+import com.launchcatch.adserving.impression.entity.InvalidReason;
 import com.launchcatch.adserving.impression.repository.ImpressionLogInsert.Row;
 import com.launchcatch.adserving.impression.repository.ImpressionLogRepository;
 import com.launchcatch.global.config.BacklogMetrics;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -61,6 +63,8 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
     static final String LOST_METRIC = "adserving_impression_write_lost_total";
     // 요청의 캠페인이 serve 기록과 달랐던 횟수다. 판정은 serve 기록으로 한다(#323).
     static final String CAMPAIGN_MISMATCH_METRIC = "adserving_impression_campaign_mismatch_total";
+    // 새로 저장한 무효 노출의 사유(reason)별 수다
+    static final String INVALID_METRIC = "adserving_impression_invalid_total";
 
     /*
      * 같은 노출이 다시 처리돼도 분석이 하나로 거르게 serveId 로 만든다.
@@ -92,6 +96,14 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
         this.meterRegistry = meterRegistry;
         meterRegistry.gaugeCollectionSize(QUEUE_METRIC, List.of(), queue);
         backlogMetrics.worker(BACKLOG_NAME, queue::size, this::oldestReceivedAt, CAPACITY);
+        // 사건이 없어도 0 으로 보이게 기동 때 만든다
+        for (InvalidReason reason : InvalidReason.values()) {
+            invalidCounter(reason);
+        }
+    }
+
+    private Counter invalidCounter(InvalidReason reason) {
+        return meterRegistry.counter(INVALID_METRIC, "reason", reason.name());
     }
 
     // 큐가 차면 100ms 까지 기다리고 그래도 넣지 못하면 버리고 센다.
@@ -146,19 +158,26 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
                         .toList());
                 // 같은 키가 묶음에 둘이면 저장소가 처음 것만 넣으므로 처음 것만 센다.
                 Set<ImpressionLogId> seen = new HashSet<>();
-                List<QueuedImpression> freshValid = batch.stream()
+                List<QueuedImpression> inserts = batch.stream()
                         .filter(impression -> seen.add(impression.log().getId()))
-                        .filter(impression -> impression.log().isValid() && inserted.contains(impression.log().getId()))
+                        .filter(impression -> inserted.contains(impression.log().getId()))
                         .toList();
-                freshValid.forEach(impression -> publisher.publishEvent(event(impression.log())));
-                return freshValid;
+                inserts.stream().filter(impression -> impression.log().isValid())
+                        .forEach(impression -> publisher.publishEvent(event(impression.log())));
+                return inserts;
             });
         } catch (RuntimeException e) {
             log.error("event=ADSERVING_IMPRESSION_WRITE_FAILED rowCount={} fallback=RETRY_BATCH", batch.size(), e);
             meterRegistry.counter(WRITE_FAILED_METRIC).increment();
             return false;
         }
+        // 아래 카운터(Valkey)가 실패하면 묶음의 나머지를 돌지 못하고 다시 쓰지도 않아, 무효 노출은 그 전에 한 번에 센다
+        fresh.stream().filter(impression -> !impression.log().isValid())
+                .forEach(impression -> invalidCounter(impression.log().getInvalidReason()).increment());
         for (QueuedImpression impression : fresh) {
+            if (!impression.log().isValid()) {
+                continue;
+            }
             counts.increment(impression.log().getBusinessDate(), impression.log().getCampaignId());
             if (impression.campaignMismatch()) {
                 meterRegistry.counter(CAMPAIGN_MISMATCH_METRIC).increment();

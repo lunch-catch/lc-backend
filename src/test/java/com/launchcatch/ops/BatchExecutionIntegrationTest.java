@@ -120,6 +120,18 @@ class BatchExecutionIntegrationTest extends AbstractOpsIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("오늘 행이 없으면 이전 영업일에 돈 적이 있을 때만 끝나지 않은 것으로 본다")
+    void 시작하지_못한_작업() {
+        logs.saveAndFlush(BatchExecutionLog.running("OTHER_JOB", DATE.minusDays(1), ME));
+        logs.saveAndFlush(BatchExecutionLog.running(JOB, DATE.plusDays(1), ME));
+        assertThat(service.isUnfinished(JOB, DATE)).isFalse();
+
+        logs.saveAndFlush(BatchExecutionLog.running(JOB, DATE.minusDays(1), ME));
+
+        assertThat(service.isUnfinished(JOB, DATE)).isTrue();
+    }
+
     /*
      * 두 서버가 같은 시각에 시도하는 것이 정상 운영이다.
      *
