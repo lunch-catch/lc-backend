@@ -228,10 +228,11 @@ public void placeOrder(OrderCommand cmd) {
 * `BLD-4-05` `dismiss_stale_reviews` 가 켜져 있는가
   승인을 받은 뒤 남의 경로 변경을 밀어 넣는 길을 그것이 막는다. 필요 승인 수를 `0` 으로 내려도 이 설정은 유지한다.
   `G-REVIEW` 는 `DISMISSED` 가 된 승인을 세지 않으므로, 새 커밋이 오면 소유자 승인을 다시 받아야 한다.
-* `BLD-4-06` 세 이벤트에서 모두 도는가
-  `pull_request` 만 두면 승인이 들어와도 체크가 다시 돌지 않아 영원히 실패로 남는다. `pull_request_review` 가 필요하다.
+* `BLD-4-06` 커밋과 병합 큐에서 돌고, 리뷰가 들어오면 커밋 때의 실행을 다시 돌리는가
+  `G-REVIEW` 는 `pull_request` 와 `merge_group` 에서만 돈다. 리뷰 이벤트에서 따로 돌면 커밋 때 실패한 체크가 남아 승인을 받아도 병합이 막힌다.
+  그래서 `review-gate-rerun.yml` 이 `pull_request_review` 를 받아 커밋 때의 실행을 다시 돌린다. 승인과 변경 요청과 승인 해제가 모두 그 체크 하나에 반영된다.
   `merge_group` 이 없으면 큐에 들어간 PR 이 `G-REVIEW` 를 영원히 기다린다. 필수 검사로 등록하기 전에 이 줄이 기본 브랜치에 들어가 있어야 한다.
-  `pull_request_review` 는 기본 브랜치의 워크플로만 돈다. 기본 브랜치가 `develop` 이라 `develop` 에 병합해야 살아난다.
+  `pull_request_review` 는 그 PR 의 병합 커밋에 있는 워크플로를 돌린다. 워크플로를 고친 PR 에서는 병합하기 전에도 고친 것이 돈다.
 
 ## 5. 관련 문서
 
