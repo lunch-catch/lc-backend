@@ -22,7 +22,7 @@
 | campaign 의 `CampaignStatusChangedEvent` | 당일 광고 후보의 서빙 상태 | 기본(같은 트랜잭션). 상태 UPDATE 가 실패하면 캠페인의 상태 전이도 되돌아간다 |
 | campaign 의 `CampaignEndedEvent` | 찜의 종료 표시 | 기본(같은 트랜잭션). 표시 UPDATE 가 실패하면 캠페인 종료도 되돌아간다 |
 | campaign 의 `CampaignQueryService.findAllById` | 찜 요청의 종료 확인 | 기본(오류로 올린다). 찜은 이미 커밋돼 남고, 다시 보낸 찜 요청이 이미 있는 찜에도 확인해 표시를 채운다(#780) |
-| 00:00 묶음(`DailyJob`) | 후보 적재(캠페인과 가게 계약 읽기 포함), 끝난 찜 정리, 대상 인원 집계(캠페인 계약에 쓰기 포함) | 기본(실패로 남기고 묶음 규칙대로 다시 실행한다). 다시 불려도 결과가 같다 |
+| 00:00 묶음(`DailyJob`) | 후보 적재(캠페인과 가게 계약 읽기 포함), 끝난 찜 정리, 대상 인원 집계(캠페인 계약에 쓰기 포함) | 기본(실패로 남기고 묶음 규칙대로 다시 실행한다). 다시 불려도 결과가 같다. 묶음이 후보 적재까지 가지 못하면 당일 광고 후보가 없어 피드가 모든 사용자에게 `200 NO_CANDIDATE` 를 준다. 언제 이어가고 어떻게 되살리는지는 [ops 장애 처리 설계](../ops/ops_장애_처리_설계.md)가 갖는다 |
 | 02:00 묶음 밖 작업(`StandaloneJob`) | 보관 기간 삭제(`feed_visit_daily`, `swipe_log`, `serve_log`, `impression_log`) | 기본(실패로 닫고 알린다. 멈추면 다른 서버가 이어받아 다시 돈다). 남은 행만 지워 다시 불려도 결과가 같다 |
 
 ## 벗어난 것
@@ -143,6 +143,7 @@ B 를 고른다(#315). 서빙 로그는 유실을 1% 미만까지 허용한다(`
 | 다시 읽을 때 DB | 이전 후보를 그대로 쓰고 5초 뒤 다시 해 본다. 기본 처리(오류로 올린다)를 벗어난다. 처음 읽기라 이전 후보가 없으면 오류로 올린다 | 그동안 바뀐 후보(소진, 멈춤)가 늦게 반영된다 |
 | 알림을 보낼 때 Valkey | 예외를 올리지 않고 센다. 후보를 바꾼 쪽(쿠폰 소진, 캠페인 상태 전이)을 실패시키지 않는다 | 다른 서버는 최대 5초 늦게 맞춰진다 |
 | 알림을 받을 때 | 받는 서버가 붙어 있지 않으면 알림이 사라진다. 반영이 실패해도 로그만 남긴다 | 같다 |
+| 서버가 뜰 때 알림의 구독 | 구독을 맺지 못해도 서버는 뜬다. 5초마다 다시 맺는다(`ADSERVING_CANDIDATE_SUBSCRIBE_FAILED`, 맺으면 `ADSERVING_CANDIDATE_SUBSCRIBE_RECOVERED`) | 맺을 때까지 그 서버만 최대 5초 늦게 맞춰진다 |
 
 늦게 반영되는 동안 소진된 카드가 피드에 나가고, 소진 뒤 받은 노출이 과금될 수 있다. 정상일 때는 알림으로 수 ms 안에 맞춰진다.
 
@@ -150,6 +151,14 @@ B 를 고른다(#315). 서빙 로그는 유실을 1% 미만까지 허용한다(`
 |---|---|
 | `adserving_candidate_cache_reload_failed_total` | 당일 광고 후보를 다시 읽지 못해 이전 후보를 쓴 횟수 |
 | `adserving_candidate_change_publish_failed_total` | 후보 변경을 알리지 못한 횟수 |
+
+당일 광고 후보가 DB 에 없거나 빠진 것은 아래 지표로 본다. 캠페인 상태와 쿠폰 소진의 통보는 후보가 없어도 예외를 올리지 않는다. 올리면 캠페인의 상태 전이까지 되돌아간다.
+
+| 지표 | 세는 것 |
+|---|---|
+| `adserving_candidate_load_skipped_total` | 가게나 할인 메뉴를 얻지 못해 적재하지 않은 캠페인 수. 태그 `reason` 으로 가른다 |
+| `adserving_status_candidate_missing_total` | 캠페인 상태 통보를 받았는데 당일 광고 후보가 없던 횟수 |
+| `adserving_sold_out_candidate_missing_total` | 쿠폰 소진 통보를 받았는데 당일 광고 후보가 없던 횟수 |
 
 ### DB 쓰기: 응답 뒤의 `impression_log`
 
@@ -206,18 +215,21 @@ B 를 고른다(#323). 원본(`impression_log`)이 이미 커밋돼 있어서 �
 | 캐시 다운 | 해당 없음. 기본 처리(통과)를 따른다. 쓰는 곳마다 빠지는 규칙은 아래 표에 있다 |
 | 연결 풀 고갈 | 해당 없음. 파이프라인이 연결 풀에서 1초 안에 연결을 빌리지 못하면 Valkey 연결 실패와 같은 예외(`RedisConnectionFailureException`)로 실패해 캐시 다운과 같은 규칙으로 빠진다. 로컬에서 상한을 1로 낮춰 피드 초당 40건을 걸었을 때 5xx 없이 배정 전 읽기와 serve 기록의 우회(`ADSERVING_FEED_STATE_READ_FAILED`, `ADSERVING_FEED_SERVE_RECORD_WRITE_FAILED`)만 늘었다(#1107) |
 | 응답 지연 | 벗어나지는 않는다. Valkey 가 느려지면 피드는 Valkey 호출마다 최대 1초(`timeout`), 파이프라인은 풀 대기 최대 1초(`max-wait`)가 더해져 목표(p99 300ms)를 넘는다. 피드는 Valkey 를 네 번 부른다. 시간 제한에 걸린 호출은 캐시 다운과 같은 규칙으로 빠진다 |
-| 캐시 스탬피드 | 해당 없음. 원본에서 다시 채우는 캐시가 아니다 |
+| 캐시 스탬피드 | 벗어나지 않는다. DB 에서 다시 채우는 캐시는 필터와 30일 찜이다. 키가 회원마다 달라 한 키가 비어도 그 회원의 요청만 DB 를 읽는다. Valkey 가 멈추면 모든 피드가 필터와 30일 찜을 DB 에서 읽어 DB 부하가 는다. 서버 메모리의 당일 광고 후보는 한 서버에서 한 스레드만 다시 읽는다 |
 | 분산 락 | 해당 없음. 락을 잡지 않는다 |
 | 낡은 값 | 벗어나지 않는다. 읽기마다 받는 낡음의 상한은 [요청 중 읽기 설계](./adserving_요청_중_읽기_설계.md)가 갖는다. 정지와 탈퇴의 판정은 회원 캐시가 아니라 인증이 한다 |
 
 Valkey 가 멈춰 통과시킨 횟수는 `adserving_cache_bypass_total` 이 센다. 태그 `use` 로 쓰는 곳을 가른다.
+배정 전 읽기는 파이프라인 하나라 실패하면 로그는 `ADSERVING_FEED_STATE_READ_FAILED` 하나만 남고 `use` 다섯이 함께 오른다.
 
 | `use` | 로그 `event` | 통과시키면 |
 |---|---|---|
 | `feed_rate_limit` | `ADSERVING_FEED_RATE_LIMIT_FAILED` | 요청 제한이 풀리고 `nextFeedAvailableAt` 이 응답 시각이 된다 |
-| `exclusion` | `ADSERVING_FEED_EXCLUSION_FAILED`, `ADSERVING_FEED_EXCLUSION_WRITE_FAILED` | 넘긴 카드가 다시 보인다 |
-| `serve_frequency` | `ADSERVING_FEED_SERVE_FREQUENCY_READ_FAILED`, `ADSERVING_FEED_SERVE_FREQUENCY_WRITE_FAILED` | 같은 카드가 하루 2회, 세션 1회를 넘겨 나온다 |
-| `impression_count` | `ADSERVING_FEED_IMPRESSION_COUNT_FAILED`, `ADSERVING_FEED_IMPRESSION_COUNT_INCREMENT_FAILED` | 읽기는 유효 노출 수를 0 으로 보고 상한을 넘겨 내보낸다. 올리기는 그 노출을 세지 못해 상한이 늦게 걸린다. 넘긴 노출은 과금되지 않아 손해는 플랫폼에 남는다 |
+| `exclusion` | 읽기 `ADSERVING_FEED_STATE_READ_FAILED`, 쓰기 `ADSERVING_FEED_EXCLUSION_WRITE_FAILED` | 넘긴 카드가 다시 보인다 |
+| `serve_frequency` | 읽기 `ADSERVING_FEED_STATE_READ_FAILED`, 쓰기 `ADSERVING_FEED_SERVE_FREQUENCY_WRITE_FAILED` | 같은 카드가 하루 2회, 세션 1회를 넘겨 나온다 |
+| `impression_count` | 읽기 `ADSERVING_FEED_STATE_READ_FAILED`, 올리기 `ADSERVING_FEED_IMPRESSION_COUNT_INCREMENT_FAILED` | 읽기는 유효 노출 수를 0 으로 보고 상한을 넘겨 내보낸다. 올리기는 그 노출을 세지 못해 상한이 늦게 걸린다. 넘긴 노출은 과금되지 않아 손해는 플랫폼에 남는다 |
+| `feed_filter` | 읽기 `ADSERVING_FEED_STATE_READ_FAILED`, 해석 `ADSERVING_FEED_STATE_PARSE_FAILED`, 쓰기 `ADSERVING_FEED_STATE_WRITE_FAILED`, 지우기 `ADSERVING_FEED_STATE_EVICT_FAILED` | 읽지 못하면 DB 에서 읽는다. 필터를 저장한 뒤 지우지 못하면 바꾸기 전 필터가 만료(하루)까지 쓰일 수 있다. 필터를 다시 저장하면 다시 지운다 |
+| `feed_wishes` | `feed_filter` 와 같다 | 읽지 못하면 DB 에서 센다. 찜한 뒤 지우지 못하면 그 찜이 그날 업종 선호도에 늦게 들어간다. 키에 영업일이 있어 다음 날은 새로 센다 |
 | `serve_record` | `ADSERVING_FEED_SERVE_RECORD_WRITE_FAILED`, `ADSERVING_FEED_SERVE_RECORD_READ_FAILED` | 쓰지 못하거나 읽지 못하면 그 카드의 노출이 무효(`EXPIRED_OR_UNKNOWN`)로 저장되어 과금되지 않는다. 다시 보내면 다시 판정하지만 저장된 행은 처음 판정으로 남는다 |
 
 ### DB
@@ -225,16 +237,16 @@ Valkey 가 멈춰 통과시킨 횟수는 `adserving_cache_bypass_total` 이 센�
 | 시나리오 | 점검 결과 |
 |---|---|
 | 다운, 연결 거부(읽기) | 해당 없음. 기본 처리(오류로 올린다)를 따른다 |
-| 다운, 연결 거부(응답 뒤 쓰기) | `벗어난 것` 의 "DB 쓰기" 절 |
-| 다운, 연결 거부(노출 저장) | 해당 없음. 기본 처리(트랜잭션을 되돌린다)를 따른다 |
+| 다운, 연결 거부(서빙 로그, 접속 위치) | `벗어난 것` 의 "DB 쓰기: 응답 뒤의 `serve_log`, `feed_visit_daily`" 절 |
+| 다운, 연결 거부(노출 저장) | `벗어난 것` 의 "DB 쓰기: 응답 뒤의 `impression_log`" 절 |
 | 다운, 연결 거부(스와이프) | 해당 없음. 기본 처리를 따른다. 찜이 커밋된 뒤 스와이프가 실패하면 찜만 남고, 재시도로 맞춰진다(구조와 동작 설계 6장) |
-| 슬로우 쿼리, 응답 지연 | 아직 훑지 않았다 |
-| 커넥션 풀 고갈 | 아직 훑지 않았다 |
+| 슬로우 쿼리, 응답 지연 | 기본 처리를 따른다. API 서버의 쿼리는 5초에서 끊기고 오류로 올라간다(`application.yml` 의 `jakarta.persistence.query.timeout`, `spring.jdbc.template.query-timeout`). 피드는 서버 메모리에 회원과 후보가 있고 Valkey 에 필터와 30일 찜이 있으면 DB 를 읽지 않아 이어 간다 |
+| 커넥션 풀 고갈 | 기본 처리를 따른다. 3초 기다려도 커넥션을 얻지 못하면 오류로 올린다(`connection-timeout`). 피드가 이어 가는 조건은 슬로우 쿼리와 같다. 후보를 다시 읽지 못하면 이전 후보를 쓴다. 노출은 응답 뒤에 저장해 요청이 커넥션을 기다리지 않는다 |
 | 데드락 | 요청 경로는 해당 없음. 잠그는 쿼리가 없고 쓰기는 `INSERT IGNORE` 와 키 하나의 UPDATE, DELETE 다. 00:00 후보 적재는 두 서버가 같은 순간 같은 행을 upsert 하면 교착이 날 수 있다. 묶음 규칙이 일시적 오류로 보고 그 단계를 다시 돌리고 적재가 멱등이라 결과가 같다(`런치캐치_배치_운영.md` 2장, #582) |
 | 락 대기 초과 | 해당 없음. 잠그는 쿼리가 없다 |
 | 제약 위반, 데이터 불일치 | 해당 없음. 같은 키는 `INSERT IGNORE` 가 넘긴다. 정산은 예산 계획 없는 캠페인을 예외 대신 `NOT_BILLED_NO_PLAN` 으로 돌려준다(#497) |
-| Primary 페일오버 | 아직 훑지 않았다 |
-| 복제 지연 | 아직 훑지 않았다 |
+| Primary 페일오버 | `아직 정하지 못한 것` 의 "Primary 페일오버" |
+| 복제 지연 | 해당 없음. 읽기도 Primary 로 보낸다. 읽기 복제본을 쓰지 않는다 |
 
 ### 외부 API
 
@@ -246,7 +258,7 @@ Valkey 가 멈춰 통과시킨 횟수는 `adserving_cache_bypass_total` 이 센�
 |---|---|
 | 요청이 몰린다 | 해당 없음. 사용자마다 60초 6회로 막는다. 목표 TPS 는 [`feed-api-design.md`](./feed-api-design.md) 에 있다 |
 | 대용량 조회 | `아직 정하지 못한 것` 의 "당일 광고 후보를 읽는 건수의 상한" |
-| 배포로 서버가 내려간다 | `벗어난 것` 의 "DB 쓰기" 절 |
+| 배포로 서버가 내려간다 | `벗어난 것` 의 "DB 쓰기" 두 절과 노출 릴레이 절 |
 | 서버가 여러 대다 | 스케줄러 작업(후보 적재, 끝난 찜 정리, 대상 인원 집계)은 00:00 묶음의 점유와 이어받기를 따른다. 02:00 보관 기간 삭제는 묶음 밖 작업(`StandaloneJob`)의 점유와 이어받기를 따른다(#610). 겹쳐 돌아도 결과가 같고, 늦게 커밋된 이전 적재는 원천을 읽은 시각으로 막는다(#582). serve 기록은 Valkey 에 있어 서버끼리 함께 본다 |
 
 ### 롤백 안 되는 효과
@@ -261,7 +273,8 @@ Valkey 가 멈춰 통과시킨 횟수는 `adserving_cache_bypass_total` 이 센�
 
 | 항목 | 지금 | 막는 것 |
 |---|---|---|
-| 지표의 경보 | 지표는 Prometheus 가 긁어 가지만 경보 규칙과 대시보드가 없다. infra 레포에 [lc-infra#4](https://github.com/lunch-catch/lc-infra/issues/4) 로 넘겼다 | 그 이슈가 닫히기 전까지 통과시키거나 버린 것을 아무도 모른다 |
-| 정산 일시 장애의 예외 타입 | `RuntimeException` 전체를 잡는다 | 프로그래밍 오류도 예산 규칙을 건너뛴다. 타입이 생기면 좁힌다(#324) |
+| 경보를 걸지 않은 지표 | 경보는 캐시 우회, 예산 조회 실패, 서빙 로그와 노출의 유실, 접속 위치 쓰기 실패, 노출 릴레이에 걸려 있다(lc-infra 의 `observability/prometheus/rules.yml`). `adserving_candidate_cache_reload_failed_total`, `adserving_candidate_change_publish_failed_total` 과 후보가 없던 횟수 둘에는 없다 | 서버 하나가 낡은 후보를 오래 쓰거나 후보가 빠져도 알림이 오지 않는다. 경보가 필요한지부터 정한다 |
+| 정산 일시 장애의 예외 타입 | `RuntimeException` 전체를 잡는다 | 프로그래밍 오류도 예산 규칙을 건너뛴다. 정산은 전용 예외를 갖지만(#324) `billing.deduction.exception` 에 있어 다른 도메인이 참조하지 못한다. 여러 도메인이 함께 쓸 예외를 `global.exception` 에 두기로 정해야 좁힐 수 있다 |
 | 서빙 로그 대기열의 크기와 묶음 수 | 5,000건과 50건으로 임시로 정했다 | 부하 시험 뒤 바꾼다 |
-| 당일 광고 후보를 읽는 건수의 상한 | 5000m 사각 범위로 한 번에 읽고 상한이 없다 | 한 지역의 후보 수가 커지면 메모리와 응답 시간이 함께 는다 |
+| 당일 광고 후보를 읽는 건수의 상한 | 그날 후보를 모두 서버 메모리에 올리고, 피드는 거기서 5000m 사각 범위 안의 후보를 모두 고른다. 둘 다 상한이 없다 | 후보 수가 커지면 서버의 메모리와 다시 읽는 시간이 는다. 한 지역에 몰리면 피드의 응답 시간도 는다 |
+| Primary 페일오버 | 커넥션이 끊기므로 "다운, 연결 거부" 와 같은 처리를 탄다고 본다 | 실제 RDS 에서 넘어가는 동안의 유실과 다시 연결되는 시간을 확인하지 않았다 |
