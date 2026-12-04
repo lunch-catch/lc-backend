@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -64,6 +65,24 @@ public interface BatchExecutionLogRepository extends JpaRepository<BatchExecutio
     List<LocalDate> findSucceededBusinessDates(@Param("jobName") String jobName,
                                                @Param("fromInclusive") LocalDate fromInclusive,
                                                @Param("toExclusive") LocalDate toExclusive);
+
+    /*
+     * 가장 최근 영업일의 행이 FAILED 인 작업의 이름이다(#1530).
+     *
+     * 생존 신호마다 부르므로 작업마다 최근 영업일을 UNIQUE 인덱스로 먼저 찾고 그 행만 읽는다.
+     * 조건에 최근 영업일을 하위 질의로 걸면 그 작업들의 지난 행을 모두 읽는다.
+     */
+    @Query("""
+            SELECT l.jobName
+              FROM (SELECT m.jobName AS jobName, MAX(m.businessDate) AS businessDate
+                      FROM BatchExecutionLog m
+                     WHERE m.jobName IN :jobNames
+                     GROUP BY m.jobName) latest
+              JOIN BatchExecutionLog l
+                ON l.jobName = latest.jobName AND l.businessDate = latest.businessDate
+             WHERE l.status = com.lunchcatch.ops.entity.BatchStatus.FAILED
+            """)
+    Set<String> findLatestFailedJobNames(@Param("jobNames") Collection<String> jobNames);
 
     /*
      * 관리자 배치 실행 이력 조회(#575)다. 영업일 내림차순, 같은 날 id 내림차순으로 읽는다.

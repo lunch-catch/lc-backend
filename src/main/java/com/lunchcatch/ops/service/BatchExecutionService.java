@@ -208,6 +208,11 @@ public class BatchExecutionService {
                 .orElseGet(() -> logs.existsByJobNameAndBusinessDateBefore(jobName, businessDate));
     }
 
+    // 가장 최근 영업일의 실행이 지금 FAILED 인 작업의 이름이다. 행이 없는 작업은 아직 돌지 않은 것이라 들지 않는다
+    public Set<String> findLatestFailed(Collection<String> jobNames) {
+        return logs.findLatestFailedJobNames(jobNames);
+    }
+
     /** 내가 들고 있는 실행 중 행을 모두 갱신한다. 30초마다 도는 생존 신호가 부른다. */
     @Transactional
     public int renewOwned() {

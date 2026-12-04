@@ -18,6 +18,7 @@ import com.lunchcatch.ops.scheduler.BatchAlert;
 import com.lunchcatch.ops.scheduler.BatchJobRegistry;
 import com.lunchcatch.ops.scheduler.BatchServerId;
 import com.lunchcatch.ops.scheduler.DailyJob;
+import com.lunchcatch.ops.service.BatchExecutionMetrics;
 import com.lunchcatch.ops.service.BatchExecutionService;
 import com.lunchcatch.ops.service.BatchJobRunner;
 import com.lunchcatch.ops.service.DailyBundleMetrics;
@@ -231,7 +232,7 @@ class BatchAbandonedExecutionIntegrationTest extends AbstractOpsIntegrationTest 
             BatchJobRegistry registry = new BatchJobRegistry(jobs, List.of());
             executions = new BatchExecutionService(logs, alert, clock, new BatchServerId(id));
             scheduler = new DailyJobScheduler(new BatchJobRunner(jobs, registry, executions, attempt -> true),
-                    registry, executions, mock(DailyBundleMetrics.class));
+                    registry, executions, mock(DailyBundleMetrics.class), mock(BatchExecutionMetrics.class));
         }
 
         private void breakDuring(String step) {

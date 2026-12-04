@@ -70,6 +70,10 @@ public class BatchJobRegistry {
         return Kind.UNKNOWN;
     }
 
+    public Set<String> standaloneJobNames() {
+        return Set.copyOf(standaloneJobsByName.keySet());
+    }
+
     // 등록되지 않은 이름이면 던진다. 호출자가 먼저 걸렀다는 가정을 주석에만 두지 않는다.
     public StandaloneJob standaloneJob(String jobName) {
         StandaloneJob job = standaloneJobsByName.get(jobName);

@@ -394,7 +394,7 @@
 | B-206 | 검증 EXPIRATION_STATUS | 같은 실행 | COUPON_VERIFY | EXPIRATION_STATUS | ISSUED 인데 usable_end_at <= 검사 시각, 또는 EXPIRED 인데 usable_end_at > 검사 시각 | ERROR 로그 | 02:00 |
 | B-207 | 검증 불일치 1,000건 초과 | 같은 실행 | COUPON_VERIFY | - | 불일치 1,000건 이상 | (유형, 대상 ID) 커서로 페이지를 이어 읽어 중복 없이 모두 출력, SUMMARY 로그, processed_count=불일치 수, 상태는 SUCCESS | 02:00 |
 | B-208 | 검증 일시 실패 후 자동 재시도 | 조회 중 예외 | COUPON_VERIFY | retry_count 1~2 | DB 오류 | 모든 RuntimeException 을 30초, 1분 뒤 최대 2회 재시도, 성공하면 SUCCESS | 02:00 이후 |
-| B-209 | 검증 재시도 소진 | 3회 연속 예외 | COUPON_VERIFY | FAILED | 계속 오류 | failAttempt 로 FAILED 후 알림, COUPON_BATCH_FAILED 로그, 예외는 밖으로 안 던짐 | 02:00 이후 |
+| B-209 | 검증 재시도 소진 | 3회 연속 예외 | COUPON_VERIFY | FAILED | 계속 오류 | failAttempt 로 FAILED 후 알림, COUPON_BATCH_FAILED 로그, 예외는 밖으로 안 던짐. 다음 생존 신호에 batch_execution_failed{job_name=COUPON_VERIFY} = 1 | 02:00 이후 |
 
 ### 03:00
 
@@ -500,7 +500,7 @@
 | B-270 | 같은 작업+날짜 재시도 차단 | claim upsert(ON DUPLICATE KEY) | BatchExecutionService.claim | - | (job, date) 행 SUCCESS 또는 FAILED | 점유 false, 재실행 안 함(재실행은 관리자 수동만) | 같은 영업일 |
 | B-271 | 점유 경합 일시적 오류 | upsertClaim 교착/락 대기 | BatchExecutionService.claim | - | 두 서버 동시 upsert | 일시적 오류면 1회 재시도로 승패 결정 | 동시 |
 | B-272 | 성공 단계 건너뛰기 | runStep begin | BatchExecutionService.begin | ALREADY_DONE | 단계 행 SUCCESS | 건너뛰고 다음 단계 | 재개 시 |
-| B-273 | 생존 신호 | 30초마다 | DailyJobScheduler.sendHeartbeat -> renewOwned, releaseAbandoned | - | 내 소유 RUNNING 행 | updated_at 갱신(스케줄러 풀 > 1 이어야 묶음 중에도 동작), 돌다 만 행은 소유자를 ABANDONED 로 바꿈, 오늘 묶음 행이 FAILED 면 batch_daily_bundle_failed = 1. 00:10 부터는 SUCCESS 가 아니면 1 이고, 행이 없으면 이전 영업일의 묶음 기록이 있을 때만 1. 그 밖에는 0 | 30s fixed delay |
+| B-273 | 생존 신호 | 30초마다 | DailyJobScheduler.sendHeartbeat -> renewOwned, releaseAbandoned | - | 내 소유 RUNNING 행 | updated_at 갱신(스케줄러 풀 > 1 이어야 묶음 중에도 동작), 돌다 만 행은 소유자를 ABANDONED 로 바꿈, 오늘 묶음 행이 FAILED 면 batch_daily_bundle_failed = 1. 00:10 부터는 SUCCESS 가 아니면 1 이고, 행이 없으면 이전 영업일의 묶음 기록이 있을 때만 1. 그 밖에는 0. 묶음 밖 작업은 가장 최근 영업일 행이 FAILED 면 batch_execution_failed{job_name} = 1, 그 밖에는 0 | 30s fixed delay |
 | B-274 | 멈춘 묶음 인계 | 1분마다 takeOverStale | DailyJobScheduler.takeOverStale | - | 남의 RUNNING 행, updated_at < now-2분 | 소유자 변경, attemptNo+1, takenOver 알림, 묶음이면 runBundle 재개(SUCCESS 단계 건너뜀) | 1m fixed delay, 2분 경과 |
 | B-275 | 멈춘 단계 행 인계 | takeOverStale | Kind.STEP | - | 단계 행 stale | 소유자만 바꾸고 직접 실행 안 함, 묶음 재개 시 begin 이 내 RUNNING 으로 보고 STARTED | 2분 경과 |
 | B-276 | 멈춘 묶음 밖 작업 인계 | takeOverStale | Kind.STANDALONE -> runner.resume | - | DAILY_AGGREGATION, BILLING_PG_VS_CHARGE_RECON, EVENT_LOG_RETENTION 등 StandaloneJob | runCounting(date, attemptNo) 재실행, 세대 기준으로 닫음 | 2분 경과 |
