@@ -336,6 +336,10 @@ class DailyReservationIntegrationTest extends AbstractBillingIntegrationTest {
         jdbc.update("delete from settlement_mismatch where target_id >= ?", BASE_ID);
         assertThat(spendReconciliation.reconcilePreviousDay(DAY, "TEST_BILLING_SPEND_RECON")).isEqualTo(2);
         assertThat(prevMismatches()).isEqualTo(beforeRelease);
+
+        // 일부만 기록하고 실패한 대사를 다시 돌린 것처럼 기록을 남긴 채 한 번 더 견준다
+        assertThat(spendReconciliation.reconcilePreviousDay(DAY, "TEST_BILLING_SPEND_RECON")).isEqualTo(2);
+        assertThat(prevMismatches()).isEqualTo(beforeRelease);
     }
 
     private void prevPlanWithCounter(long owner, long campaign, int billed, long counterSpend) {
