@@ -32,7 +32,7 @@
 | 규칙 | 두는 곳 |
 |---|---|
 | 실행 이력의 상태 전이와 소유자, 세대 조건 | `BatchExecutionLogRepository` 의 조건부 UPDATE. 엔티티에 두면 읽고 쓰는 사이에 다른 서버가 끼어든다 |
-| 점유, 생존, 이어받기, 재실행 상한의 판정 | `BatchExecutionService` |
+| 점유, 생존, 돌다 만 실행 내놓기, 이어받기, 재실행 상한의 판정 | `BatchExecutionService` |
 | 00:00 묶음의 단계 순서와 앞 단계가 실패하면 멈추는 규칙, 자동 재실행 | `BatchJobRunner` |
 | 작업 이름이 묶음, 단계, 묶음 밖 작업 중 무엇인지 | `BatchJobRegistry` |
 | 오늘 묶음이 실패했거나 마감까지 끝나지 못한 채 있는지를 지표로 내는 규칙 | `DailyBundleMetrics` |
@@ -131,7 +131,8 @@ stateDiagram-v2
     [*] --> RUNNING: claim (점유) / requestClaim (분석 수동 재계산, 소유자는 요청 표식, #1238)
     RUNNING --> SUCCESS: succeed
     RUNNING --> FAILED: fail (자동 재실행 상한 또는 비일시적 오류)
-    RUNNING --> RUNNING: takeOver (다른 서버가 이어받음, 소유자만 바뀐다)
+    RUNNING --> RUNNING: takeOver (배치 서버가 이어받음, 소유자가 바뀌고 세대가 오른다)
+    RUNNING --> RUNNING: release (돌다 만 서버가 내놓음, 소유자는 ABANDONED 표식, #1510)
     FAILED --> RUNNING: requestRetry (관리자 수동, 소유자는 요청 표식, #362, #1231) / retry, rerun, requestRerun (분석)
     SUCCESS --> RUNNING: rerun, requestRerun (분석만)
 ```
