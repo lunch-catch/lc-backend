@@ -5154,7 +5154,7 @@ public class CouponIntegrationTest extends IntegrationTestSupport {
             doThrow(new IllegalStateException("계속 실패"))
                     .when(batches).prepareInventory(anyLong(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
 
-            preparationJob.prepareCoupons();
+            assertThatThrownBy(preparationJob::prepareCoupons).isInstanceOf(IllegalStateException.class);
             preparationJob.prepareCoupons();
 
             assertThat(count("coupon_event")).isZero();
@@ -5177,7 +5177,7 @@ public class CouponIntegrationTest extends IntegrationTestSupport {
                 return call.callRealMethod();
             }).when(batches).expiringIds(any(), any(), anyLong());
 
-            expirationJob.expireCoupons();
+            assertThatThrownBy(expirationJob::expireCoupons).isInstanceOf(IllegalStateException.class);
 
             assertThat(jdbc.queryForMap("SELECT status, retry_count, attempt_no FROM batch_execution_log WHERE job_name='COUPON_EXPIRE'"))
                     .containsEntry("status", "FAILED").containsEntry("retry_count", 2).containsEntry("attempt_no", 2);
