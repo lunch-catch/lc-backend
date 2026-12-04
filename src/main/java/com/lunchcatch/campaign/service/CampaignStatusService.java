@@ -37,10 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  * IllegalStateException이 그대로 막는다.
  *
  * store.contract.StoreCampaignSummaryUpdater 호출(설계 문서 2.4, campaign -> store 간선)은
- * pause, resume에서만 건다(#468). 같은 트랜잭션 안에서 상태 변경과 로그 저장 다음에 부른다.
- * schedule, activate, end, pauseFromFunding, resumeFromFunding은 아직 호출하지 않는다. 멱등한
- * 재시도로 조용히 반환하는 자리(이미 목표 상태)에서는 아무것도 바뀌지 않으므로 이 호출도 하지
- * 않는다.
+ * ACTIVE, PAUSED, ENDED로 바꾸는 전이에서 건다. 같은 트랜잭션 안에서 상태 변경과 로그 저장
+ * 다음에 부른다. 멱등한 재시도로 조용히 반환하는 자리(이미 목표 상태)에서는 아무것도 바뀌지
+ * 않으므로 이 호출도 하지 않는다.
  *
  * pauseFromFunding, resumeFromFunding은 정산의 FundingJudgement 전용 전이다(#198). pause,
  * resume과 다른 점은 "지금 상태가 그 판정을 받을 자리가 아니면 예외 대신 무시한다" 는 것이다.
@@ -252,10 +251,15 @@ public class CampaignStatusService {
         LocalDateTime now = LocalDateTime.now(clock);
         campaign.pause(PauseReason.NO_POINTS, now);
         log(campaignId, from, campaign.getStatus(), ActorType.SYSTEM, judgementNote);
+        updateStoreSummary(campaign, businessDate);
         events.publishEvent(new CampaignStatusChangedEvent(campaignId, businessDate, false, now));
     }
 
-    @Transactional
+    /*
+     * 충전 재예약은 정산의 트랜잭션 안에서 부르고, 가게가 요약을 거부한 캠페인만 건너뛴 채 커밋한다(#1524). 그래서 상태를
+     * 바꾸기 전에 요약부터 쓰고, 거부되면 트랜잭션을 되돌리지 않는다. 순서를 바꾸면 거부된 캠페인이 ACTIVE 로 커밋된다.
+     */
+    @Transactional(noRollbackFor = StoreSummaryRejectedException.class)
     public void resumeFromFunding(Long campaignId, LocalDate businessDate, String judgementNote) {
         Campaign campaign = findOrThrow(campaignId);
         if (campaign.getStatus() == CampaignStatus.ACTIVE) {
@@ -264,6 +268,7 @@ public class CampaignStatusService {
         if (campaign.getStatus() != CampaignStatus.PAUSED || campaign.getPausedReason() != PauseReason.NO_POINTS) {
             return;
         }
+        updateStoreSummary(campaign, CampaignStatus.ACTIVE, businessDate);
         CampaignStatus from = campaign.getStatus();
         LocalDateTime now = LocalDateTime.now(clock);
         campaign.resume(now);
@@ -304,19 +309,19 @@ public class CampaignStatusService {
 
     // store 가 캠페인의 데이터를 거부하면 00:00 전이가 그 캠페인만 건너뛸 수 있게 StoreSummaryRejectedException 으로 감싼다(#989).
     private void updateStoreSummary(Campaign campaign, LocalDate businessDate) {
+        updateStoreSummary(campaign, campaign.getStatus(), businessDate);
+    }
+
+    private void updateStoreSummary(Campaign campaign, CampaignStatus status, LocalDate businessDate) {
         try {
-            storeCampaignSummaryUpdater.update(
-                    campaign.getStoreId(), campaign.getId(), toSummaryCommand(campaign, businessDate));
+            storeCampaignSummaryUpdater.update(campaign.getStoreId(), campaign.getId(),
+                    toSummaryCommand(CampaignSummaryRow.from(campaign, status), businessDate));
         } catch (IllegalArgumentException e) {
             throw new StoreSummaryRejectedException(e);
         }
     }
 
     // 00:00 배치의 일일 요약 준비(#838)도 같은 값을 만들어 쓰도록 패키지 안에 연다.
-    static StoreCampaignSummaryCommand toSummaryCommand(Campaign campaign, LocalDate businessDate) {
-        return toSummaryCommand(CampaignSummaryRow.from(campaign), businessDate);
-    }
-
     static StoreCampaignSummaryCommand toSummaryCommand(CampaignSummaryRow row, LocalDate businessDate) {
         return new StoreCampaignSummaryCommand(
                 businessDate,

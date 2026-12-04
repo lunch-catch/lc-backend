@@ -26,7 +26,9 @@ class StoreCampaignSummaryUpdaterImpl implements StoreCampaignSummaryUpdater {
     private final StoreCampaignSummaryRepository summaryRepository;
     private final Clock clock;
 
+    // 저장하기 전에 거부하므로 되돌릴 것이 없다. 거부된 캠페인만 건너뛸지 모두 되돌릴지는 호출자가 정한다.
     @Override
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = IllegalArgumentException.class)
     public void update(long storeId, long campaignId, StoreCampaignSummaryCommand command) {
         validate(storeId, campaignId, command);
         if (command.discountTargetType() == StoreDiscountTargetType.MENU
