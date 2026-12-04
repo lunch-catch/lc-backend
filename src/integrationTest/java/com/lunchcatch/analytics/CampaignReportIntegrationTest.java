@@ -121,6 +121,30 @@ class CampaignReportIntegrationTest extends AbstractAnalyticsIntegrationTest {
     }
 
     @Test
+    void 일별_집계가_쓴_리포트를_점주_퍼널이_집계가_끝난_영업일까지_읽는다() throws Exception {
+        billedDeduct(yesterday.atTime(12, 0).toString());
+        wish(yesterday.atTime(12, 5));
+        pass(yesterday.atTime(12, 6));
+        pass(yesterday.atTime(12, 7));
+        pass(yesterday.plusDays(1).atTime(0, 1));
+
+        job.run();
+
+        assertThat(((Number) report(yesterday).get("pass_count")).longValue()).isEqualTo(2);
+        mvc.perform(get("/v1/owner/campaigns/{campaignId}/analytics/funnel", CAMPAIGN)
+                        .param("from", yesterday.toString())
+                        .param("to", yesterday.plusDays(1).toString())
+                        .with(user(new CustomUserDetails(OWNER, Role.OWNER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.from").value(yesterday.toString()))
+                .andExpect(jsonPath("$.data.to").value(yesterday.toString()))
+                .andExpect(jsonPath("$.data.impressionCount").value(1))
+                .andExpect(jsonPath("$.data.wishCount").value(1))
+                .andExpect(jsonPath("$.data.passCount").value(2))
+                .andExpect(jsonPath("$.data.passRate").value(2.0));
+    }
+
+    @Test
     void 광고_서빙이_새로_붙인_슬롯_이름표도_분석_코드_수정_없이_이름표별로_남긴다() {
         String at = yesterday.atTime(12, 0).toString();
         billedDeduct(at);
@@ -309,6 +333,15 @@ class CampaignReportIntegrationTest extends AbstractAnalyticsIntegrationTest {
                 INSERT INTO event_log (event_id, event_type, member_id, campaign_id, store_id, wish_id,
                                        occurred_at, created_at, updated_at)
                 VALUES (?, 'wish', 973300, ?, ?, 1, ?, ?, ?)
+                """, UUID.randomUUID().toString(), CAMPAIGN, STORE, at, at, at);
+    }
+
+    private void pass(LocalDateTime occurredAt) {
+        Timestamp at = Timestamp.valueOf(occurredAt);
+        jdbc.update("""
+                INSERT INTO event_log (event_id, event_type, member_id, campaign_id, store_id,
+                                       occurred_at, created_at, updated_at)
+                VALUES (?, 'pass', 973300, ?, ?, ?, ?, ?)
                 """, UUID.randomUUID().toString(), CAMPAIGN, STORE, at, at, at);
     }
 

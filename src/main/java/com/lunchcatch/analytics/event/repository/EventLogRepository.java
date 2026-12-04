@@ -1,7 +1,6 @@
 package com.lunchcatch.analytics.event.repository;
 
 import com.lunchcatch.analytics.event.EventType;
-import com.lunchcatch.analytics.event.CampaignEventCounts;
 import com.lunchcatch.analytics.event.entity.EventLogEntry;
 import java.nio.ByteBuffer;
 import java.sql.PreparedStatement;
@@ -63,27 +62,17 @@ public class EventLogRepository {
             WHERE event_type = 'wish' AND occurred_at >= ? AND occurred_at < ? AND campaign_id IS NOT NULL
             GROUP BY campaign_id
             """;
-    private static final String COUNT_CAMPAIGN_EVENTS = """
-            SELECT COUNT(CASE WHEN event_type = 'impression' THEN 1 END) AS impression_count,
-                   COUNT(CASE WHEN event_type = 'wish' THEN 1 END) AS wish_count,
-                   COUNT(CASE WHEN event_type = 'pass' THEN 1 END) AS pass_count,
-                   COUNT(CASE WHEN event_type = 'issue' THEN 1 END) AS issued_count,
-                   COUNT(CASE WHEN event_type = 'redeem' THEN 1 END) AS redeem_count
+    private static final String COUNT_PASSES_BY_CAMPAIGN = """
+            SELECT campaign_id, COUNT(*) AS pass_count
             FROM event_log
-            WHERE campaign_id = ? AND occurred_at >= ? AND occurred_at < ?
+            WHERE event_type = 'pass' AND occurred_at >= ? AND occurred_at < ? AND campaign_id IS NOT NULL
+            GROUP BY campaign_id
             """;
 
     private final JdbcTemplate jdbc;
 
     public EventLogRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-    }
-
-    public CampaignEventCounts countCampaignEvents(Long campaignId, LocalDate from, LocalDate to) {
-        return jdbc.queryForObject(COUNT_CAMPAIGN_EVENTS,
-                (rs, index) -> new CampaignEventCounts(rs.getLong("impression_count"), rs.getLong("wish_count"),
-                        rs.getLong("pass_count"), rs.getLong("issued_count"), rs.getLong("redeem_count")),
-                campaignId, Timestamp.valueOf(from.atStartOfDay()), Timestamp.valueOf(to.plusDays(1).atStartOfDay()));
     }
 
     // 영업일 하루(KST 자정부터 다음 자정 전까지)에 이벤트가 기록된 회원을 중복 없이 센다
@@ -117,6 +106,16 @@ public class EventLogRepository {
         Map<Long, Long> counts = new HashMap<>();
         jdbc.query(COUNT_WISHES_BY_CAMPAIGN, rs -> {
             counts.put(rs.getLong("campaign_id"), rs.getLong("wish_count"));
+        }, Timestamp.valueOf(businessDate.atStartOfDay()),
+                Timestamp.valueOf(businessDate.plusDays(1).atStartOfDay()));
+        return counts;
+    }
+
+    // 영업일 하루에 캠페인마다 기록된 패스 수다. 점주 캠페인 퍼널이 리포트에서 읽는다(#1499)
+    public Map<Long, Long> countPassesByCampaign(LocalDate businessDate) {
+        Map<Long, Long> counts = new HashMap<>();
+        jdbc.query(COUNT_PASSES_BY_CAMPAIGN, rs -> {
+            counts.put(rs.getLong("campaign_id"), rs.getLong("pass_count"));
         }, Timestamp.valueOf(businessDate.atStartOfDay()),
                 Timestamp.valueOf(businessDate.plusDays(1).atStartOfDay()));
         return counts;

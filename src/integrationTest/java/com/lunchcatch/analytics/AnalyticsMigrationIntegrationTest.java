@@ -31,17 +31,17 @@ class AnalyticsMigrationIntegrationTest extends AbstractAnalyticsIntegrationTest
     private JdbcTemplate jdbc;
 
     @Test
-    void analytics_V1부터_V8까지_적용되고_새_테이블과_컬럼이_생긴다() {
+    void analytics_V1부터_V9까지_적용되고_새_테이블과_컬럼이_생긴다() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_history_analytics WHERE success = 1 ORDER BY installed_rank",
                 String.class);
 
         // V4 는 비어 있다. 퍼널이 V5 보다 늦게 병합되어 V6 으로 옮겼다
-        assertThat(versions).endsWith("1", "2", "3", "5", "6", "7", "8");
+        assertThat(versions).endsWith("1", "2", "3", "5", "6", "7", "8", "9");
         assertThat(columnsOf("event_log"))
                 .contains("issue_id", "coupon_event_id", "member_coupon_id");
         assertThat(columnsOf("daily_settlement_analytics")).contains("positive_adjust_amount");
-        assertThat(columnsOf("campaign_daily_report")).contains("owner_id", "store_id");
+        assertThat(columnsOf("campaign_daily_report")).contains("owner_id", "store_id", "pass_count");
         assertThat(existingTables()).contains(
                 "daily_campaign_fraud_analytics",
                 "daily_member_usage",
@@ -140,6 +140,34 @@ class AnalyticsMigrationIntegrationTest extends AbstractAnalyticsIntegrationTest
                 "SELECT store_id FROM campaign_daily_report WHERE campaign_id = 10", Long.class)).isNull();
     }
 
+    // 점주 캠페인 퍼널이 리포트에서 패스를 읽어 지난 행을 event_log 의 pass 로 채운다(V9, #1499)
+    @Test
+    void V9_는_지난_리포트_행의_패스_수를_그날_event_log_의_pass_로_채운다() throws SQLException {
+        DataSource legacyDataSource = newDatabase();
+        JdbcTemplate legacyJdbc = new JdbcTemplate(legacyDataSource);
+        analyticsFlyway(legacyDataSource)
+                .target(MigrationVersion.fromVersion("8"))
+                .load()
+                .migrate();
+        legacyJdbc.update("""
+                INSERT INTO campaign_daily_report (campaign_id, business_date, created_at, updated_at)
+                VALUES (10, ?, ?, ?), (11, ?, ?, ?)
+                """, BUSINESS_DATE, OCCURRED_AT, OCCURRED_AT, BUSINESS_DATE, OCCURRED_AT, OCCURRED_AT);
+        for (LocalDateTime occurredAt : List.of(BUSINESS_DATE.atStartOfDay(), OCCURRED_AT,
+                BUSINESS_DATE.plusDays(1).atStartOfDay().minusNanos(1_000))) {
+            insertSwipe(legacyJdbc, "pass", 10L, occurredAt);
+        }
+        insertSwipe(legacyJdbc, "pass", 10L, BUSINESS_DATE.plusDays(1).atStartOfDay());
+        insertSwipe(legacyJdbc, "wish", 10L, OCCURRED_AT);
+
+        analyticsFlyway(legacyDataSource).load().migrate();
+
+        assertThat(legacyJdbc.queryForObject(
+                "SELECT pass_count FROM campaign_daily_report WHERE campaign_id = 10", Long.class)).isEqualTo(3);
+        assertThat(legacyJdbc.queryForObject(
+                "SELECT pass_count FROM campaign_daily_report WHERE campaign_id = 11", Long.class)).isZero();
+    }
+
     @Test
     void 이벤트_유형별_식별자_조합을_허용한다() {
         assertThatCode(() -> insertEvent("map_view", 1L, null, null, null, null, null))
@@ -186,6 +214,26 @@ class AnalyticsMigrationIntegrationTest extends AbstractAnalyticsIntegrationTest
                     (business_date, positive_adjust_amount, created_at, updated_at)
                 VALUES (?, -1, ?, ?)
                 """, BUSINESS_DATE, OCCURRED_AT, OCCURRED_AT));
+    }
+
+    private DataSource newDatabase() throws SQLException {
+        String database = "analytics_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        try (Connection root = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+                Statement statement = root.createStatement()) {
+            statement.execute("CREATE DATABASE " + database
+                    + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+        }
+        String url = MYSQL.getJdbcUrl().replace("/" + MYSQL.getDatabaseName(), "/" + database);
+        return new DriverManagerDataSource(url, "root", MYSQL.getPassword());
+    }
+
+    private void insertSwipe(JdbcTemplate target, String eventType, long campaignId, LocalDateTime occurredAt) {
+        target.update("""
+                INSERT INTO event_log
+                    (event_id, event_type, member_id, campaign_id, store_id, wish_id, occurred_at, created_at, updated_at)
+                VALUES (?, ?, 1, ?, 20, ?, ?, ?, ?)
+                """, UUID.randomUUID().toString(), eventType, campaignId, "wish".equals(eventType) ? 1L : null,
+                occurredAt, occurredAt, occurredAt);
     }
 
     private List<String> columnsOf(String table) {

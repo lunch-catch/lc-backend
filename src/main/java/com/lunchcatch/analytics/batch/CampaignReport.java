@@ -26,6 +26,8 @@ public record CampaignReport(List<Row> rows) {
             long notBilledCount,
             long invalidCount,
             long wishCount,
+            // 점주 캠페인 퍼널만 읽는다. 일별 리포트 응답에 없어 공개 지표와 변경 이력에 넣지 않는다
+            long passCount,
             long issuedCount,
             long redeemCount,
             Map<NotBilledReason, Long> notBilledReasons,
