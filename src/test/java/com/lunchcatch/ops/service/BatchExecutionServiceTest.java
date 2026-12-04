@@ -63,7 +63,8 @@ class BatchExecutionServiceTest {
     private static final LocalDateTime STALE_BEFORE = NOW.minusMinutes(2);
     private static final String REQUESTED = BatchExecutionService.RETRY_REQUESTED_OWNER;
     private static final String ABANDONED = BatchExecutionService.ABANDONED_OWNER;
-    private static final List<String> MARKERS = List.of(REQUESTED, ABANDONED);
+    private static final String NOT_STARTED = BatchExecutionService.NOT_STARTED_OWNER;
+    private static final List<String> MARKERS = List.of(REQUESTED, ABANDONED, NOT_STARTED);
 
     @Mock
     private BatchExecutionLogRepository logs;
@@ -142,6 +143,49 @@ class BatchExecutionServiceTest {
         when(logs.existsByJobNameAndBusinessDateBefore(JOB, DATE)).thenReturn(ranBefore);
 
         assertThat(service.isUnfinished(JOB, DATE)).isEqualTo(ranBefore);
+    }
+
+    @Test
+    @DisplayName("시작하지 못한 작업은 이어받기가 집도록 표식 소유자로 행을 만든다")
+    void 시작하지_못한_작업을_내놓는다() {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.empty());
+        when(logs.existsByJobNameAndBusinessDateBefore(JOB, DATE)).thenReturn(true);
+
+        service.requestNotStarted(JOB, DATE);
+
+        verify(logs).upsertClaim(JOB, DATE, NOT_STARTED, NOW);
+    }
+
+    @ParameterizedTest
+    @EnumSource(BatchStatus.class)
+    @DisplayName("행이 있으면 어떤 상태든 시작한 것이라 만들지 않는다")
+    void 시작한_작업은_내놓지_않는다(BatchStatus status) {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.of(row(status, OTHER)));
+
+        service.requestNotStarted(JOB, DATE);
+
+        verify(logs, never()).upsertClaim(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("이전 영업일의 기록이 없으면 새로 만든 환경이라 만들지 않는다")
+    void 새로_만든_환경에서는_내놓지_않는다() {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE)).thenReturn(Optional.empty());
+        when(logs.existsByJobNameAndBusinessDateBefore(JOB, DATE)).thenReturn(false);
+
+        service.requestNotStarted(JOB, DATE);
+
+        verify(logs, never()).upsertClaim(any(), any(), any(), any());
+    }
+
+    // 이어받기가 이미 돌고 있는 행이다. 점유로 보면 같은 서버가 같은 작업을 겹쳐 돈다(#1516).
+    @Test
+    @DisplayName("내 소유여도 이어받아 세대가 오른 행은 점유하지 못한다")
+    void 이어받은_내_행은_점유하지_못한다() {
+        when(logs.findByJobNameAndBusinessDate(JOB, DATE))
+                .thenReturn(Optional.of(row(BatchStatus.RUNNING, ME, 2)));
+
+        assertThat(service.claim(JOB, DATE)).isFalse();
     }
 
     @Test
