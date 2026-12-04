@@ -61,6 +61,14 @@ class BatchJobRegistryTest {
     }
 
     @Test
+    @DisplayName("묶음 밖 작업의 이름만 모아 돌려준다")
+    void 묶음_밖_작업의_이름만_돌려준다() {
+        BatchJobRegistry registry = new BatchJobRegistry(List.of(step(STEP)), List.of(standalone(STANDALONE)));
+
+        assertThat(registry.standaloneJobNames()).containsExactly(STANDALONE);
+    }
+
+    @Test
     @DisplayName("묶음 밖 작업끼리 이름이 겹치면 기동이 실패한다")
     void 묶음_밖_작업끼리_이름이_겹치면_실패한다() {
         assertThatThrownBy(() -> new BatchJobRegistry(List.of(),
