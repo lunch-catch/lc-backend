@@ -7,6 +7,7 @@ import com.lunchcatch.ops.scheduler.StandaloneJob;
 import com.lunchcatch.ops.scheduler.StepOutcome;
 import com.lunchcatch.ops.scheduler.TransientFailures;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -45,6 +46,7 @@ public class BatchJobRunner {
 
     /*
      * 단계를 차례로 돈다. 앞 단계가 실패하면 뒤 단계는 돌지 않는다 (규칙 6).
+     * continueOnFailure 를 켠 단계가 실패하면 뒤 단계를 끝까지 돌고 묶음을 FAILED 로 닫는다(#1507).
      *
      * 단계마다 먼저 묶음 점유를 갱신한다. 0건이면 이미 다른 서버가 이어받은 것이라 멈춘다.
      * 그대로 진행하면 두 서버가 같은 단계를 겹쳐 돈다.
@@ -66,14 +68,19 @@ public class BatchJobRunner {
     }
 
     private void runSteps(LocalDate businessDate) {
+        List<String> failedSteps = new ArrayList<>();
         for (DailyJob job : jobs) {
             if (!executions.renew(BUNDLE, businessDate)) {
                 log.warn("event=BATCH_BUNDLE_STOPPED reason=OWNERSHIP_LOST businessDate={} stoppedJob={}", businessDate, job.jobName());
                 return;
             }
-            if (!runStep(job, businessDate)) {
+            if (!runStep(job, businessDate, failedSteps)) {
                 return;
             }
+        }
+        if (!failedSteps.isEmpty()) {
+            failBundle(businessDate, failedSteps);
+            return;
         }
         executions.succeed(BUNDLE, businessDate);
         log.info("event=BATCH_BUNDLE_DONE businessDate={} jobCount={}", businessDate, jobs.size());
@@ -114,8 +121,11 @@ public class BatchJobRunner {
      * 수동 재실행하면 묶음 행만 RUNNING으로 되돌아가고, 실제로 실패했던 단계 행은 그대로
      * FAILED다(#362). 그 행을 여기서 retry로 한 번 더 되돌려야 그 단계가 다시 실행된다.
      * 되돌리지 못하면(다른 실행이 진행 중이거나 FAILED가 아닌 경우) 그대로 묶음을 실패시킨다.
+     *
+     * 실패가 확정된 단계는 failedSteps 에 담는다. attempt 는 임대를 잃었을 때도 false 를 돌려주므로,
+     * 이어갈지는 반환값이 아니라 이 목록으로 가른다.
      */
-    private boolean runStep(DailyJob job, LocalDate businessDate) {
+    private boolean runStep(DailyJob job, LocalDate businessDate, List<String> failedSteps) {
         StepOutcome outcome = executions.begin(job.jobName(), businessDate);
         if (outcome == StepOutcome.ALREADY_DONE) {
             log.info("event=BATCH_JOB_SKIPPED reason=ALREADY_DONE job={} businessDate={}", job.jobName(), businessDate);
@@ -127,10 +137,26 @@ public class BatchJobRunner {
                 return false;
             }
         }
-        return attempt(ownerLease(job.jobName(), businessDate), () -> {
+        boolean succeeded = attempt(ownerLease(job.jobName(), businessDate), () -> {
             job.run(businessDate);
             return null;
-        }, 1, () -> executions.fail(BUNDLE, businessDate, job.jobName() + " 단계가 실패했다"));
+        }, 1, () -> failedSteps.add(job.jobName()));
+        if (succeeded) {
+            return true;
+        }
+        if (!failedSteps.contains(job.jobName())) {
+            return false;
+        }
+        if (job.continueOnFailure()) {
+            log.warn("event=BATCH_BUNDLE_CONTINUED reason=STEP_FAILED job={} businessDate={}", job.jobName(), businessDate);
+            return true;
+        }
+        failBundle(businessDate, failedSteps);
+        return false;
+    }
+
+    private void failBundle(LocalDate businessDate, List<String> failedSteps) {
+        executions.fail(BUNDLE, businessDate, String.join(", ", failedSteps) + " 단계가 실패했다");
     }
 
     /*
