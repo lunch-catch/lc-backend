@@ -43,13 +43,14 @@ public class CouponPreparationJob implements StandaloneJob {
     @Scheduled(cron = "${coupon.batch.preparation-cron}", zone = "#{@couponSchedule.zone()}")
     public void prepareCoupons() {
         LocalDate businessDate = executions.businessDate();
-        boolean campaignStarted = campaignStarted(businessDate);
-        if (!campaignStarted && LocalTime.now(clock).isBefore(properties.batch().preparationWaitUntil())) {
+        // 마감부터는 조회하지 않아 조회가 계속 실패해도 준비가 막히지 않는다.
+        boolean beforeWaitUntil = LocalTime.now(clock).isBefore(properties.batch().preparationWaitUntil());
+        if (beforeWaitUntil && !campaignStarted(businessDate)) {
             log.info("event=COUPON_PREPARE_WAITING reason=CAMPAIGN_START_NOT_DONE businessDate={}", businessDate);
             return;
         }
         if (executions.claim(jobName(), businessDate)) {
-            if (!campaignStarted) {
+            if (!beforeWaitUntil) {
                 log.warn("event=COUPON_PREPARE_WITHOUT_CAMPAIGN_START businessDate={}", businessDate);
             }
             batchExecution.runClaimed(CouponBatchTask.PREPARE, businessDate,

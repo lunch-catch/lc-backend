@@ -82,11 +82,23 @@ class CouponPreparationJobTest {
     // 이미 진행 중인 캠페인의 회차는 그날 만들어야 해서 마감에는 확인 없이 돈다.
     @Test
     void 마감부터는_캠페인_시작을_기다리지_않고_준비한다() {
-        campaignStart(false);
         when(executions.claim(JOB, DATE)).thenReturn(true);
         when(preparation.prepare(DATE, 1)).thenReturn(2);
 
         jobAt(LocalTime.of(9, 0)).prepareCoupons();
+
+        verify(executions).succeedAttempt(JOB, DATE, 1, 2);
+    }
+
+    // 마감 뒤에 캠페인 시작 조회가 실패해도 그 실패가 준비를 막지 않는다.
+    @Test
+    void 마감부터는_캠페인_시작을_조회하지_않는다() {
+        when(query.findSucceededBusinessDates(anyString(), any(), any()))
+                .thenThrow(new IllegalStateException("조회 실패"));
+        when(executions.claim(JOB, DATE)).thenReturn(true);
+        when(preparation.prepare(DATE, 1)).thenReturn(2);
+
+        jobAt(LocalTime.of(9, 50)).prepareCoupons();
 
         verify(executions).succeedAttempt(JOB, DATE, 1, 2);
     }
