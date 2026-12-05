@@ -39,10 +39,10 @@ public class EventLogRepository {
     private static final String INSERT_VALUES = "(?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)";
     private static final int INSERT_COLUMNS = 12;
 
-    private static final String COUNT_DISTINCT_MEMBERS = """
-            SELECT COUNT(DISTINCT member_id)
+    private static final String MEMBER_IDS_EXCEPT_IMPRESSION = """
+            SELECT DISTINCT member_id
             FROM event_log
-            WHERE occurred_at >= ? AND occurred_at < ? AND member_id IS NOT NULL
+            WHERE occurred_at >= ? AND occurred_at < ? AND member_id IS NOT NULL AND event_type <> 'impression'
             """;
 
     private static final String COUNT_BY_TYPE = """
@@ -75,12 +75,14 @@ public class EventLogRepository {
         this.jdbc = jdbc;
     }
 
-    // 영업일 하루(KST 자정부터 다음 자정 전까지)에 이벤트가 기록된 회원을 중복 없이 센다
-    public long countDistinctMembers(LocalDate businessDate) {
-        Long count = jdbc.queryForObject(COUNT_DISTINCT_MEMBERS, Long.class,
+    /*
+     * 영업일 하루(KST 자정부터 다음 자정 전까지)에 노출이 아닌 이벤트를 남긴 회원을 중복 없이 읽는다.
+     * 활성 회원의 노출 쪽은 광고 서빙의 유효 노출 회원에서 받는다(#1498). 노출 행을 함께 읽으면 두 원천이 섞인다.
+     */
+    public List<Long> findMemberIdsExceptImpression(LocalDate businessDate) {
+        return jdbc.queryForList(MEMBER_IDS_EXCEPT_IMPRESSION, Long.class,
                 Timestamp.valueOf(businessDate.atStartOfDay()),
                 Timestamp.valueOf(businessDate.plusDays(1).atStartOfDay()));
-        return count == null ? 0 : count;
     }
 
     // 영업일 하루(KST 자정부터 다음 자정 전까지)에 기록된 그 유형의 이벤트 행 수를 센다
