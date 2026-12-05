@@ -5,6 +5,7 @@ import com.lunchcatch.billing.entity.PointLedger;
 import com.lunchcatch.billing.repository.PointAccountRepository;
 import com.lunchcatch.billing.repository.PointLedgerRepository;
 import com.lunchcatch.billing.reservation.dto.PointCharged;
+import com.lunchcatch.billing.contract.RechargeReservedEvent;
 import com.lunchcatch.billing.reservation.dto.RechargeReserveIncreased;
 import com.lunchcatch.billing.reservation.entity.BudgetDailyPlan;
 import com.lunchcatch.billing.reservation.repository.BudgetDailyPlanRepository;
@@ -112,6 +113,8 @@ public class RechargeReservationService {
         }
         plan.increaseDailyBudget(newReserved);
         eventPublisher.publishEvent(new RechargeReserveIncreased(latest.campaignId(), businessDate, newReserved));
+        // 광고 서빙이 같은 트랜잭션에서 그 캠페인의 후보 예산을 고친다. 재개 판정보다 먼저 보내 재개된 후보가 새 예약액을 갖는다(#1540)
+        eventPublisher.publishEvent(new RechargeReservedEvent(latest.campaignId(), businessDate, newReserved, plan.getUnitPrice()));
         if (newReserved >= plan.getUnitPrice()) {
             notifyResume(charged, businessDate, latest, plan, newReserved);
         }
