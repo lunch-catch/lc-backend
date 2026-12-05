@@ -1,0 +1,3 @@
+트레이스 6399fa604474d1fff4937cc60eff285c 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "6399fa604474d1fff4937cc60eff285c"
+
+{"@timestamp":"2026-12-06T07:20:02.090454936+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=1779","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-8","level":"INFO","level_value":20000,"trace_id":"6399fa604474d1fff4937cc60eff285c","method":"GET","uri":"/v1/feed","clientIp":"13.125.51.183","service":"lunchcatch","version":"9b660f66de1f55106c6580bc65b997bde6c9b33f"}
