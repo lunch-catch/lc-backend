@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+#
+# 광고 서빙 장애 주입 시험의 회차 하나를 돈다(#1567). 부하를 건 채 유지 구간에서 장애 하나를 일으키고 되돌린다.
+# 조건과 순서와 판정은 docs/design/adserving/faulttest/adserving_장애_주입_시험.md 가 갖는다.
+#
+#   AWS_PROFILE=<프로필> loadtest/adserving/fault.sh <시나리오> [--rate 초당 피드] [--hold 유지 시간] [--at 유지 몇 초째] [--down 초]
+#
+#   F1  RDS Primary 페일오버(reboot-db-instance --force-failover). 다시 available 이 될 때까지 기다린다
+#   F2  Valkey 다운. API 서버와 배치 서버에서 6379 로 가는 연결을 --down 초 동안 끊는다(iptables REJECT)
+#   F3  API 서버 한 대의 자바 프로세스를 강제로 죽인다(호스트에서 kill -9). 재시작 정책(unless-stopped)이 다시 띄운다
+#   F4  API 서버 한 대의 앱 컨테이너를 정상 종료하고(docker stop, 운영 compose 의 stop_grace_period 45초) --down 초 뒤 다시 띄운다
+#   F5  릴레이를 맡은 배치 서버의 자바 프로세스를 강제로 죽인다. 재시작 정책이 다시 띄운다
+#
+# 프로세스가 스스로 죽은 것을 흉내 내려고 docker 명령 대신 호스트에서 컨테이너의 PID 1 을 kill -9 한다. 사람이 멈춘 것으로 보이면 재시작 정책이 다시 띄우지 않는다.
+#
+# 회차 이름은 fault-<시나리오> 다. 캡처와 이 스크립트가 남기는 fault.txt 는 docs/design/adserving/faulttest/captures/<회차 이름>/ 에 남고,
+# 경고 로그 건수는 그 시나리오의 결과 문서에 적힌다. 회차 앞에 reset 과 prepare 를 하고 API 서버를 3대로 묶는다.
+#
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=../lib/common.sh
+. "$HERE/../lib/common.sh"
+
+scenario="${1:?시나리오(F1 ~ F5)를 준다}"; shift
+rate=50; hold=10m; at=180; down=120
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --rate) rate="$2"; shift 2 ;;
+    --hold) hold="$2"; shift 2 ;;
+    --at) at="$2"; shift 2 ;;
+    --down) down="$2"; shift 2 ;;
+    *) die "모르는 인자다: $1" ;;
+  esac
+done
+
+case "$scenario" in
+  F1) doc="DB_페일오버" ;;
+  F2) doc="Valkey_다운" ;;
+  F3) doc="API_서버_강제_종료" ;;
+  F4) doc="API_서버_정상_종료" ;;
+  F5) doc="릴레이_배치_서버_종료" ;;
+  *) die "시나리오는 F1 ~ F5 다" ;;
+esac
+name="fault-$scenario"
+export RESULT_DOC="docs/design/adserving/faulttest/${doc}_장애_주입_시험_결과.md"
+export SNAPSHOT_OUT="$ROOT/docs/design/adserving/faulttest/captures"
+[ -f "$ROOT/$RESULT_DOC" ] || die "결과 문서가 없다: $RESULT_DOC"
+# 캡처가 회차 폴더를 새로 만들므로 회차 동안의 기록은 build 에 두고 끝에 회차 폴더로 옮긴다
+out="$ROOT/build/faulttest/$name"
+rm -rf "$out"; mkdir -p "$out"
+log="$out/fault.txt"
+: > "$log"
+note() { echo "$(kst_now) $*" | tee -a "$log"; }
+
+# 장애가 남은 채 끝나지 않게 되돌리는 일을 늘 건다. F2 의 차단과 F4 의 멈춘 컨테이너다
+restore=""
+cleanup() { [ -z "$restore" ] || { note "되돌린다: $restore"; eval "$restore" || note "되돌리기 실패. 손으로 되돌린다"; restore=""; }; }
+trap cleanup EXIT
+
+# API 서버를 3대로 묶고 그동안 헬스체크 교체를 멈춘다. F3, F4 가 내린 서버를 오토스케일링이 바꾸면 장애가 아니라 교체를 재게 된다
+asg="$PROJECT-app"
+aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$asg" --min-size 3 --max-size 3 --desired-capacity 3
+# shellcheck disable=SC2086
+aws autoscaling suspend-processes --auto-scaling-group-name "$asg" --scaling-processes $SCALING_PAUSE
+until [ "$(instances app | wc -w | tr -d ' ')" -ge 3 ]; do sleep 10; done
+note "API 서버 3대: $(instances app)"
+
+"$HERE/run.sh" reset 120000
+"$HERE/run.sh" prepare
+
+# 회차는 뒤에서 돌리고, k6 가 시작한 시각(precheck 줄)부터 세어 유지 구간 at 초째에 장애를 일으킨다
+runout="$out/run.out"
+"$HERE/run.sh" run "$name" 30000001 "$rate" "$hold" > "$runout" 2>&1 &
+runpid=$!
+until grep -q '^precheck ' "$runout"; do
+  kill -0 "$runpid" 2> /dev/null || { cat "$runout"; die "run 이 k6 를 띄우기 전에 끝났다"; }
+  sleep 2
+done
+start=$(date +%s)
+# 데우기는 run.sh 의 WARMUP_SECONDS(240)와 같다
+inject=$(( start + 240 + RAMP_SECONDS + at ))
+note "k6 시작. 장애는 $(TZ=Asia/Seoul date -r "$inject" '+%H:%M:%S') 에 일으킨다"
+while [ "$(date +%s)" -lt "$inject" ]; do sleep 2; done
+
+app1=$(instances app | awk '{print $1}')
+case "$scenario" in
+  F1)
+    db=$(aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier, \`$PROJECT\`)].DBInstanceIdentifier | [0]" --output text)
+    note "F1 페일오버 시작 $db"
+    aws rds reboot-db-instance --db-instance-identifier "$db" --force-failover > /dev/null
+    sleep 10
+    aws rds wait db-instance-available --db-instance-identifier "$db"
+    note "F1 RDS 가 다시 available"
+    ;;
+  F2)
+    rule='-p tcp --dport 6379 -j REJECT --reject-with tcp-reset'
+    targets="$(instances app) $(instances batch)"
+    block() { for id in $targets; do remote "$id" 60 "iptables -I DOCKER-USER $rule; iptables -I OUTPUT $rule" > /dev/null & done; wait; }
+    unblock() { for id in $targets; do remote "$id" 60 "iptables -D DOCKER-USER $rule || true; iptables -D OUTPUT $rule || true" > /dev/null & done; wait; }
+    restore=unblock
+    note "F2 Valkey 차단 시작 ($targets)"
+    block
+    sleep "$down"
+    unblock; restore=""
+    note "F2 Valkey 차단 끝"
+    ;;
+  F3)
+    note "F3 $app1 강제 종료"
+    remote "$app1" 60 "kill -9 \$(docker inspect -f '{{.State.Pid}}' $PROJECT)" > /dev/null
+    ;;
+  F4)
+    restore="remote $app1 120 'docker start $PROJECT' > /dev/null"
+    note "F4 $app1 정상 종료 시작"
+    remote "$app1" 120 "docker stop -t 45 $PROJECT" > /dev/null
+    note "F4 $app1 정상 종료 끝"
+    sleep "$down"
+    remote "$app1" 120 "docker start $PROJECT" > /dev/null; restore=""
+    note "F4 $app1 다시 띄움"
+    ;;
+  F5)
+    # 점유 키의 값은 서버마다 다른 UUID 라 서버를 가르지 못한다. 밀린 노출을 세는 서버가 점유한 서버다(다른 서버는 0 으로 비운다)
+    holder=$(remote "$(instance monitoring)" 60 "curl -s 'http://localhost:9090/api/v1/query' --data-urlencode 'query=topk(1, adserving_impression_dispatch_backlog > 0)' \
+      | python3 -c 'import json,sys; r=json.load(sys.stdin)[\"data\"][\"result\"]; print(r[0][\"metric\"].get(\"instance_id\",\"\") if r else \"\")'")
+    holder=$(echo "$holder" | tr -d '[:space:]')
+    [ -n "$holder" ] || { holder=$(instances batch | awk '{print $1}'); note "F5 점유한 서버를 찾지 못해 첫 배치 서버를 고른다"; }
+    note "F5 $holder 강제 종료"
+    remote "$holder" 60 "kill -9 \$(docker inspect -f '{{.State.Pid}}' $PROJECT)" > /dev/null
+    ;;
+esac
+
+rc=0
+wait "$runpid" || rc=$?
+note "run 이 $rc 로 끝났다(3 무효는 장애 회차에서 흔하다. 판정은 결과 문서가 한다)"
+
+# 밀린 노출을 릴레이가 다 넘길 때까지 기다린 뒤, 유효 노출마다 판정이 하나 있는지 맞대 본다.
+# 판정은 serve_id 에 유일 키가 있어 둘이 될 수 없으므로 빠진 것만 센다
+count_sql="select 'valid', count(*) from impression_log where member_id >= 30000001 and validity = 'VALID';
+select 'pending', count(*) from impression_log where member_id >= 30000001 and dispatched_at is null and dispatch_abandoned_at is null;
+select 'abandoned', count(*) from impression_log where member_id >= 30000001 and dispatch_abandoned_at is not null;
+select 'judged', count(*) from deduction_result where campaign_id >= 30000001;
+select 'valid_without_judgement', count(*) from impression_log i left join deduction_result d on d.serve_id = i.serve_id
+ where i.member_id >= 30000001 and i.validity = 'VALID' and i.dispatch_abandoned_at is null and d.serve_id is null;"
+counts() { remote "$(instance app)" 300 "set -euo pipefail
+$DB_ENV
+mysql -N -e \"$count_sql\""; }
+for _ in $(seq 1 30); do
+  c=$(counts)
+  pending=$(echo "$c" | awk '$1 == "pending" { print $2 }')
+  [ "${pending:-1}" = 0 ] && break
+  sleep 10
+done
+note "회차 뒤 노출과 판정"
+echo "$c" | tee -a "$log"
+"$HERE/run.sh" rows | tee -a "$log"
+mkdir -p "$SNAPSHOT_OUT/$name"
+cp "$log" "$out/run.out" "$SNAPSHOT_OUT/$name/"
+
+# 운영 값으로 되돌린다
+# shellcheck disable=SC2086
+aws autoscaling resume-processes --auto-scaling-group-name "$asg" --scaling-processes $SCALING_PAUSE
+aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$asg" --min-size 2 --max-size 3 --desired-capacity 2
+note "API 서버 그룹을 운영 값(min 2, desired 2, max 3)으로 되돌렸다"
+exit "$rc"
