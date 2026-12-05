@@ -2,13 +2,18 @@ package com.lunchcatch.adserving;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.lunchcatch.adserving.engine.service.CandidateBudgetService;
+import com.lunchcatch.billing.contract.BudgetProgress;
 import com.lunchcatch.billing.contract.RechargeReservedEvent;
 import com.lunchcatch.global.config.ClockConfig;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +34,7 @@ class RechargeReservedIntegrationTest extends AbstractAdservingIntegrationTest {
 
     @Autowired ApplicationEventPublisher publisher;
     @Autowired TransactionTemplate transactionTemplate;
+    @Autowired CandidateBudgetService candidateBudgetService;
 
     @BeforeEach
     void setUp() {
@@ -86,6 +92,21 @@ class RechargeReservedIntegrationTest extends AbstractAdservingIntegrationTest {
         })).isInstanceOf(IllegalStateException.class);
 
         assertThat(budget(TODAY, 101L)).containsEntry("reserved_amount", 3_000L);
+    }
+
+    /*
+     * 정기 갱신이 정산을 읽은 뒤 재예약이 커밋되고, 그 뒤에 갱신이 읽어 둔 값을 쓰는 순서다.
+     * 낡은 예약액이 덮으면 다음 갱신까지 1시간 동안 그 캠페인이 노출 상한에 걸린다.
+     */
+    @Test
+    void 재예약보다_먼저_읽은_정기_갱신이_늦게_써도_재예약한_예약액이_남는다() {
+        insertCandidate(TODAY, 101L, 3_000);
+        doReturn(List.of(new BudgetProgress(101L, 3_000, 10, 0))).when(budgetQueryService).getProgress(anyCollection(), eq(TODAY));
+        publishInTransaction(new RechargeReservedEvent(101L, TODAY, 10_000, 10));
+
+        candidateBudgetService.refresh(TODAY);
+
+        assertThat(budget(TODAY, 101L)).containsEntry("reserved_amount", 10_000L).containsEntry("unit_price", 10L);
     }
 
     @Test

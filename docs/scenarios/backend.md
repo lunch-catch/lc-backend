@@ -488,7 +488,7 @@
 
 | ID | 시나리오 | 단계/트리거 | API 또는 작업 | 오류 코드 | 필요한 데이터 상태 | 기대 결과 | 시각 조건 |
 |---|---|---|---|---|---|---|---|
-| B-427 | 후보 예산 1시간 갱신 | cron 0 0 * * * * (Asia/Seoul), 배치 서버만 | CandidateBudgetRefreshJob.refresh -> CandidateBudgetService.refresh(오늘) | - | ad_candidate(D), D 계획 있음, DB 를 직접 고쳐 예약액이 바뀜 | 후보 campaign_id 를 5,000건씩 BudgetQueryService.getProgress 로 읽어 reserved_amount, unit_price 를 500건씩 덮어씀, 늘어난 예약액이 피드 예산 규칙에 반영. batch_execution_log 미사용 | 1시간마다 |
+| B-427 | 후보 예산 1시간 갱신 | cron 0 0 * * * * (Asia/Seoul), 배치 서버만 | CandidateBudgetRefreshJob.refresh -> CandidateBudgetService.refresh(오늘) | - | ad_candidate(D), D 계획 있음, DB 를 직접 고쳐 예약액이 늘어남 | 후보 campaign_id 를 5,000건씩 BudgetQueryService.getProgress 로 읽어 reserved_amount, unit_price 를 500건씩 덮어씀, 늘어난 예약액이 피드 예산 규칙에 반영. 후보의 예약액보다 작은 값은 쓰지 않음(재예약보다 먼저 읽은 낡은 값). batch_execution_log 미사용 | 1시간마다 |
 | B-428 | 갱신할 후보 없음 | 같은 cron | CandidateBudgetService.refresh | - | ad_candidate(D) 0건(00:00 적재 전, 또는 묶음 실패) | 0 반환, 정산 호출 없음 | 1시간마다 |
 | B-429 | 계획 없는 후보 | 같은 cron | CandidateBudgetService.refresh | - | 후보는 있으나 D budget_daily_plan 없음 | reserved_amount=0, unit_price=0 으로 덮어씀, 노출 상한에 걸려 피드에서 빠짐 | 1시간마다 |
 | B-430 | 정산 조회 실패 | 같은 cron | CandidateBudgetService.refresh | ADSERVING_BUDGET_REFRESH_FAILED 로그 | getProgress 예외 | WARN(fallback=KEEP_PREVIOUS, campaignCount), adserving_budget_unavailable_total 증가, 기존 값 유지, 예외 안 올림, 다음 1시간 갱신에 다시 시도 | 1시간마다 |
