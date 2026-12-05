@@ -63,6 +63,22 @@ aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$asg" --min
 # shellcheck disable=SC2086
 aws autoscaling suspend-processes --auto-scaling-group-name "$asg" --scaling-processes $SCALING_PAUSE
 until [ "$(instances app | wc -w | tr -d ' ')" -ge 3 ]; do sleep 10; done
+# 새로 뜬 서버는 running 이 되어도 앱 설치가 끝나기 전이라 reset 이 다시 띄우지 못한다. 대상 그룹에서 모두 healthy 가 될 때까지 기다린다
+tgs=$(app_target_groups) || die "API 서버 그룹의 대상 그룹을 찾지 못했다"
+deadline=$(( $(date +%s) + 900 ))
+while :; do
+  bad=""
+  for id in $(instances app); do
+    for tg in $tgs; do
+      state=$(aws elbv2 describe-target-health --target-group-arn "$tg" --targets "Id=$id" \
+        --query 'TargetHealthDescriptions[0].TargetHealth.State' --output text 2> /dev/null || echo unknown)
+      [ "$state" = healthy ] || bad="$bad $id($state)"
+    done
+  done
+  [ -n "$bad" ] || break
+  [ "$(date +%s)" -lt "$deadline" ] || die "15분 안에 healthy 가 되지 않은 API 서버가 있다:$bad"
+  sleep 15
+done
 note "API 서버 3대: $(instances app)"
 
 "$HERE/run.sh" reset 120000
