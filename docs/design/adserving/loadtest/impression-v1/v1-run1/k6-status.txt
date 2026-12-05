@@ -1,0 +1,2 @@
+k6_status [({'name': 'GET /v1/feed', 'status': '200'}, 9218.0), ({'name': 'GET /v1/feed', 'status': '500'}, 1344.0), ({'name': 'POST /v1/impressions', 'status': '202'}, 82231.0), ({'name': 'POST /v1/impressions', 'status': '500'}, 2764.0), ({'name': 'GET /v1/feed', 'status': '502'}, 135.0), ({'name': 'POST /v1/impressions', 'status': '502'}, 1301.0), ({'name': 'POST /v1/impressions', 'status': '504'}, 1163.0), ({'name': 'GET /v1/feed', 'status': '504'}, 122.0)]
+

@@ -1,0 +1,10 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	10.8	3056.8	4720b21de455f1dc05e001fb3626b8cb
+2	traces/02-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	10.8	3050.2	262bab4441ff34effa05d64a851f986c
+3	traces/03-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	10.8	3048.0	35e6647e657143bef56069a6ac866157
+4	traces/04-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	17.3	9763.5	64c3162363937df8021523c8c74c9f92
+5	traces/05-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	17.3	9379.1	b9d7d4c7f7dd2569039350cc01addab8
+6	traces/06-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	17.3	8568.2	1ae1a7cdc6d3e37005f535c4838389bf
+7	traces/07-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	10.5	445.1	1c15068c882f9b6501d304bb399e80b6
+8	traces/08-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	10.5	257.2	987a2e162b33581507d08eefc86fc9d4
+9	traces/09-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	10.5	188.7	3e2a4b9b38a81c6109dbd7178b18ec6f
