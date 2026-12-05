@@ -103,6 +103,13 @@ class AdservingStatsQueryServiceImplTest {
         verifyNoInteractions(impressionLogRepository);
     }
 
+    @Test
+    void 유효_노출을_받은_회원_ID를_그대로_돌려준다() {
+        when(impressionLogRepository.findValidMemberIdsOn(DATE)).thenReturn(List.of(3001L, 3002L));
+
+        assertThat(service.validImpressionMemberIds(DATE)).containsExactly(3001L, 3002L);
+    }
+
     // 시와 건수를 번갈아 받아 24칸을 채운다. 받지 않은 시는 0 이다
     private static List<Long> hours(int... hourAndCount) {
         Long[] counts = new Long[24];

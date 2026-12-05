@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /*
- * 분석의 일별 집계 배치만 부르는 집계 조회다(설계 문서 2.2, 규칙 4). 광고 서빙이 집계 SQL 을 소유하고 묶은 건수만 돌려준다.
+ * 분석의 일별 집계 배치만 부르는 집계 조회다(설계 문서 2.2, 규칙 4). 광고 서빙이 집계 SQL 을 소유하고 묶은 건수와 회원 ID 만 돌려준다.
  *
  * 영업일은 노출을 받은 날이다. 정산이 차감하는 영업일과 같다(PointDeductor 계약). 자정을 넘겨 받은 노출은 다음 영업일로 센다.
  * 그날 노출은 다음 날 00:00 전까지 들어오므로 그 뒤에 부른다. 끝나지 않은 영업일을 넘겨도 막지 않고 그 시점까지 저장된 값을 돌려준다.
@@ -22,4 +22,10 @@ public interface AdservingStatsQueryService {
      * topMembers 가 1 미만이면 IllegalArgumentException 을 던진다.
      */
     List<CampaignMemberConcentration> memberConcentrations(LocalDate businessDate, int topMembers);
+
+    /*
+     * 영업일에 유효 노출을 하나 이상 받은 회원 ID 다. 중복이 없고 순서는 정하지 않는다. 그런 회원이 없으면 빈 리스트다.
+     * 유효 노출에는 쿠폰 소진 뒤 노출도 든다.
+     */
+    List<Long> validImpressionMemberIds(LocalDate businessDate);
 }

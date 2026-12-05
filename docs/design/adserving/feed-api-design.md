@@ -165,6 +165,7 @@ HTTP가 아니라 도메인 contract의 Java 클래스로 노출한다. 클라�
 |---|---|---|
 | `WishlistQueryService` | coupon, notification | 찜 여부와 캠페인별 회원 일괄 찜 여부(FR-080 발급 자격), 그날 서빙 가능한 캠페인을 찜한 사용자(FR-076 10:50 발송 대상) |
 | `CandidateStateUpdater` | coupon | 선착순 소진 시 당일 광고 후보에 소진 표시(FR-093) |
+| `AdservingStatsQueryService` | analytics | 영업일의 노출과 찜 건수, 유효 노출을 받은 회원 ID 를 일별 집계 배치에 내준다 |
 | `ImpressionServedEvent`, `SwipedEvent` | analytics | 전환 퍼널 기록(impression, wish, pass). 비동기 |
 
 **퍼널 이벤트 두 종은 아래처럼 나간다**(#349).
@@ -205,6 +206,15 @@ HTTP가 아니라 도메인 contract의 Java 클래스로 노출한다. 클라�
 - **다시 불러도 결과가 같다.** 이미 소진된 후보는 처음 소진 시각을 남긴다. `sold_out_at IS NULL` 인 행만 바꾼다(#163 에서 정했다)
 - **그 영업일의 후보가 없으면 예외 없이 반환한다.** 쿠폰은 실패해도 발급을 유지해 예외를 받아도 할 일이 없다. 후보가 없는 경우는 `adserving_sold_out_candidate_missing_total` 로 센다(#163 에서 정했다)
 - **반영이 빠지면 쿠폰이 `INVENTORY_EXHAUSTED` 로 발급을 거절할 때마다 다시 부른다.** 갱신 실패와 쿠폰 커밋 직후 프로세스 종료를 같은 방법으로 메운다. 소진 뒤 발급 요청이 없으면 복구되지 않는다. 빠진 동안의 소진 뒤 노출은 `NOT_BILLED_SOLD_OUT` 으로 걸러지지 않아 과금된다(#163 에서 정했다)
+
+### `AdservingStatsQueryService`
+
+값을 세는 기준은 [구조와 동작 설계](./adserving_구조와_동작_설계.md) 3장 "집계 조회의 귀속" 이 갖는다.
+
+- **`validImpressionMemberIds(businessDate)` 는 그 영업일에 유효 노출을 하나 이상 받은 회원 ID 를 중복 없이 돌려준다.** 분석이 `event_log` 의 다른 이벤트 회원과 합쳐 활성 회원을 한 번씩 세므로 건수가 아니라 ID 를 준다
+- 순서는 정하지 않는다. 그런 회원이 없으면 빈 리스트다
+- 크기는 그날 노출을 받은 회원 수만큼이고 상한이 없다
+- 지난 영업일로 불러도 된다. `impression_log` 의 보관 기간인 13개월이 지난 날은 빈 리스트다
 
 ## 오류 코드를 나눈 기준
 
