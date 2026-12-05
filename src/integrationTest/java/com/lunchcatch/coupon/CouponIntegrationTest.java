@@ -5022,6 +5022,7 @@ public class CouponIntegrationTest extends IntegrationTestSupport {
             when(retryBackoff.pause(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
             funnel.received.clear();
             at(DATE.atTime(3, 0));
+            campaignStarted(DATE);
             CampaignInfo campaign = campaign();
             when(campaignQueryService.findServableOn(any())).thenReturn(List.of(campaign));
             when(campaignQueryService.findByIdForUpdate(anyLong())).thenReturn(Optional.of(campaign));
@@ -5032,8 +5033,24 @@ public class CouponIntegrationTest extends IntegrationTestSupport {
         }
 
 
+        // 캠페인 시작 단계가 성공하기 전의 주기는 점유하지 않고 성공한 뒤의 주기가 회차를 만든다.
         @Test
-        void 선행_배치_확인_없이_재고를_적재하고_같은_날의_중복_실행을_막는다() {
+        void 캠페인_시작이_성공하기_전에는_기다렸다가_성공한_뒤에_준비한다() {
+            cleanBatchData();
+
+            preparationJob.prepareCoupons();
+            assertThat(count("coupon_event")).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM batch_execution_log WHERE job_name='COUPON_PREPARE'",
+                    Integer.class)).isZero();
+
+            campaignStarted(DATE);
+            at(DATE.atTime(3, 10));
+            preparationJob.prepareCoupons();
+            assertThat(count("coupon_event")).isEqualTo(1);
+        }
+
+        @Test
+        void 캠페인_시작을_확인한_뒤_묶음_없이_재고를_적재하고_같은_날의_중복_실행을_막는다() {
             preparationJob.prepareCoupons();
             preparationJob.prepareCoupons();
             assertThat(count("coupon_event")).isEqualTo(1);
@@ -5413,6 +5430,15 @@ public class CouponIntegrationTest extends IntegrationTestSupport {
                     INSERT INTO coupon_daily_limit (member_id, issued_count, business_date, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?)
                     """, memberId, state.equals("REMOVED") ? 0 : 1, DATE, DATE.atTime(12, 0), DATE.atTime(12, 0));
+        }
+
+        /*
+         * 00:00 묶음의 캠페인 시작 단계가 그 영업일에 성공했다고 남긴다.
+         * 쿠폰 준비는 이 기록을 보고 돈다.
+         */
+        private void campaignStarted(LocalDate date) {
+            executions.claim("CAMPAIGN_START_SCHEDULED", date);
+            executions.succeed("CAMPAIGN_START_SCHEDULED", date);
         }
 
         private int count(String table) {
