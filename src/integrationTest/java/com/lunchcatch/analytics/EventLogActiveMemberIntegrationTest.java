@@ -56,10 +56,13 @@ class EventLogActiveMemberIntegrationTest extends AbstractAnalyticsIntegrationTe
     private void event(String type, long memberId, LocalDateTime occurredAt) {
         Timestamp at = Timestamp.valueOf(occurredAt);
         Long wishId = type.equals("wish") ? 1L : null;
+        // 화면 조회 이벤트는 대상 캠페인과 가게가 없어야 한다(chk_event_log_target_ids)
+        boolean screenView = type.equals("map_view");
         jdbc.update("""
                 INSERT INTO event_log (event_id, event_type, member_id, campaign_id, store_id, wish_id,
                                        occurred_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, UUID.randomUUID().toString(), type, memberId, CAMPAIGN, STORE, wishId, at, at, at);
+                """, UUID.randomUUID().toString(), type, memberId, screenView ? null : CAMPAIGN,
+                screenView ? null : STORE, wishId, at, at, at);
     }
 }
