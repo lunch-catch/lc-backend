@@ -1,0 +1,3 @@
+트레이스 4b16c12fc05020990003b91cef6ca1f2 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "4b16c12fc05020990003b91cef6ca1f2"
+
+{"@timestamp":"2026-12-06T04:01:02.283993971+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=2924","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-124","level":"INFO","level_value":20000,"trace_id":"4b16c12fc05020990003b91cef6ca1f2","method":"POST","uri":"/v1/impressions","clientIp":"54.180.234.0","service":"launchcatch","version":"a61c6840fc20bb909e23edcb8f21f03652e17fe8"}
