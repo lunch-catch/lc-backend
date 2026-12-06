@@ -70,7 +70,8 @@ served_cards_inc sum(increase(adserving_served_cards_total[$W]))
 serve_log_failed_inc sum(increase(adserving_serve_log_failed_total[$W]))
 serve_log_dropped_inc sum(increase(adserving_serve_log_dropped_total[$W]))
 # 노출 수집 v2 부터의 릴레이와 v3 부터의 저장 큐다. 그 전 버전에는 지표가 없어 비어 나온다
-impression_dispatch_backlog_max max_over_time(sum(adserving_impression_dispatch_backlog)[$W:5s])
+# 밀린 노출은 릴레이를 맡은 서버만 세고, 맡았다 넘긴 서버는 마지막 값을 들고 있다. 더하면 두 번 세므로 큰 값을 쓴다
+impression_dispatch_backlog_max max_over_time(max(adserving_impression_dispatch_backlog)[$W:5s])
 impression_queue_max max_over_time(sum(adserving_impression_queue_size)[$W:5s])
 impression_dropped_inc sum(increase(adserving_impression_dropped_total[$W]))
 impression_write_failed_inc sum(increase(adserving_impression_write_failed_total[$W]))
