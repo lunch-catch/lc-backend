@@ -31,13 +31,13 @@ class AnalyticsMigrationIntegrationTest extends AbstractAnalyticsIntegrationTest
     private JdbcTemplate jdbc;
 
     @Test
-    void analytics_V1부터_V9까지_적용되고_새_테이블과_컬럼이_생긴다() {
+    void analytics_V1부터_V10까지_적용되고_새_테이블과_컬럼이_생긴다() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_history_analytics WHERE success = 1 ORDER BY installed_rank",
                 String.class);
 
         // V4 는 비어 있다. 퍼널이 V5 보다 늦게 병합되어 V6 으로 옮겼다
-        assertThat(versions).endsWith("1", "2", "3", "5", "6", "7", "8", "9");
+        assertThat(versions).endsWith("1", "2", "3", "5", "6", "7", "8", "9", "10");
         assertThat(columnsOf("event_log"))
                 .contains("issue_id", "coupon_event_id", "member_coupon_id");
         assertThat(columnsOf("daily_settlement_analytics")).contains("positive_adjust_amount");
@@ -166,6 +166,18 @@ class AnalyticsMigrationIntegrationTest extends AbstractAnalyticsIntegrationTest
                 "SELECT pass_count FROM campaign_daily_report WHERE campaign_id = 10", Long.class)).isEqualTo(3);
         assertThat(legacyJdbc.queryForObject(
                 "SELECT pass_count FROM campaign_daily_report WHERE campaign_id = 11", Long.class)).isZero();
+    }
+
+    // 읽기가 쓰지 않는 인덱스를 지워 퍼널 이벤트 쓰기 비용을 줄인다(V10, #1501)
+    @Test
+    void V10_뒤의_event_log_인덱스는_PK와_멱등키와_발생_시각뿐이다() {
+        List<String> indexes = jdbc.queryForList("""
+                SELECT DISTINCT index_name
+                  FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = 'event_log'
+                """, String.class);
+
+        assertThat(indexes).containsExactlyInAnyOrder("PRIMARY", "uk_event_log_event_id", "idx_event_log_occurred");
     }
 
     @Test
