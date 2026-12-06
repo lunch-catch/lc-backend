@@ -1,0 +1,106 @@
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 60.5%
+scenario 939bf3e
+window 1796520996193 1796521926574
+hold 1796521296311 1796521896311
+    http_req_duration{api:feed,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=1m0s
+    http_req_duration{api:feed,phase:hold,expected_response:true}
+    ✗ 'p(99)<300' p(99)=13.65s
+    http_req_duration{api:impression,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=1m0s
+    http_req_duration{api:impression,phase:hold,expected_response:true}
+    ✗ 'p(99)<500' p(99)=9.02s
+    http_req_failed{api:feed,phase:hold}
+    ✗ 'rate<0.001' rate=3.50%
+    http_req_failed{api:impression,phase:hold}
+    ✗ 'rate<0.001' rate=5.85%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=171719
+    ✗ feed 200
+      ↳  97% — ✓ 26132 / ✗ 664
+    ✗ impression 202
+      ↳  95% — ✓ 250459 / ✗ 10670
+    impression_results........................................: 250459 269.308165/s
+    http_req_duration.........................................: avg=2.69s  p(50)=5.96ms   p(95)=8.91s  p(99)=12.96s max=1m0s  
+    http_req_failed...........................................: 3.93%  11335 out of 287926
+    http_reqs.................................................: 287926 309.594874/s
+    dropped_iterations........................................: 11078  11.911713/s
+    iterations................................................: 26757  28.770691/s
+    vus_max...................................................: 2000   min=200             max=2000
+time="2026-12-06T01:52:06Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}, http_req_duration{api:impression,phase:hold,expected_response:true}, http_req_failed{api:feed,phase:hold}, http_req_failed{api:impression,phase:hold}' have been crossed"
+errors
+time="2026-12-06T01:52:06Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}, http_req_duration{api:impression,phase:hold,expected_response:true}, http_req_failed{api:feed,phase:hold}, http_req_failed{api:impression,phase:hold}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 10
+수집 BATCH_SCRAPE_MISSED 0
+WARN: fault-F2 의 구간에 지표 수집이 빠진 칸이 있다. 이 회차의 수치는 다른 회차와 견주지 않고, 원인을 본 뒤 다시 돈다
+warnings
+WARN ADSERVING_FEED_SERVE_RECORD_READ_FAILED 79947
+WARN ADSERVING_FEED_STATE_WRITE_FAILED 18251
+WARN ADSERVING_FEED_RATE_LIMIT_FAILED 9185
+WARN ADSERVING_FEED_STATE_READ_FAILED 9170
+WARN ADSERVING_FEED_SERVE_FREQUENCY_WRITE_FAILED 9083
+WARN ADSERVING_FEED_SERVE_RECORD_WRITE_FAILED 9059
+WARN ADSERVING_FEED_IMPRESSION_COUNT_INCREMENT_FAILED 1133
+WARN ADSERVING_IMPRESSION_DISPATCH_LEASE_FAILED 446
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED 7
+WARN ADSERVING_BUDGET_REFRESH_FAILED 2
+WARN ADSERVING_IMPRESSION_DISPATCH_FAILED 1
+WARN ADSERVING_IMPRESSION_DISPATCH_LEASE_RELEASE_FAILED 1
+committed 56a3f86d docs/design/adserving/faulttest/Valkey_다운_장애_주입_시험_결과.md
+scale (활동 없음)
+metrics fault-F2 hold 1796521296311 1796521896311
+hikari_pending_max [({}, 6.0)]
+hikari_active_max [({}, 17.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 0.352)]
+hikari_usage_avg_ms [({}, 30.295)]
+mysql_commit_per_s [({}, 49.969)]
+mysql_insert_per_s [({}, 38.373)]
+mysql_threads_running_max [({}, 19.0)]
+app_cpu_avg [({}, 0.28)]
+app_cpu_max [({}, 0.497)]
+loadgen_cpu_max_pct [({}, 8.466)]
+served_cards_inc [({}, 181026.307)]
+serve_log_failed_inc [({}, 0.0)]
+serve_log_dropped_inc [({}, 0.0)]
+impression_dispatch_backlog_max [({}, 18390.0)]
+impression_queue_max [({}, 30000.0)]
+impression_dropped_inc [({}, 61514.142)]
+impression_write_failed_inc [({}, 7.11)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 1.297)]
+relay_deduct_rows_per_s [({}, 96.188)]
+
+rds_CPUUtilization 35.71190452378571	47.50300440646281	44.859517345902105	36.84736447664252	29.271953965474104	20.447987724535917	15.101871101871101	19.60751565762004	15.375143517979266	14.798221215502743
+rds_CPUCreditBalance 0.0	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 8.783333333333333	12.031328111981336	11.410512308715901	10.507851653859005	5.25965379494008	0.7680748038069795	0.7498750208298617	0.765009146848495	0.7350484463748747	0.7817697937458417
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 22.605909233333332	23.257057266666667
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 4.266666666666667	5.8009668278046345	5.284214035672612	4.35	2.65	0.7334555759293215	0.7666666666666667	0.7652636832473798	0.7682030728122913	0.7667944657442907
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 31.592919266666666	32.25422616666667
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot fault-F2 1796520996193 ~ 1796521896311
+[10:52:54] 1. 터널 13000 -> i-034f9ff6576ac7b7e:3000
+[10:52:59]    열렸다
+[10:53:00] 2. 대시보드 1796520996193 ~ 1796521896311 (12 장, 로컬 브라우저)
+[10:53:24]    lc-overview  1600x1546  555622 바이트  22s
+[10:53:28]    lc-sli  1600x1660  138477 바이트  4s
+[10:53:32]    lc-api  1600x2040  183896 바이트  4s
+[10:53:37]    lc-background  1600x3180  279427 바이트  4s
+[10:56:09]    lc-adserving TimeoutError: Page.wait_for_function: Timeout 150000ms exceeded.
+[10:58:39]    lc-app-jvm TimeoutError: Page.goto: Timeout 150000ms exceeded.
+[10:58:46]    lc-rdb Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:13000/d/lc-rdb/x?orgId=1&from=1796520996193&to=1796521896311&tz=Asia%2FSeoul&kiosk
+[10:58:46]    lc-in-memory-db Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:13000/d/lc-in-memory-db/x?orgId=1&from=1796520996193&to=1796521896311&tz=Asia%2FSeoul&kiosk
+[10:58:46]    lc-external Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:13000/d/lc-external/x?orgId=1&from=1796520996193&to=1796521896311&tz=Asia%2FSeoul&kiosk
+[10:58:46]    lc-hosts Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:13000/d/lc-hosts/x?orgId=1&from=1796520996193&to=1796521896311&tz=Asia%2FSeoul&kiosk
+[10:58:46]    lc-monitoring Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:13000/d/lc-monitoring/x?orgId=1&from=1796520996193&to=1796521896311&tz=Asia%2FSeoul&kiosk
+[10:58:46]    lc-loadtest Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:13000/d/lc-loadtest/x?orgId=1&from=1796520996193&to=1796521896311&tz=Asia%2FSeoul&kiosk
+[10:58:46]    Tempo 가 응답하지 않아 트레이스를 찍지 않는다
+[10:58:46] 3. /Users/junseopark/Documents/dev/backend/ureca/final/backend-1567/docs/design/adserving/faulttest/captures/fault-F2
+[10:58:46]    성공 4 / 실패 8
+ERROR: 8 장이 안 나왔다. 위의 실패 까닭을 보라. Docker 가 떠 있는지, 터널이 열려 있는지 확인한다
+SNAPSHOT-FAILED fault-F2: 캡처가 1 로 끝났다. 환경을 내리기 전에 같은 구간(--from 1796520996193 --to 1796521896311)으로 다시 찍는다

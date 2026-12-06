@@ -1,0 +1,16 @@
+2026-12-06T10:31:25+09:00 API 서버 3대: i-0927e994e7881f017	i-050263a442330fb1c	i-06de7c24fe0b895dd
+2026-12-06T10:36:34+09:00 k6 시작. 장애는 10:44:34 에 일으킨다
+2026-12-06T10:44:38+09:00 F2 Valkey 차단 시작 (i-0927e994e7881f017	i-050263a442330fb1c	i-06de7c24fe0b895dd i-0ad3b9b9e9caca1e3	i-066ee1d16a7d6a596)
+2026-12-06T11:05:42+09:00 F2 Valkey 차단 끝
+2026-12-06T11:05:42+09:00 run 이 127 로 끝났다(3 무효는 장애 회차에서 흔하다. 판정은 결과 문서가 한다)
+2026-12-06T11:06:15+09:00 회차 뒤 노출과 판정
+valid	157839
+pending	0
+abandoned	0
+judged	157839
+serve_log	261200
+impression	VALID	157839
+deduction	BILLED	157839
+ledger	CHARGE	1000
+ledger	RESERVE	1000
+
