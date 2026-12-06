@@ -35,7 +35,7 @@ Valkey 를 보안 그룹으로 막지 않는 이유는 보안 그룹이 이미 �
 |---|---|---|
 | 회복까지 걸린 시간 | 장애를 일으킨 때부터 피드와 노출의 5xx 가 장애 앞 수준으로 돌아온 때까지. F1 은 120초 이하 | 회차의 `fault.txt`, API 대시보드 |
 | 노출 유실 | 장애가 든 유지 구간 전체에서 1% 미만. F4 는 0건 | 결과 문서의 유실 표, `adserving_impression_dropped_total`, `adserving_impression_write_lost_total` |
-| 판정이 빠진 유효 노출 | 릴레이가 밀린 노출을 다 넘긴 뒤 0건 | `fault.txt` 의 `valid_without_judgement`, `pending` |
+| 판정이 빠진 유효 노출 | 릴레이가 밀린 노출을 다 넘긴 뒤 0건. 유효 노출 수와 판정 수가 같으면 0건이다 | `fault.txt` 의 `valid`, `judged`, `pending` |
 | 판정이 둘인 유효 노출 | 0건. `deduction_result` 의 `serve_id` 유일 키가 막아 세지 않는다 | 스키마 |
 | 캐시 우회 | F2 에서 `use` 마다 오른다. 피드의 5xx 는 장애 앞 수준이다 | `adserving_cache_bypass_total` |
 

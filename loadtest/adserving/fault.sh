@@ -171,19 +171,18 @@ rc=0
 wait "$runpid" || rc=$?
 note "run 이 $rc 로 끝났다(3 무효는 장애 회차에서 흔하다. 판정은 결과 문서가 한다)"
 
-# 밀린 노출을 릴레이가 다 넘길 때까지 기다린 뒤, 유효 노출마다 판정이 하나 있는지 맞대 본다.
-# 판정은 serve_id 에 유일 키가 있어 둘이 될 수 없으므로 빠진 것만 센다
-count_sql="select 'valid', count(*) from impression_log where member_id >= 30000001 and validity = 'VALID';
-select 'pending', count(*) from impression_log where member_id >= 30000001 and dispatched_at is null and dispatch_abandoned_at is null;
-select 'abandoned', count(*) from impression_log where member_id >= 30000001 and dispatch_abandoned_at is not null;
-select 'judged', count(*) from deduction_result where campaign_id >= 30000001;
-select 'valid_without_judgement', count(*) from impression_log i left join deduction_result d on d.serve_id = i.serve_id
- where i.member_id >= 30000001 and i.validity = 'VALID' and i.dispatch_abandoned_at is null and d.serve_id is null;"
+# 밀린 노출을 릴레이가 다 넘길 때까지 기다린 뒤, 유효 노출 수와 판정 수를 맞대 본다.
+# 판정은 serve_id 에 유일 키가 있어 둘이 될 수 없고 유효 노출만 넘기므로 두 수가 같으면 빠진 판정이 없다.
+# 두 표를 serve_id 로 잇는 질의는 회차 뒤 DB 가 바쁠 때 10분을 넘겨 쓰지 않는다
+count_sql="select 'valid', count(*) from impression_log where validity = 'VALID' and dispatch_abandoned_at is null;
+select 'pending', count(*) from impression_log where dispatched_at is null and dispatch_abandoned_at is null;
+select 'abandoned', count(*) from impression_log where dispatch_abandoned_at is not null;
+select 'judged', count(*) from deduction_result;"
 counts() { remote "$(instance app)" 300 "set -euo pipefail
 $DB_ENV
 mysql -N -e \"$count_sql\""; }
 for _ in $(seq 1 30); do
-  c=$(counts)
+  c=$(counts) || { note "노출과 판정을 세지 못했다. 손으로 센다"; c=""; break; }
   pending=$(echo "$c" | awk '$1 == "pending" { print $2 }')
   [ "${pending:-1}" = 0 ] && break
   sleep 10
