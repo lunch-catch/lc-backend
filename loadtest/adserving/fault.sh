@@ -66,7 +66,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# API 서버를 3대로 묶고 그동안 헬스체크 교체를 멈춘다. F3, F4 가 내린 서버를 오토스케일링이 바꾸면 장애가 아니라 교체를 재게 된다
+# API 서버를 3대로 묶고 그동안 헬스체크 교체를 멈춘다. F3, F4 가 내린 서버를 오토스케일링이 바꾸면 장애가 아니라 교체를 재게 된다.
+# APP_PIN 을 주지 않으면 reset 과 run 이 교체를 다시 켜고 운영 대수로 되돌려, 장애를 일으킨 서버를 그룹이 바꿔 버린다
+export APP_PIN=3
 asg="$PROJECT-app"
 aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$asg" --min-size 3 --max-size 3 --desired-capacity 3
 # shellcheck disable=SC2086
