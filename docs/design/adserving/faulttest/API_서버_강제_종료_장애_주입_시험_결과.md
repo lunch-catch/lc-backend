@@ -92,7 +92,7 @@
 
 같은 날 09:35 에 돈 1차 회차는 결과로 쓰지 않는다. 캡처는 [`captures/fault-F3-1차/`](captures/fault-F3-1차/)에 있다. 시작 때 EBS 대역폭 잔고가 31.0% 였다([`run.out`](captures/fault-F3-1차/run.out)).
 
-- 호스트에서 자바에 `kill -9` 를 보내는 것이 막혀(Permission denied) `docker kill -s KILL` 로 죽였다. Docker 는 이것을 사람이 멈춘 것으로 보아 재시작 정책으로 다시 띄우지 않았고, 약 1분 뒤 손으로 띄웠다. 막힌 까닭은 SSM 에이전트가 AppArmor 에 묶여 `docker-default` 로 묶인 컨테이너에 신호를 보내지 못한 것이다. `systemd-run` 을 거쳐 보내게 고쳤다.
+- 호스트에서 자바에 `kill -9` 를 보내는 것이 막혀(Permission denied) `docker kill -s KILL` 로 죽였다([그때의 `fault.sh`](https://github.com/lunch-catch/lc-backend/commit/c9b70ebe3d18c98d673c1b98ad4e2b69afebeca0)). Docker 는 이것을 사람이 멈춘 것으로 보아 재시작 정책으로 다시 띄우지 않았고, 약 1분 뒤 손으로 띄웠다([`fault.txt`](captures/fault-F3-1차/fault.txt) 의 09:43:26 강제 종료, 09:44:32 손으로 띄움). 막힌 까닭은 SSM 에이전트가 AppArmor 에 묶여 `docker-default` 로 묶인 컨테이너에 신호를 보내지 못한 것이다. `systemd-run` 을 거쳐 보내게 고쳤다([고친 커밋](https://github.com/lunch-catch/lc-backend/commit/56003b1d5bd9d642e80fb81a361d9934613a769e)).
 - `fault.sh` 가 헬스체크 교체를 멈춘 뒤 부른 `reset` 이 교체를 다시 켜, 오토스케일링 그룹이 죽인 서버를 09:44:07 에 종료하고 새 서버로 바꿨다. F4 와 같이 고쳤다.
 - 그 회차에서 노출 220,271건 중 104,842건(47.6%)과 서빙 로그 19,698건(8.9%)을 잃었다. 피드 500 이 7,664건, 502 가 노출 1,851건, 피드 323건이다. 판정이 빠진 유효 노출은 0건이다(유효 176,245 = 판정 176,245, 손으로 셌다).
 - 경고 로그는 `ADSERVING_IMPRESSION_WRITE_FAILED` 130건, `ADSERVING_FEED_SERVE_LOG_WRITE_FAILED` 47건, `ADSERVING_FEED_VISIT_WRITE_FAILED` 44건, `ADSERVING_CANDIDATE_CACHE_RELOAD_FAILED` 9건, `ADSERVING_IMPRESSION_BACKLOG_COUNT_FAILED` 8건, `ADSERVING_IMPRESSION_DISPATCH_FAILED` 8건, 지표 수집 실패 74칸이다.
