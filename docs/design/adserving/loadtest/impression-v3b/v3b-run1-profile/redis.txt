@@ -1,0 +1,34 @@
+구간    2026-12-07 03:43:28 ~ 2026-12-07 03:53:29 (KST)
+서버 처리 시간은 Redis 가 명령을 실행한 시간이다. 앱이 보내고 받기까지 기다린 시간은 들지 않는다
+
+명령                         호출 수   서버 평균(ms)    서버 p99(ms)
+get                           476979           0.001               -
+hincrby                       469346           0.002               -
+evalsha                       335344           0.019               -
+set                           320146           0.003               -
+pexpire                       201011           0.002               -
+hmget                         169521           0.026               -
+sadd                          168605           0.001               -
+exists                        150604           0.000               -
+client|setinfo                 34933           0.001               -
+smembers                       33968           0.003               -
+hello                          17468           0.012               -
+zadd                           17130           0.009               -
+zcard                          17130           0.001               -
+zremrangebyscore               17130           0.003               -
+hgetall                        17037           0.005               -
+ping                            1041           0.001               -
+info                             822           0.377               -
+script|load                      603           0.010               -
+replconf                         597           0.002               -
+del                              589           0.005               -
+config|get                        70           0.005               -
+auth                              41           0.010               -
+client|setname                    40           0.001               -
+latency|histogram                 40           0.039               -
+latency|latest                    40           0.002               -
+slowlog|get                       40           0.001               -
+slowlog|len                       40           0.001               -
+client|list                       19           0.012               -
+
+느린 명령(slowlog-log-slower-than 을 넘은 명령)  0 건

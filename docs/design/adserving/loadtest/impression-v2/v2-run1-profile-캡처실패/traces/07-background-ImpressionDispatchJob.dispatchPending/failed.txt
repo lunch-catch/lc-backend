@@ -1,0 +1,202 @@
+Image size (179222400 pixels) exceeds limit of 178956970 pixels, could be decompression bomb DOS attack.
+
+Skip to main content
+Explore
+Tempo
+Search...
+ctrl+k
+Explore
+Outline
+Go queryless
+Split
+Add
+2026-12-07 00:27:27 to 2026-12-07 00:37:27
+KST
+Run query
+Share
+Trace
+lunchcatch-batch: ImpressionDispatchJob.dispatchPending
+Feedback
+Share
+Trace ID
+7fb4a1be2e529264f708a0c5e9d01eee
+Start time
+2026-12-07 00:27:39.775
+(25 minutes ago)
+Duration
+6.34s
+Services
+1
+Overview
+0μs
+1.58s
+3.17s
+4.75s
+6.34s
+Filters
+Critical path
+Errors
+High latency
+2291 matches
+Show all spans
+Service & Operation
+0μs
+1.58s
+3.17s
+4.75s
+6.34s
+lunchcatch-batch ImpressionDispatchJob.dispatchPending (6.34s)
+6.34s
+-
+SELECT lunchcatch.impression_log (5.29ms)
+5.29ms
+PointAccountRepository.lockForShareByOwnerId (5.12ms)
+5.12ms
+SELECT point_account (4.87ms)
+4.87ms
+-
+SELECT lunchcatch.point_account (4.47ms)
+4.47ms
+DeductionResultRepository.insertIfAbsent (2.96ms)
+2.96ms
+DeductionResultRepository.insertIfAbsent (2.8ms)
+2.8ms
+INSERT deduction_result (2.53ms)
+2.53ms
+-
+INSERT lunchcatch.deduction_result (2.25ms)
+2.25ms
+PointLedgerRepository.insertDeductIfAbsent (4.1ms)
+4.1ms
+PointLedgerRepository.insertDeductIfAbsent (3.97ms)
+3.97ms
+INSERT point_ledger (3.74ms)
+3.74ms
+-
+INSERT lunchcatch.point_ledger (3.46ms)
+3.46ms
+PointAccountRepository.lockForShareByOwnerId (2.03ms)
+2.03ms
+SELECT point_account (1.84ms)
+1.84ms
+-
+SELECT lunchcatch.point_account (1.54ms)
+1.54ms
+DeductionResultRepository.insertIfAbsent (2.65ms)
+2.65ms
+DeductionResultRepository.insertIfAbsent (2.46ms)
+2.46ms
+INSERT deduction_result (2.21ms)
+2.21ms
+-
+INSERT lunchcatch.deduction_result (1.87ms)
+1.87ms
+PointLedgerRepository.insertDeductIfAbsent (2.23ms)
+2.23ms
+PointLedgerRepository.insertDeductIfAbsent (2.1ms)
+2.1ms
+INSERT point_ledger (1.92ms)
+1.92ms
+-
+INSERT lunchcatch.point_ledger (1.67ms)
+1.67ms
+-
+Transaction.commit (19.92ms)
+19.92ms
+PointAccountRepository.lockForShareByOwnerId (2.19ms)
+2.19ms
+SELECT point_account (1.96ms)
+1.96ms
+-
+SELECT lunchcatch.point_account (1.59ms)
+1.59ms
+DeductionResultRepository.insertIfAbsent (3.09ms)
+3.09ms
+DeductionResultRepository.insertIfAbsent (2.88ms)
+2.88ms
+INSERT deduction_result (2.6ms)
+2.6ms
+-
+INSERT lunchcatch.deduction_result (2.23ms)
+2.23ms
+PointLedgerRepository.insertDeductIfAbsent (3.16ms)
+3.16ms
+PointLedgerRepository.insertDeductIfAbsent (2.99ms)
+2.99ms
+INSERT point_ledger (2.76ms)
+2.76ms
+-
+INSERT lunchcatch.point_ledger (2.41ms)
+2.41ms
+PointAccountRepository.lockForShareByOwnerId (2.7ms)
+2.7ms
+SELECT point_account (2.48ms)
+2.48ms
+-
+SELECT lunchcatch.point_account (1.61ms)
+1.61ms
+DeductionResultRepository.insertIfAbsent (2.37ms)
+2.37ms
+DeductionResultRepository.insertIfAbsent (2.21ms)
+2.21ms
+INSERT deduction_result (1.95ms)
+1.95ms
+-
+INSERT lunchcatch.deduction_result (1.63ms)
+1.63ms
+PointLedgerRepository.insertDeductIfAbsent (2.32ms)
+2.32ms
+PointLedgerRepository.insertDeductIfAbsent (2.16ms)
+2.16ms
+INSERT point_ledger (1.95ms)
+1.95ms
+-
+INSERT lunchcatch.point_ledger (1.65ms)
+1.65ms
+PointAccountRepository.lockForShareByOwnerId (1.96ms)
+1.96ms
+SELECT point_account (1.8ms)
+1.8ms
+-
+SELECT lunchcatch.point_account (1.52ms)
+1.52ms
+DeductionResultRepository.insertIfAbsent (2.72ms)
+2.72ms
+DeductionResultRepository.insertIfAbsent (2.44ms)
+2.44ms
+INSERT deduction_result (2.15ms)
+2.15ms
+-
+INSERT lunchcatch.deduction_result (1.71ms)
+1.71ms
+PointLedgerRepository.insertDeductIfAbsent (2.5ms)
+2.5ms
+PointLedgerRepository.insertDeductIfAbsent (2.34ms)
+2.34ms
+INSERT point_ledger (2.09ms)
+2.09ms
+-
+INSERT lunchcatch.point_ledger (1.69ms)
+1.69ms
+PointAccountRepository.lockForShareByOwnerId (1.93ms)
+1.93ms
+SELECT point_account (1.77ms)
+1.77ms
+-
+SELECT lunchcatch.point_account (1.51ms)
+1.51ms
+DeductionResultRepository.insertIfAbsent (2.57ms)
+2.57ms
+DeductionResultRepository.insertIfAbsent (2.41ms)
+2.41ms
+INSERT deduction_result (2.21ms)
+2.21ms
+-
+INSERT lunchcatch.deduction_result (1.96ms)
+1.96ms
+PointLedgerRepository.insertDeductIfAbsent (2.2ms)
+2.2ms
+PointLedgerRepository.insertDeductIfAbsent (2.07ms)
+2.07ms
+INSERT point_ledger (1.89ms)
+1.89ms

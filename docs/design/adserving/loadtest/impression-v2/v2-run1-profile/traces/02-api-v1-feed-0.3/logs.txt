@@ -1,0 +1,3 @@
+트레이스 34ac2328d8b1487cfebe264604f13fce 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "34ac2328d8b1487cfebe264604f13fce"
+
+{"@timestamp":"2026-12-07T01:22:48.359691891+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=12803","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-17","level":"INFO","level_value":20000,"trace_id":"34ac2328d8b1487cfebe264604f13fce","method":"GET","uri":"/v1/feed","clientIp":"3.35.55.46","service":"launchcatch","version":"d2d12a8484f71b34a7a3918c8817ae1f37007a5d"}

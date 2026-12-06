@@ -1,0 +1,3 @@
+트레이스 0515045f948873fff729b610b77bc20d 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "0515045f948873fff729b610b77bc20d"
+
+{"@timestamp":"2026-12-07T03:14:35.867717902+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=3043","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-106","level":"INFO","level_value":20000,"trace_id":"0515045f948873fff729b610b77bc20d","method":"POST","uri":"/v1/impressions","clientIp":"3.35.55.46","service":"launchcatch","version":"c8e6b86a77f920d65803411302012062ff5d3262"}

@@ -1,0 +1,13 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	58.4	14260.3	9af445ecec399a6a0afc6d27c065b8f5
+2	traces/02-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	58.4	12804.1	34ac2328d8b1487cfebe264604f13fce
+3	traces/03-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	58.4	11458.8	21f60d05bfa4f689f7285b82ff84eb89
+4	traces/04-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	57.7	4373.8	1181fd939398d367f4ed6d4289f25dc8
+5	traces/05-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	57.7	3474.6	23e20f31ee41a95e0905458ffd288202
+6	traces/06-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	57.7	3431.6	3266aee16515040a050245cf1f85f559
+7	traces/07-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	457	7.4	d036340f601511a5ff440962d9d63a90
+8	traces/08-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	457	2.2	788bc1186984b71f0114cd7ee6e58f45
+9	traces/09-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	457	2.0	c5bf9c170f08b931f7ff4f6cc3e5f10c
+10	traces/10-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	10.9	283.7	3484333bb00b78caf8591835f60b0bcd
+11	traces/11-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	10.9	231.6	2a2a3e7ed2f8702cf914353f83b1ec3d
+12	traces/12-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	10.9	223.1	021b0b93f2337e4cfe7b94c0275fcea7

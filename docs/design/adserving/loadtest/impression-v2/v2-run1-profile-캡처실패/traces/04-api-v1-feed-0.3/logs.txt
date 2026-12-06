@@ -1,0 +1,3 @@
+트레이스 763cde522aa792990510baf0d0d20063 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "763cde522aa792990510baf0d0d20063"
+
+{"@timestamp":"2026-12-07T00:28:29.880747802+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=11249","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-133","level":"INFO","level_value":20000,"trace_id":"763cde522aa792990510baf0d0d20063","method":"GET","uri":"/v1/feed","clientIp":"3.35.55.46","service":"launchcatch","version":"d2d12a8484f71b34a7a3918c8817ae1f37007a5d"}
