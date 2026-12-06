@@ -1,0 +1,18 @@
+2026-12-06T08:45:08+09:00 API 서버 3대: i-0fa2fd8ad9bd2d3e9	i-050263a442330fb1c	i-06de7c24fe0b895dd
+2026-12-06T08:50:00+09:00 k6 시작. 장애는 08:58:00 에 일으킨다
+2026-12-06T08:58:02+09:00 F4 i-0fa2fd8ad9bd2d3e9 정상 종료 시작
+2026-12-06T08:58:50+09:00 F4 i-0fa2fd8ad9bd2d3e9 정상 종료 끝
+2026-12-06T09:00:58+09:00 F4 i-0fa2fd8ad9bd2d3e9 다시 띄움
+2026-12-06T09:11:12+09:00 run 이 0 로 끝났다(3 무효는 장애 회차에서 흔하다. 판정은 결과 문서가 한다)
+2026-12-06T09:11:50+09:00 회차 뒤 노출과 판정
+valid	247526
+pending	0
+abandoned	0
+judged	247526
+valid_without_judgement	0
+serve_log	375250
+impression	VALID	247526
+deduction	BILLED	247526
+ledger	CHARGE	1000
+ledger	RESERVE	1000
+

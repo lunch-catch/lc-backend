@@ -1,0 +1,111 @@
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 31.0%
+scenario 939bf3e
+window 1796517326484 1796518229805
+hold 1796517626596 1796518226596
+    http_req_duration{api:feed,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=3.02s
+    http_req_duration{api:feed,phase:hold,expected_response:true}
+    ✗ 'p(99)<300' p(99)=553.41ms
+    http_req_duration{api:impression,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=53.34ms
+    http_req_duration{api:impression,phase:hold,expected_response:true}
+    ✓ 'p(99)<500' p(99)=128.14ms
+    http_req_failed{api:feed,phase:hold}
+    ✗ 'rate<0.001' rate=26.62%
+    http_req_failed{api:impression,phase:hold}
+    ✗ 'rate<0.001' rate=0.84%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=218279
+    ✗ feed 200
+      ↳  78% — ✓ 29885 / ✗ 7989
+    ✗ impression 202
+      ↳  99% — ✓ 296999 / ✗ 1851
+    impression_results........................................: 296999 328.903996/s
+    http_req_duration.........................................: avg=117.39ms p(50)=8.66ms   p(95)=118.39ms p(99)=3s       max=44.61s  
+    http_req_failed...........................................: 2.92%  9840 out of 336724
+    http_reqs.................................................: 336724 372.896437/s
+    iterations................................................: 37874  41.942599/s
+    vus_max...................................................: 200    min=200            max=200
+time="2026-12-06T00:50:29Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}, http_req_failed{api:feed,phase:hold}, http_req_failed{api:impression,phase:hold}' have been crossed"
+errors
+time="2026-12-06T00:50:29Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}, http_req_failed{api:feed,phase:hold}, http_req_failed{api:impression,phase:hold}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 74
+수집 BATCH_SCRAPE_MISSED 0
+WARN: fault-F3 의 구간에 지표 수집이 빠진 칸이 있다. 이 회차의 수치는 다른 회차와 견주지 않고, 원인을 본 뒤 다시 돈다
+warnings
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED 130
+ERROR ADSERVING_FEED_SERVE_LOG_WRITE_FAILED 47
+ERROR ADSERVING_FEED_VISIT_WRITE_FAILED 44
+WARN ADSERVING_CANDIDATE_CACHE_RELOAD_FAILED 9
+WARN ADSERVING_IMPRESSION_BACKLOG_COUNT_FAILED 8
+WARN ADSERVING_IMPRESSION_DISPATCH_FAILED 8
+committed 61e1c9d7 docs/design/adserving/faulttest/API_서버_강제_종료_장애_주입_시험_결과.md
+scale 2026-12-06T00:44:07.197000+00:00	Terminating EC2 instance: i-0eddb62c65e420611
+scale 2026-12-06T00:44:08.760000+00:00	Launching a new EC2 instance: i-0927e994e7881f017
+metrics fault-F3 hold 1796517626596 1796518226596
+hikari_pending_max [({}, 181.0)]
+hikari_active_max [({}, 20.0)]
+hikari_timeout_inc [({}, 7457.325)]
+hikari_acquire_avg_ms [({}, 599.464)]
+hikari_usage_avg_ms [({}, 195.974)]
+mysql_commit_per_s [({}, 42.068)]
+mysql_insert_per_s [({}, 5.404)]
+mysql_threads_running_max [({}, 25.0)]
+app_cpu_avg [({}, 0.308)]
+app_cpu_max [({}, 0.625)]
+loadgen_cpu_max_pct [({}, 9.348)]
+served_cards_inc [({}, 222205.254)]
+serve_log_failed_inc [({}, 19698.329)]
+serve_log_dropped_inc [({}, 0.0)]
+impression_dispatch_backlog_max [({}, 142500.0)]
+impression_queue_max [({}, 30000.0)]
+impression_dropped_inc [({}, 102791.675)]
+impression_write_failed_inc [({}, 118.708)]
+impression_write_lost_inc [({}, 2050.57)]
+relay_deduct_avg_s [({}, 10.272)]
+relay_deduct_rows_per_s [({}, 37.607)]
+
+rds_CPUUtilization rds_CPUCreditBalance valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 8.080639786737754	10.526315789473685	10.106382978723405	9.58812739703185	8.41683366733467	9.483333333333333	8.96965655218406	9.05	5.966666666666667	1.3335555925987665
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 18.64211195	18.6276218
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 3.8160306615564075	4.551517172390797	4.384064010668444	3.7	3.2338723120520085	3.9839973328888147	3.2	3.4	2.3333333333333335	0.7667944657442907
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 24.495399833333334	24.961927833333334
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot fault-F3 1796517326484 ~ 1796518226596
+[09:51:21] 1. 터널 13000 -> i-034f9ff6576ac7b7e:3000
+[09:51:23]    열렸다
+[09:51:24] 2. 대시보드 1796517326484 ~ 1796518226596 (12 장, 로컬 브라우저)
+[09:51:48]    lc-overview  1600x1546  565579 바이트  22s
+[09:51:52]    lc-sli  1600x1660  143807 바이트  4s
+[09:51:56]    lc-api  1600x2040  201422 바이트  4s
+[09:52:00]    lc-background  1600x3180  400417 바이트  4s
+[09:52:06]    lc-adserving  1600x2838  383084 바이트  5s
+[09:52:10]    lc-app-jvm  1600x2344  460448 바이트  4s
+[09:52:14]    lc-rdb  1600x1090  143588 바이트  4s
+[09:52:17]    lc-in-memory-db  1600x1052  148517 바이트  4s
+[09:52:21]    lc-external  1600x1432  105106 바이트  4s
+[09:52:25]    lc-hosts  1600x1394  246048 바이트  4s
+[09:52:29]    lc-monitoring  1600x976  246359 바이트  4s
+[09:52:33]    lc-loadtest  1600x1052  145834 바이트  4s
+[09:52:33] 2-1. 트레이스 (0 개를 받았고, 0 이면 기준을 넘은 줄마다 3 개를 고른다)
+traces.txt  12 개
+traces/01-api-v1-feed-0.3  231d790ba33f4a5df981216539732cda  로그 8 줄
+traces/02-api-v1-feed-0.3  429f21ca13703d0cf6d82729bd83ed74  로그 1 줄
+traces/03-api-v1-feed-0.3  25b2a77d5feb965206d8ebf074a92487  로그 4 줄
+traces/04-background-ImpressionDispatchJob.dispatchPending  de66def7adfde119feec0aefef84451a  로그 0 줄
+traces/05-background-ImpressionDispatchJob.dispatchPending  55cc0c6d3e02577ffc096d930a9bd3aa  로그 0 줄
+traces/06-background-ImpressionDispatchJob.dispatchPending  c37976c9b122817b0136c6661e6563c2  로그 0 줄
+traces/07-background-impression-writer  9b3b9af5740338b3fe16a99f15640d5d  로그 0 줄
+traces/08-background-impression-writer  2b2c302b421d6dc00946a0100202ec09  로그 0 줄
+traces/09-background-impression-writer  739c65b73b4c9409fa27ae3b639c91e8  로그 0 줄
+traces/10-background-serve-log-writer  7a4b56f2f03bb22d0308ffef55645302  로그 0 줄
+traces/11-background-serve-log-writer  0a5c9ff2ea86651ffb1b250abdd96ad7  로그 0 줄
+traces/12-background-serve-log-writer  02effa85a3d27991fc464bf445e9d87e  로그 0 줄
+[09:55:08] 3. /Users/junseopark/Documents/dev/backend/ureca/final/backend-1567/docs/design/adserving/faulttest/captures/fault-F3
+[09:55:08]    성공 13 / 실패 0
+WARN: docs/design/adserving/faulttest/API_서버_강제_종료_장애_주입_시험_결과.md 에 제목에 '회차별 결과' 가 든 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+valid fault-F3

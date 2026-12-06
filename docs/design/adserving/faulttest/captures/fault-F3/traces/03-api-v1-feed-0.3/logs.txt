@@ -1,0 +1,3 @@
+트레이스 c22d128bb434c2f203d01730cd6ede1d 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "c22d128bb434c2f203d01730cd6ede1d"
+
+{"@timestamp":"2026-12-06T13:24:41.83753378+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=1418","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-35","level":"INFO","level_value":20000,"trace_id":"c22d128bb434c2f203d01730cd6ede1d","method":"GET","uri":"/v1/feed","clientIp":"13.125.121.108","service":"lunchcatch","version":"939bf3e35e0e6c3c53d1cc4433b44e0ef8ba2837"}
