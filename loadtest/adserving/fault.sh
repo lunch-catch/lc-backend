@@ -98,6 +98,14 @@ while :; do
 done
 note "API 서버 3대: $(instances app)"
 
+# F1 은 RDS 오류 로그를 CloudWatch Logs 로 내보낸다. 페일오버 뒤에는 API 로 새 주 DB 의 로그만 받을 수 있어 멈춘 주 DB 의 로그가 남지 않는다
+if [ "$scenario" = F1 ]; then
+  db=$(aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier, \`$PROJECT\`)].DBInstanceIdentifier | [0]" --output text)
+  aws rds modify-db-instance --db-instance-identifier "$db" --apply-immediately \
+    --cloudwatch-logs-export-configuration '{"EnableLogTypes":["error"]}' > /dev/null 2>&1 || note "F1 오류 로그 내보내기가 이미 켜져 있거나 켜지 못했다"
+  aws rds wait db-instance-available --db-instance-identifier "$db"
+fi
+
 "$HERE/run.sh" reset 120000
 "$HERE/run.sh" prepare
 
@@ -137,7 +145,6 @@ case "$scenario" in
     note "F0 장애를 일으키지 않는다(기준 회차)"
     ;;
   F1)
-    db=$(aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier, \`$PROJECT\`)].DBInstanceIdentifier | [0]" --output text)
     note "F1 페일오버 시작 $db"
     asked=$(date -u +%Y-%m-%dT%H:%M:%S)
     aws rds reboot-db-instance --db-instance-identifier "$db" --force-failover > /dev/null
@@ -146,9 +153,10 @@ case "$scenario" in
       started=$(aws rds describe-events --source-identifier "$db" --source-type db-instance --start-time "$asked" \
         --query "Events[?contains(Message, 'failover started')].Date | [0]" --output text 2>/dev/null)
       [ -n "$started" ] && [ "$started" != None ] && break
+      started=""
       sleep 10
     done
-    note "F1 RDS 가 페일오버를 시작했다: ${started:-찾지 못함} (UTC)"
+    note "F1 RDS 가 페일오버를 시작했다: ${started:-20분 안에 찾지 못함} (UTC)"
     aws rds wait db-instance-available --db-instance-identifier "$db"
     note "F1 RDS 가 다시 available"
     ;;
@@ -215,6 +223,17 @@ echo "$c" | tee -a "$log"
 "$HERE/run.sh" rows | tee -a "$log"
 mkdir -p "$SNAPSHOT_OUT/$name"
 cp "$log" "$out/run.out" "$SNAPSHOT_OUT/$name/"
+
+# F1 은 요청한 때부터의 RDS 이벤트와 오류 로그를 남긴다. 페일오버가 왜 늦게 시작했는지 가르는 근거다
+if [ "$scenario" = F1 ]; then
+  aws rds describe-events --source-identifier "$db" --source-type db-instance --start-time "$asked" \
+    --query 'Events[].[Date,Message]' --output text > "$SNAPSHOT_OUT/$name/rds-events.txt" || note "F1 RDS 이벤트를 받지 못했다"
+  aws logs filter-log-events --log-group-name "/aws/rds/instance/$db/error" \
+    --start-time "$(( $(date -u -j -f %Y-%m-%dT%H:%M:%S "$asked" +%s) * 1000 - 600000 ))" \
+    --query 'events[].[logStreamName,message]' --output text > "$SNAPSHOT_OUT/$name/rds-error.log" \
+    || note "F1 오류 로그를 받지 못했다"
+  note "F1 RDS 이벤트 $(wc -l < "$SNAPSHOT_OUT/$name/rds-events.txt" | tr -d ' ')줄, 오류 로그 $(wc -l < "$SNAPSHOT_OUT/$name/rds-error.log" | tr -d ' ')줄을 남겼다"
+fi
 
 # 운영 값으로 되돌린다
 # shellcheck disable=SC2086
