@@ -1,0 +1,4 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	2.07	2310.3	f88398663ec6ecddfc0a9d9732cd473b
+2	traces/02-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	2.07	1512.2	66d537e2528dcd2e017bcc6dd251340d
+3	traces/03-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	2.07	1490.2	997e940652e54fed03462b5686eb0579
