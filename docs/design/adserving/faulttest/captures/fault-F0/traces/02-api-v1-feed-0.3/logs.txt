@@ -1,0 +1,3 @@
+트레이스 575d58af45bcb5bdfb15d0bd00cb6075 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "575d58af45bcb5bdfb15d0bd00cb6075"
+
+{"@timestamp":"2026-12-06T16:40:02.684884447+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=1197","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-19","level":"INFO","level_value":20000,"trace_id":"575d58af45bcb5bdfb15d0bd00cb6075","method":"GET","uri":"/v1/feed","clientIp":"43.203.250.71","service":"lunchcatch","version":"939bf3e35e0e6c3c53d1cc4433b44e0ef8ba2837"}

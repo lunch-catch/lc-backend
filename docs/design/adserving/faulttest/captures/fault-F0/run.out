@@ -1,0 +1,104 @@
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 99.0%
+scenario 939bf3e
+window 1796542131787 1796543032255
+hold 1796542431881 1796543031881
+    http_req_duration{api:feed,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:feed,phase:hold,expected_response:true}
+    ✗ 'p(99)<300' p(99)=333.16ms
+    http_req_duration{api:impression,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:impression,phase:hold,expected_response:true}
+    ✓ 'p(99)<500' p(99)=35.66ms
+    http_req_failed{api:feed,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    http_req_failed{api:impression,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=300000
+    ✓ feed 200
+    ✓ impression 202
+    impression_results........................................: 378740 420.770743/s
+    http_req_duration.........................................: avg=11.33ms  p(50)=6.05ms  p(95)=37.88ms  p(99)=93.87ms  max=2.41s
+    http_req_failed...........................................: 0.00%  0 out of 416614
+    http_reqs.................................................: 416614 462.847818/s
+    iterations................................................: 37874  42.077074/s
+    vus_max...................................................: 200    min=200         max=200
+time="2026-12-06T07:43:52Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+errors
+time="2026-12-06T07:43:52Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 0
+수집 BATCH_SCRAPE_MISSED 0
+warnings
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED 5
+WARN: docs/design/adserving/faulttest/adserving_장애_주입_시험.md 에 제목이 '경고 로그' 인 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+scale (활동 없음)
+metrics fault-F0 hold 1796542431881 1796543031881
+hikari_pending_max [({}, 3.0)]
+hikari_active_max [({}, 20.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 0.963)]
+hikari_usage_avg_ms [({}, 61.825)]
+mysql_commit_per_s [({}, 58.938)]
+mysql_insert_per_s [({}, 60.791)]
+mysql_threads_running_max [({}, 15.0)]
+app_cpu_avg [({}, 0.342)]
+app_cpu_max [({}, 0.53)]
+loadgen_cpu_max_pct [({}, 8.136)]
+served_cards_inc [({}, 300030.769)]
+serve_log_failed_inc [({}, 0.0)]
+serve_log_dropped_inc [({}, 0.0)]
+impression_dispatch_backlog_max [({}, 69863.0)]
+impression_queue_max [({}, 8752.0)]
+impression_dropped_inc [({}, 0.0)]
+impression_write_failed_inc [({}, 4.071)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 0.602)]
+relay_deduct_rows_per_s [({}, 367.186)]
+
+rds_CPUUtilization 29.18158354841395	36.50846609391943	40.86782710085784	43.04177436838155	41.15833333333334	46.875	39.79751556932094	44.96546892202983	40.34166666666666	42.44166666666667
+rds_CPUCreditBalance 0.0	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 8.62986365147988	11.89324437030859	11.415220293724966	11.555703137971111	11.577714572528023	11.992005329780147	11.660013306719893	10.462609849112917	11.146443514644352	10.951345928774453
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 3.3669872333333335	3.1485551666666667
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 3.1828028661889687	4.352901934623082	4.6415592996366035	4.300352763312615	4.289052069425901	4.7444647910770765	4.236864053377815	3.8346115371790597	3.817939313104368	3.9627039627039626
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 4.187832066666667	4.58470025
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot fault-F0 1796542131787 ~ 1796543031881
+[16:44:43] 1. 터널 13000 -> i-0306e70ef3ca87e3b:3000
+[16:44:45]    열렸다
+[16:44:46] 2. 대시보드 1796542131787 ~ 1796543031881 (12 장, 로컬 브라우저)
+[16:45:09]    lc-overview  1600x1546  541548 바이트  21s
+[16:45:13]    lc-sli  1600x1660  129539 바이트  4s
+[16:45:17]    lc-api  1600x2040  191379 바이트  4s
+[16:45:21]    lc-background  1600x3180  282923 바이트  4s
+[16:45:25]    lc-adserving  1600x2838  296408 바이트  4s
+[16:45:29]    lc-app-jvm  1600x2344  435351 바이트  4s
+[16:45:32]    lc-rdb  1600x1090  137127 바이트  4s
+[16:45:36]    lc-in-memory-db  1600x1052  147525 바이트  4s
+[16:45:40]    lc-external  1600x1432  101339 바이트  4s
+[16:45:44]    lc-hosts  1600x1394  229377 바이트  4s
+[16:45:48]    lc-monitoring  1600x976  218541 바이트  4s
+[16:45:51]    lc-loadtest  1600x1052  131723 바이트  4s
+[16:45:52] 2-1. 트레이스 (0 개를 받았고, 0 이면 기준을 넘은 줄마다 3 개를 고른다)
+traces.txt  12 개
+traces/01-api-v1-feed-0.3  304c960801e56306065170f869a1b6fa  로그 1 줄
+traces/02-api-v1-feed-0.3  575d58af45bcb5bdfb15d0bd00cb6075  로그 1 줄
+traces/03-api-v1-feed-0.3  34bbed7670789b39087ff3ec42f79fce  로그 1 줄
+traces/04-background-ImpressionDispatchJob.dispatchPending  5df75b8f5ea6ad45ff73d7bc8846fcf6  로그 0 줄
+traces/05-background-ImpressionDispatchJob.dispatchPending  c82250767429910501a9158df85b732e  로그 0 줄
+traces/06-background-ImpressionDispatchJob.dispatchPending  be98a65a37b59583ffbdb4b70225191a  로그 0 줄
+traces/07-background-impression-writer  e5672a73b4557a75023a9b2ecf00e529  로그 0 줄
+traces/08-background-impression-writer  b7264218c83ddef30a2db1cb01d2f98d  로그 0 줄
+traces/09-background-impression-writer  40febda18c567bc2fb937cf0b1f1fe2f  로그 0 줄
+traces/10-background-serve-log-writer  2fe52e57245bdead0a1f68a5519fb1be  로그 0 줄
+traces/11-background-serve-log-writer  9feb4201db6d297109d19a89f6321987  로그 0 줄
+traces/12-background-serve-log-writer  44947b7759f35d69f962299543074531  로그 0 줄
+[16:48:21] 3. /Users/junseopark/Documents/dev/backend/ureca/final/backend-1567/docs/design/adserving/faulttest/captures/fault-F0
+[16:48:21]    성공 13 / 실패 0
+WARN: docs/design/adserving/faulttest/adserving_장애_주입_시험.md 에 제목에 '회차별 결과' 가 든 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다
+valid fault-F0
