@@ -23,8 +23,6 @@
 
 | 회차 | 수준 | 이벤트 | 건수 |
 |---|---|---|---|
-| fault-F4 | ERROR | ADSERVING_IMPRESSION_WRITE_FAILED | 47 |
-| fault-F4 | ERROR | ADSERVING_FEED_SERVE_LOG_WRITE_FAILED | 4 |
-| fault-F4 | ERROR | ADSERVING_FEED_VISIT_WRITE_FAILED | 2 |
-| fault-F4 | 수집 | APP_SCRAPE_MISSED | 81 |
+| fault-F4 | ERROR | ADSERVING_IMPRESSION_WRITE_FAILED | 4 |
+| fault-F4 | 수집 | APP_SCRAPE_MISSED | 11 |
 | fault-F4 | 수집 | BATCH_SCRAPE_MISSED | 0 |
