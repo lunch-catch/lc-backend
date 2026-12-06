@@ -1,0 +1,106 @@
+precheck 실행 900초, 회원 30000001 부터 10000명, EBS 대역폭 잔고 97.0%
+scenario 939bf3e
+window 1796519431339 1796520331903
+hold 1796519731456 1796520331456
+    http_req_duration{api:feed,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:feed,phase:hold,expected_response:true}
+    ✗ 'p(99)<300' p(99)=627.62ms
+    http_req_duration{api:impression,phase:hold,expected_response:false}
+    ✓ 'p(99)>=0' p(99)=0s
+    http_req_duration{api:impression,phase:hold,expected_response:true}
+    ✓ 'p(99)<500' p(99)=106.28ms
+    http_req_failed{api:feed,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    http_req_failed{api:impression,phase:hold}
+    ✓ 'rate<0.001' rate=0.00%
+    impression_results{phase:hold}
+    ✓ 'count>=0' count=300000
+    ✓ feed 200
+    ✓ impression 202
+    impression_results........................................: 378740 420.747465/s
+    http_req_duration.........................................: avg=13.64ms  p(50)=4.87ms  p(95)=61.12ms  p(99)=108.64ms max=2.4s 
+    http_req_failed...........................................: 0.00%  0 out of 416614
+    http_reqs.................................................: 416614 462.822212/s
+    iterations................................................: 37874  42.074747/s
+    vus_max...................................................: 200    min=200         max=200
+time="2026-12-06T01:25:31Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+errors
+time="2026-12-06T01:25:31Z" level=error msg="thresholds on metrics 'http_req_duration{api:feed,phase:hold,expected_response:true}' have been crossed"
+
+scrape gaps
+수집 APP_SCRAPE_MISSED 0
+수집 BATCH_SCRAPE_MISSED 7
+WARN: fault-F5 의 구간에 지표 수집이 빠진 칸이 있다. 이 회차의 수치는 다른 회차와 견주지 않고, 원인을 본 뒤 다시 돈다
+warnings
+ERROR ADSERVING_IMPRESSION_WRITE_FAILED 25
+ERROR ADSERVING_FEED_VISIT_WRITE_FAILED 1
+committed dfa9f15c docs/design/adserving/faulttest/릴레이_배치_서버_종료_장애_주입_시험_결과.md
+scale (활동 없음)
+metrics fault-F5 hold 1796519731456 1796520331456
+hikari_pending_max [({}, 2.0)]
+hikari_active_max [({}, 19.0)]
+hikari_timeout_inc [({}, 0.0)]
+hikari_acquire_avg_ms [({}, 4.596)]
+hikari_usage_avg_ms [({}, 146.614)]
+mysql_commit_per_s [({}, 56.578)]
+mysql_insert_per_s [({}, 20.338)]
+mysql_threads_running_max [({}, 24.0)]
+app_cpu_avg [({}, 0.282)]
+app_cpu_max [({}, 0.405)]
+loadgen_cpu_max_pct [({}, 9.087)]
+served_cards_inc [({}, 299989.744)]
+serve_log_failed_inc [({}, 0.0)]
+serve_log_dropped_inc [({}, 0.0)]
+impression_dispatch_backlog_max [({}, 100319.0)]
+impression_queue_max [({}, 29528.0)]
+impression_dropped_inc [({}, 12636.183)]
+impression_write_failed_inc [({}, 25.229)]
+impression_write_lost_inc [({}, 0.0)]
+relay_deduct_avg_s [({}, 1.184)]
+relay_deduct_rows_per_s [({}, 246.603)]
+
+rds_CPUUtilization 35.051993790789666	45.574999999999996	42.266666666666666	38.126144117157594	31.739275580036722	35.489772160319305	40.108333333333334	40.42926340404209	42.253286736561826
+rds_CPUCreditBalance 0.0	0.0
+valkey_lunchcatch-lt-cache-001_EngineCPUUtilization 8.616362723774468	11.737245748582861	11.658074172625977	10.879359252461205	11.194527861194528	11.164805865689052	10.931780366056572	10.556205111073993	11.568594765794298	10.368394732455409
+valkey_lunchcatch-lt-cache-001_CPUCreditBalance 21.50349315	21.3276286
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_EngineCPUUtilization 4.25	5.650941823637273	5.350891815302551	4.717452908818136	4.866666666666666	4.8	4.433333333333334	4.36739456576096	4.981672775741419	4.518172724241413
+valkey_lunchcatch-lt-cache-002_CPUCreditBalance 28.6075447	28.96523225
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded 0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0	0.0
+snapshot fault-F5 1796519431339 ~ 1796520331456
+[10:26:21] 1. 터널 13000 -> i-034f9ff6576ac7b7e:3000
+[10:26:23]    열렸다
+[10:26:24] 2. 대시보드 1796519431339 ~ 1796520331456 (12 장, 로컬 브라우저)
+[10:26:47]    lc-overview  1600x1546  560483 바이트  21s
+[10:26:51]    lc-sli  1600x1660  138534 바이트  4s
+[10:26:55]    lc-api  1600x2040  193694 바이트  4s
+[10:26:59]    lc-background  1600x3180  301607 바이트  4s
+[10:27:03]    lc-adserving  1600x2838  374976 바이트  4s
+[10:27:07]    lc-app-jvm  1600x2344  437869 바이트  4s
+[10:27:11]    lc-rdb  1600x1090  131829 바이트  4s
+[10:27:15]    lc-in-memory-db  1600x1052  150584 바이트  4s
+[10:27:18]    lc-external  1600x1432  103742 바이트  4s
+[10:27:22]    lc-hosts  1600x1394  230540 바이트  4s
+[10:27:26]    lc-monitoring  1600x976  218262 바이트  4s
+[10:27:30]    lc-loadtest  1600x1052  135739 바이트  4s
+[10:27:30] 2-1. 트레이스 (0 개를 받았고, 0 이면 기준을 넘은 줄마다 3 개를 고른다)
+traces.txt  12 개
+traces/01-api-v1-feed-0.3  430e7b971755c0a5f6c862465f1ba2ed  로그 1 줄
+traces/02-api-v1-feed-0.3  186f284e09e16169f77373fc1136dc2e  로그 1 줄
+traces/03-api-v1-feed-0.3  b0688a036c46209a04644176da9e2b92  로그 1 줄
+traces/04-background-ImpressionDispatchJob.dispatchPending  74e3e7a4d40176a009ad5db438ff4e73  로그 0 줄
+traces/05-background-ImpressionDispatchJob.dispatchPending  4f296f0527893a2af5e81ac8cd943765  로그 0 줄
+traces/06-background-ImpressionDispatchJob.dispatchPending  b693555d1b23d32300881af68a5a9cd2  로그 0 줄
+traces/07-background-impression-writer  c0e16b7708442a3608adad8aa8b49596  로그 0 줄
+traces/08-background-impression-writer  bd69124a21326c52f6e5f0dbeb023600  로그 0 줄
+traces/09-background-impression-writer  d1ac611cf0b9afc50ae45a34e7d469ac  로그 0 줄
+traces/10-background-serve-log-writer  eb105ce3c2d478c501800e32bc665085  로그 0 줄
+traces/11-background-serve-log-writer  86ffe8700fa0eabafb974f62241cdf14  로그 0 줄
+traces/12-background-serve-log-writer  5a93f90251a9251c006bc6890dca4ca6  로그 0 줄
+[10:30:01] 3. /Users/junseopark/Documents/dev/backend/ureca/final/backend-1567/docs/design/adserving/faulttest/captures/fault-F5
+[10:30:01]    성공 13 / 실패 0
+INVALID fault-F5
+배치 서버의 프로세스가 회차 구간에 1 번 다시 떴다. 메모리 부족(dmesg 의 Out of memory)이나 기동 실패를 본다
