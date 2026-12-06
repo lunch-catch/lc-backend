@@ -1906,7 +1906,8 @@ def render(doc, version_dir):
     runs = []
     for p in sorted(glob.glob(os.path.join(version_dir, '*', 'result.json'))):
         r = json.load(open(p, encoding='utf-8'))
-        if r['name'].endswith('-profile'):
+        # 폴더 이름이 회차 이름과 다르면 결과에서 뺀 회차다(예: 환경이 깎은 회차를 v5-run1-스왑290MB 로 옮긴 것)
+        if r['name'].endswith('-profile') or os.path.basename(os.path.dirname(p)) != r['name']:
             continue
         r['dir'] = os.path.dirname(p)
         runs.append(r)
