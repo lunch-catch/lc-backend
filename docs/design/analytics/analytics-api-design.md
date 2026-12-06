@@ -50,7 +50,7 @@ A-04 카테고리·지역별 분해와 A-08 점주별 상위 소진도 구현하
 
 | API | analytics 저장 원천 | 배치 원천 |
 |---|---|---|
-| A-01 회원 지표 | `daily_member_analytics` | `MemberStatsQueryService`, `event_log` |
+| A-01 회원 지표 | `daily_member_analytics` | `MemberStatsQueryService`, `AdservingStatsQueryService`, `event_log` |
 | A-02 가게 지표 | `daily_store_analytics` | `StoreStatsQueryService`, `CampaignStatsQueryService` |
 | A-03 퍼널 | 전용 `daily_funnel_analytics` | `AdservingStatsQueryService`, `CouponStatsQueryService`, analytics의 `event_log` |
 | A-05 재집계 | 운영 실행 기록, `aggregation_pending_date` | `DailyAggregationRunner` |
@@ -80,7 +80,7 @@ A-04 카테고리·지역별 분해와 A-08 점주별 상위 소진도 구현하
 
 ### 회원 지표
 
-신규, 탈퇴, 누적, 정지 회원은 `MemberStatsQueryService`가 영업일 기준으로 계산한다. 활성 회원은 그날 `event_log`에 기록된 회원의 중복을 제거해 센다. 정지 회원은 집계할 때 `SUSPENDED` 상태이고 그날 말까지 정지된 회원이다.
+신규, 탈퇴, 누적, 정지 회원은 `MemberStatsQueryService`가 영업일 기준으로 계산한다. 활성 회원은 광고 서빙에서 그 영업일에 유효 노출을 받은 회원과 그날 `event_log`에 노출이 아닌 이벤트를 남긴 회원을 합쳐 중복을 제거해 센다(#1498). 정지 회원은 집계할 때 `SUSPENDED` 상태이고 그날 말까지 정지된 회원이다.
 
 ### 가게 지표
 
