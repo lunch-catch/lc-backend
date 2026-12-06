@@ -75,7 +75,7 @@
 - 릴레이가 넘긴 건수는 15:10 무렵부터 줄었고 MySQL 이 처리한 쿼리도 같은 때 반으로 줄었다. 느린 쿼리는 15:09 무렵부터 늘었다. 모두 15:12:01 요청 전이다([백그라운드 작업](captures/fault-F1/dashboards/2._서비스/3._백그라운드_작업.png), [RDB](captures/fault-F1/dashboards/5._의존_시스템/1._RDB.png)).
 - 노출 저장 대기열은 요청 3 ~ 6분 뒤 가득 찼고 버린 233,466건은 15:16 ~ 15:28 에 나왔다. DB 가 연결을 받지 못한 15:28 보다 앞이다([광고 서빙](captures/fault-F1/dashboards/3._도메인/1._광고_서빙.png)).
 - [기준 회차(F0)](adserving_장애_주입_시험.md#6-기준-회차-결과)도 장애 없이 초당 500건을 넘기다 16:40 에 릴레이가 초당 200건 남짓으로 줄었다. F0 의 대기열은 45% 를 넘지 않았다([F0 백그라운드 작업](captures/fault-F0/dashboards/2._서비스/3._백그라운드_작업.png)). 다만 F0 의 유지 구간은 10분이라 릴레이가 느려진 뒤 3분 51초만 보였다. F1 처럼 느려진 채로 20분을 버텼을 때 대기열이 찼을지는 F0 으로 알 수 없다.
-- 회차를 시작할 때 EBS 대역폭 잔고가 F0 은 99%, F1 은 65%, 1차 회차는 44% 였다([F0 `run.out`](captures/fault-F0/run.out), [F1 `run.out`](captures/fault-F1/run.out), [1차 `run.out`](captures/fault-F1-1차/run.out)). RDS CPU 크레딧 잔고는 F0 과 F1 모두 0 이었다.
+- 회차를 시작할 때 EBS 대역폭 잔고가 F0 은 99%, F1 은 65%, 1차 회차는 44% 였다([F0 `run.out`](captures/fault-F0/run.out), [F1 `run.out`](captures/fault-F1/run.out), [1차 `run.out`](captures/fault-F1-1차/run.out)). RDS CPU 크레딧 잔고는 F0 과 F1 모두 0 이었다. F1 의 회차 중 잔고는 15:10 50%, 15:15 38%, 15:20 18%, 15:25 10% 로 줄었고, 페일오버로 호스트가 바뀐 뒤 15:35 에 94% 였다([`rds-ebs.txt`](captures/fault-F1/rds-ebs.txt)). 0 에 닿지 않아 디스크 대역폭이 줄지는 않았다. F0 은 16:45 에 65% 였다([F0 `rds-ebs.txt`](captures/fault-F0/rds-ebs.txt)).
 - 그래서 이 유실이 페일오버 요청이 낸 것인지, 같은 환경에서 상한 부하를 오래 건 탓인지 가르지 못했다. 장애 요청 없이 유지 구간 24분, 같은 EBS 잔고로 F0 을 다시 돌리면 가를 수 있다.
 
 **DB 가 연결을 받지 못한 동안 피드가 실패했다.** 설계는 서버 메모리의 회원에게는 피드가 나간다고 적었다. 15:28 무렵부터 15:32 무렵까지 피드가 거의 모두 500 이었다([API](captures/fault-F1/dashboards/2._서비스/2._API.png)). 유지 구간의 DB 커넥션 획득 시간 초과 13,270건은 피드 500 13,229건과 거의 같다([`run.out`](captures/fault-F1/run.out) 의 `hikari_timeout_inc`). 회원 정보를 메모리에 둔 30초를 넘긴 장애라 설계의 범위 밖이다. 15:32:46 의 피드 500 3건은 회원 조회(`MemberRepository.findById`) 안의 `SELECT lunchcatch.member_profile` 에서 16.5초를 기다렸다([`traces/01`](captures/fault-F1/traces/01-api-v1-feed-0.3/)).
@@ -112,7 +112,7 @@
 ### 보지 못한 자료
 
 - 이 회차의 `rds-error.log` 가 폴더에 없다. 프롬프트 8단계가 읽으라는 F1 자료다.
-- 지금 결과 문서의 "DB 상태가 `rebooting` 이 됐지만 주 DB 는 요청을 계속 받았다" 와 "EBS 대역폭 잔고가 50% 에서 10% 로" 의 근거(RDS 상태, CloudWatch `EBSByteBalance%`)가 폴더에 없다. 원격 조회를 하지 않아 확인하지 못했다.
+- 지금 결과 문서의 "DB 상태가 `rebooting` 이 됐지만 주 DB 는 요청을 계속 받았다" 의 근거(RDS 상태)가 폴더에 없다. 원격 조회를 하지 않아 확인하지 못했다.
 - 장애 회차의 페일오버 앞뒤 AZ 를 적은 자료가 없다. 지금 결과 문서의 "같은 AZ 에서 다시 올렸다" 를 확인하지 못했다.
 - 유지 구간이 15:33:01 에 끝나 페일오버가 끝난 15:33:41 뒤의 대시보드와 트레이스가 없다.
 - `logs.png` 12장은 `logs.txt` 와 같은 내용이라 열지 않았다. 1차 회차의 대시보드와 트레이스 그림은 열지 않았다.
