@@ -945,6 +945,15 @@ for flag, pair in zip(pairs[::2], pairs[1::2]):
 print(json.dumps(cond, ensure_ascii=False))' \
         "${rate:-100}" "${hold:-5m}" "$DIAG_BASE" "${scenario:-feed_impression}" "$([ -n "$nopool" ] && echo off || echo on)" "${servers:-$APP_MIN-$APP_MAX}" ${cond_args[@]+"${cond_args[@]}"})
       export DIAG_BASELINE_DIR DIAG_FIXED DIAG_CONDITION
+      #
+      # 측정 뒤 환경을 다시 띄우면 서버가 develop 최신 이미지와 기본 설정으로 뜬다(member-env.sh up).
+      # 측정 때의 이미지와 설정이 남아 있다고 가정하지 않고 진단 앞에서도 switch 한다
+      #
+      if [ -n "${LOCAL:-}" ]; then
+        "$self" --local switch --tracing "$name" ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
+      else
+        "$self" switch "$sha" --tracing "$name" ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
+      fi
       fresh_run "$self" "$name-run1-profile"
       "$self" ${LOCAL:+--local} run "$name-run1-profile" "$DIAG_BASE" ${rate:-100} ${hold:-5m} ${scen_args[@]+"${scen_args[@]}"} --profile both || rc=$?
       [ "$rc" -eq 0 ] || { echo "STOP $name-run1-profile 가 $rc 로 끝났다(4 캡처 실패, 5 프로파일링 실패). 위 출력을 본다"; echo "next 다시 돌리려면: $again --from diag"; return "$rc"; }
