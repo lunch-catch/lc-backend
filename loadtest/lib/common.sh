@@ -605,7 +605,7 @@ python3 /tmp/lt-scrape-gaps.py http://localhost:9090 $start $end"
 
 #
 # 결과 문서에서 제목에 "경고 로그" 가 든 절의 표에 회차 줄을 적는다. 표가 없으면 절 끝에 만든다.
-# 같은 회차의 줄이 이미 있으면 지우고 다시 적는다. 절이 없으면 3 으로 끝난다.
+# 같은 회차의 줄이 이미 있으면 지우고 다시 적는다. 절이 없으면 3 으로 끝난다. 그때는 record_result 가 버전 절에 적는다.
 #
 IFS= read -r -d '' WRITE_WARNINGS_PY <<'PY' || true
 import sys
@@ -657,11 +657,13 @@ record_warnings() {
   printf '%s\n' "${rows:-없음}"
   # 지표 수집이 빠진 칸 수도 같은 표에 적는다(#1222)
   rows=$(printf '%s\n%s\n' "$rows" "$gaps")
+  # 결과 문서에 경고 로그 절이 없으면 record_result 가 이 줄을 회차 폴더의 warnings.txt 로 남기고 버전 절에 적는다
+  LAST_WARNINGS_NAME=$name LAST_WARNINGS=$rows
   ! copy_only || return 0
   printf '%s\n' "$rows" | python3 -c "$WRITE_WARNINGS_PY" "$ROOT/$RESULT_DOC" "$name" || rc=$?
   case "$rc" in
     0) ;;
-    3) echo "WARN: $RESULT_DOC 에 제목이 '경고 로그' 인 절이 없어 적지 않았다. 절의 머리말을 쓰고 다시 적는다" >&2; return 0 ;;
+    3) echo "warnings: $RESULT_DOC 에 경고 로그 절이 없어 회차별 결과의 버전 절에 적는다(유효한 회차만)"; return 0 ;;
     *) echo "WARN: $RESULT_DOC 에 적지 못했다" >&2; return 0 ;;
   esac
   if ! git -C "$ROOT" diff --cached --quiet; then
@@ -1975,6 +1977,20 @@ def render(doc, version_dir):
             verdict = '-' if rate is None or goal is None else ('**넘음**' if rate >= goal else '안 넘음')
             out.append('| %s | %s | %s | %s | %s | %s | %s |' % (target, name, fmt_n(None if recv is None else round(recv)), fmt_n(None if lost is None else round(lost)),
                        fmt_pct(rate), '-' if goal is None else fmt_pct(goal) + ' 미만', verdict))
+    # 경고 로그. record_warnings 가 회차 구간에서 센 도메인 접두사의 경고와 오류, 지표 수집이 빠진 칸이다(#1094, #1222). 회차 폴더의 warnings.txt 를 읽는다
+    warns = []
+    for r in runs:
+        try:
+            rows = [l.split() for l in open(os.path.join(r['dir'], 'warnings.txt'), encoding='utf-8') if len(l.split()) == 3]
+        except OSError:
+            continue
+        if not any(lv != '수집' for lv, _, _ in rows):
+            rows.insert(0, ['-', '없음', '0'])
+        warns += [(r['name'], lv, ev, n) for lv, ev, n in rows]
+    if warns:
+        out += ['', '#### 경고 로그(회차 구간)', '', '데우기를 포함한 회차 구간에서 도메인 접두사의 경고와 오류를 이벤트마다 센다. 수준 `수집` 은 API 서버와 배치 서버의 지표 수집이 빠진 칸 수다. 0 이 아니면 그 회차의 수치를 다른 회차와 견주지 않는다.',
+                '', '| 회차 | 수준 | 이벤트 | 건수 |', '|---|---|---|---|']
+        out += ['| %s | %s | %s | %s |' % w for w in warns]
     # 데우기 확인(#1457). 유지 구간의 첫 1분과 나머지의 k6 성공 요청 p99 다. 데우기가 모자라면 첫 1분이 크다. 판정에는 쓰지 않는다
     split = {}
     for r in runs:
@@ -2465,6 +2481,8 @@ record_result() {
     return 0
   fi
   rm -f "$core" "$k6" "$over"
+  # record_warnings 가 센 이 회차의 경고와 오류, 지표 수집이 빠진 칸이다. 버전 절의 경고 로그 표가 읽는다
+  [ "${LAST_WARNINGS_NAME:-}" != "$name" ] || printf '%s\n' "$LAST_WARNINGS" | awk 'NF == 3' > "$run_dir/warnings.txt"
   #
   # 유지 구간의 응답 상태 코드를 요청 이름마다 회차 폴더에 남긴다(#1463). 유지 구간에 보낸 요청은 phase 꼬리표로 가르고,
   # 느린 회차는 유지 구간이 끝난 뒤에 응답을 받으므로 k6 가 끝난 시각(window 끝)까지 센다. 묻지 못하면 표만 비운다.
