@@ -512,8 +512,11 @@ metrics() {
   local start="${1:?시작 ms 를 준다}" end="${2:?끝 ms 를 준다}"
   printf '%s\n' "$COMMON_METRICS${DOMAIN_METRICS:-}" | prom_metrics "$start" "$end"
   [ -z "${LOCAL:-}" ] || return 0
-  # RDS 는 Prometheus 가 아니라 CloudWatch 에서 읽는다. t4g 라 CPU 크레딧이 바닥나면 기본 성능으로 떨어진다
-  for m in CPUUtilization:Maximum CPUCreditBalance:Minimum; do
+  #
+  # RDS 는 Prometheus 가 아니라 CloudWatch 에서 읽는다. t4g 라 CPU 크레딧이 바닥나면 기본 성능으로 떨어진다.
+  # 메모리가 1GB 라 스왑이 늘면 CPU 와 디스크가 한가해도 쿼리가 느려진다. 그래서 스왑, 여유 메모리, 디스크 대역폭 잔고도 남긴다
+  #
+  for m in CPUUtilization:Maximum CPUCreditBalance:Minimum SwapUsage:Maximum FreeableMemory:Minimum EBSByteBalance%:Minimum; do
     printf 'rds_%s ' "${m%%:*}"
     aws cloudwatch get-metric-statistics --namespace AWS/RDS --metric-name "${m%%:*}" \
       --dimensions Name=DBInstanceIdentifier,Value="$PROJECT-db" --period 60 --statistics "${m##*:}" \
@@ -1687,10 +1690,10 @@ def parse(lines):
     return out
 
 def kind(name):
-    # 회차 묶음과 CloudWatch 의 여러 값을 하나로 줄이는 법이다. 크레딧과 최소는 가장 작은 값, 최대와 건수는 가장 큰 값, 나머지는 평균이다
-    if 'Credit' in name or name.endswith('_min'):
+    # 회차 묶음과 CloudWatch 의 여러 값을 하나로 줄이는 법이다. 크레딧, 잔고, 여유 메모리, 최소는 가장 작은 값, 최대, 건수, 스왑은 가장 큰 값, 나머지는 평균이다
+    if 'Credit' in name or 'Balance' in name or 'FreeableMemory' in name or name.endswith('_min'):
         return 'min'
-    if name.endswith(('_max', '_inc', '_max_pct')) or 'Exceeded' in name or 'CPUUtilization' in name:
+    if name.endswith(('_max', '_inc', '_max_pct')) or 'Exceeded' in name or 'CPUUtilization' in name or 'SwapUsage' in name:
         return 'max'
     return 'avg'
 
