@@ -5,6 +5,7 @@
 #
 #   AWS_PROFILE=<프로필> loadtest/adserving/fault.sh <시나리오> [--rate 초당 피드] [--hold 유지 시간] [--at 유지 몇 초째] [--down 초]
 #
+#   F0  장애를 일으키지 않는다. 같은 조건에서 장애 회차와 견줄 기준 회차다
 #   F1  RDS Primary 페일오버(reboot-db-instance --force-failover). 다시 available 이 될 때까지 기다린다
 #   F2  Valkey 다운. API 서버와 배치 서버에서 6379 로 가는 연결을 --down 초 동안 끊는다(iptables REJECT)
 #   F3  API 서버 한 대의 자바를 강제로 죽인다(kill -9). 재시작 정책(unless-stopped)이 다시 띄우는지 본다
@@ -37,15 +38,18 @@ done
 [ -n "$hold" ] || { [ "$scenario" = F1 ] && hold=25m || hold=10m; }
 
 case "$scenario" in
+  F0) doc="" ;;
   F1) doc="DB_페일오버" ;;
   F2) doc="Valkey_다운" ;;
   F3) doc="API_서버_강제_종료" ;;
   F4) doc="API_서버_정상_종료" ;;
   F5) doc="릴레이_배치_서버_종료" ;;
-  *) die "시나리오는 F1 ~ F5 다" ;;
+  *) die "시나리오는 F0 ~ F5 다" ;;
 esac
 name="fault-$scenario"
-export RESULT_DOC="docs/design/adserving/faulttest/${doc}_장애_주입_시험_결과.md"
+# 기준 회차는 결과 문서가 따로 없다. 경고 로그는 계획 문서에 절이 없어 적히지 않고 캡처에만 남는다
+export RESULT_DOC="docs/design/adserving/faulttest/${doc:+${doc}_장애_주입_시험_결과.md}"
+[ -n "$doc" ] || RESULT_DOC="docs/design/adserving/faulttest/adserving_장애_주입_시험.md"
 export SNAPSHOT_OUT="$ROOT/docs/design/adserving/faulttest/captures"
 [ -f "$ROOT/$RESULT_DOC" ] || die "결과 문서가 없다: $RESULT_DOC"
 # 캡처가 회차 폴더를 새로 만들므로 회차 동안의 기록은 build 에 두고 끝에 회차 폴더로 옮긴다
@@ -129,6 +133,9 @@ crash() {
 
 app1=$(instances app | awk '{print $1}')
 case "$scenario" in
+  F0)
+    note "F0 장애를 일으키지 않는다(기준 회차)"
+    ;;
   F1)
     db=$(aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier, \`$PROJECT\`)].DBInstanceIdentifier | [0]" --output text)
     note "F1 페일오버 시작 $db"
