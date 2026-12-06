@@ -1,0 +1,3 @@
+트레이스 7e263a703a82031603afa03ef0895f2c 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "7e263a703a82031603afa03ef0895f2c"
+
+{"@timestamp":"2026-12-06T04:30:39.925908922+09:00","@version":"1","message":"event=HTTP_ACCESS status=202 durationMs=3019","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-71","level":"INFO","level_value":20000,"trace_id":"7e263a703a82031603afa03ef0895f2c","method":"POST","uri":"/v1/impressions","clientIp":"54.180.234.0","service":"launchcatch","version":"a61c6840fc20bb909e23edcb8f21f03652e17fe8"}

@@ -1,0 +1,16 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	53.4	12687.2	92fefe53b10a8ad602171e7e81175c93
+2	traces/02-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	53.4	12630.8	2b45f180a1ff9c2208163119fea2d472
+3	traces/03-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	53.4	12535.8	7ca7e1229ebc23c4f3811d390fbedb57
+4	traces/04-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	52.2	3020.0	7e263a703a82031603afa03ef0895f2c
+5	traces/05-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	52.2	2954.7	70c01d8e9f11672cf5d7c38ff50e7788
+6	traces/06-api-v1-impressions-0.5	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/impressions, target=0.5	52.2	2809.0	3ad777ec329bf0cdfafeaff22d412736
+7	traces/07-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	457	6.2	fcc467adfd1e9cc0f8259d642fee7b53
+8	traces/08-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	457	6.1	d9c52c4e0d82caa502e86b7009ae1fe6
+9	traces/09-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	457	3.8	f26341892dcc7f31f9524770a34d999c
+10	traces/10-background-impression-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=impression-writer	5.81	1347.6	6fb4d13c673a73a702c56038e261d740
+11	traces/11-background-impression-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=impression-writer	5.81	633.4	881e36cde48045ab072c74fc2eb033b8
+12	traces/12-background-impression-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=impression-writer	5.81	498.2	6f4aa7d5f80fb650f57ce5064b6fad00
+13	traces/13-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	5.35	404.1	115ce0ebd7ada079ff223469adaa5867
+14	traces/14-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	5.35	252.6	33337e7025ca359df8460a626dbd02bf
+15	traces/15-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	5.35	106.9	e437332bbdfea2c10741cb4b5beceb1b

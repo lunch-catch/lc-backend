@@ -1,0 +1,32 @@
+구간    2026-12-06 01:12:42 ~ 2026-12-06 01:22:42 (KST)
+서버 처리 시간은 Redis 가 명령을 실행한 시간이다. 앱이 보내고 받기까지 기다린 시간은 들지 않는다
+
+명령                         호출 수   서버 평균(ms)    서버 p99(ms)
+get                           390617           0.002               -
+hincrby                       387932           0.003               -
+evalsha                       276645           0.034               -
+set                           264225           0.005               -
+pexpire                       166997           0.002               -
+sadd                          140533           0.001               -
+hmget                         139807           0.030               -
+exists                        123702           0.001               -
+smembers                       29096           0.003               -
+client|setinfo                 28117           0.001               -
+zadd                           15193           0.009               -
+zcard                          15193           0.001               -
+zremrangebyscore               15193           0.003               -
+hgetall                        14764           0.005               -
+hello                          14058           0.013               -
+ping                            1051           0.002               -
+info                             828           0.476               -
+replconf                         598           0.002               -
+config|get                        70           0.006               -
+auth                              40           0.011               -
+client|setname                    40           0.002               -
+latency|histogram                 40           0.051               -
+latency|latest                    40           0.003               -
+slowlog|get                       40           0.005               -
+slowlog|len                       40           0.001               -
+client|list                       21           0.014               -
+
+느린 명령(slowlog-log-slower-than 을 넘은 명령)  0 건
