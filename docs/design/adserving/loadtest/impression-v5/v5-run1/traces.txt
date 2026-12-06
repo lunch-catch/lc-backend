@@ -1,0 +1,7 @@
+번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
+1	traces/01-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	0.424	710.8	d6ed302c2eb40b81fb0d949d77d0d611
+2	traces/02-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	0.424	654.1	c8bd96d7dc5f89780b7e93d9e558fe56
+3	traces/03-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	0.424	550.0	78ae49b984232aa3013704125ef1e36c
+4	traces/04-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	13.9	1885.9	26ac8d9467f37f95063ef0747683042d
+5	traces/05-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	13.9	1250.6	d855f0c5440f7947f829c22e3de243ad
+6	traces/06-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	13.9	886.0	14dac3f65c6b6eadf7e2a2031d6c12af
