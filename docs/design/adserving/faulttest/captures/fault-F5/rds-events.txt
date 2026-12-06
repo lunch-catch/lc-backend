@@ -1,0 +1,10 @@
+2026-12-06T00:55:35.819000+00:00	Multi-AZ instance failover started. 
+2026-12-06T00:55:53.994000+00:00	DB instance restarted
+2026-12-06T00:56:25.948000+00:00	Multi-AZ instance failover completed
+2026-12-06T00:56:25.948000+00:00	The RDS Multi-AZ primary instance is busy and unresponsive.
+2026-12-06T00:59:04.157000+00:00	Multi-AZ instance recovery started.
+2026-12-06T01:02:15.862000+00:00	Multi-AZ instance activation started
+2026-12-06T01:02:20.791000+00:00	Multi-AZ instance activation completed
+2026-12-06T01:02:20.791000+00:00	The primary host of the RDS Multi-AZ instance is unreachable due to loss of network connectivity.
+2026-12-06T01:02:32.660000+00:00	DB instance restarted
+2026-12-06T01:04:51.468000+00:00	Multi-AZ instance recovery completed. Pending failover or activation.
