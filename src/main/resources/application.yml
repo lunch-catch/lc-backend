@@ -246,8 +246,8 @@ lunchcatch:
       job-default: 10m
       # 키는 작업 타이머의 scheduler 꼬리표다. 값은 그 도메인 설계서 10장의 마감을 시작에서 잰 시간으로 옮긴다
       job:
-        # 쿠폰은 03:00 에 시작해 10:55 전에 끝난다
-        "[CouponPreparationJob.prepareCoupons()]": 475m
+        # 쿠폰은 캠페인 시작을 기다리면 늦게는 09:00 에 시작해 10:55 전에 끝난다
+        "[CouponPreparationJob.prepareCoupons()]": 115m
         # 쿠폰은 10:55 에 시작해 11:00 전에 끝난다
         "[CouponQueuePreparationJob.prepareQueues()]": 5m
         # 쿠폰은 5분마다 돌아 다음 실행 전에 끝난다
@@ -291,7 +291,10 @@ coupon:
   batch:
     page-size: "${COUPON_BATCH_PAGE_SIZE:1000}"
     max-retries: "${COUPON_BATCH_MAX_RETRIES:2}"
-    preparation-cron: "${COUPON_BATCH_PREPARATION_CRON:0 0 3 * * *}"
+    # 준비는 03:00 부터 10분마다 그날 캠페인 시작 단계의 성공을 확인하고, 성공했으면 한 번 돈다.
+    # wait-until 부터는 확인하지 않고 돈다. cron 은 wait-until 뒤의 주기를 하나 이상 가져야 한다.
+    preparation-cron: "${COUPON_BATCH_PREPARATION_CRON:0 */10 3-9 * * *}"
+    preparation-wait-until: "${COUPON_BATCH_PREPARATION_WAIT_UNTIL:09:00}"
     consistency-cron: "${COUPON_BATCH_CONSISTENCY_CRON:0 0 2 * * *}"
     expiration-cron: "${COUPON_BATCH_EXPIRATION_CRON:0 */5 * * * *}"
     # 발급 오픈과 종료는 위 발급 시간을 따르며 큐는 오픈보다 이 시간만큼 먼저 준비한다.
