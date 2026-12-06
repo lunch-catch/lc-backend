@@ -136,8 +136,10 @@ case "$scenario" in
   F2)
     rule='-p tcp --dport 6379 -j REJECT --reject-with tcp-reset'
     targets="$(instances app) $(instances batch)"
-    block() { for id in $targets; do remote "$id" 60 "iptables -I DOCKER-USER $rule; iptables -I OUTPUT $rule" > /dev/null & done; wait; }
-    unblock() { for id in $targets; do remote "$id" 60 "iptables -D DOCKER-USER $rule || true; iptables -D OUTPUT $rule || true" > /dev/null & done; wait; }
+    # 맨 wait 는 뒤에서 도는 run 까지 기다린다. 서버마다 띄운 것만 기다린다
+    on_all() { local pids=() id; for id in $targets; do remote "$id" 60 "$1" > /dev/null & pids+=($!); done; wait "${pids[@]}"; }
+    block() { on_all "iptables -I DOCKER-USER $rule; iptables -I OUTPUT $rule"; }
+    unblock() { on_all "iptables -D DOCKER-USER $rule || true; iptables -D OUTPUT $rule || true"; }
     restore=unblock
     note "F2 Valkey 차단 시작 ($targets)"
     block
