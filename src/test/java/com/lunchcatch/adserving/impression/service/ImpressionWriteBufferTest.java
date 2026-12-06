@@ -166,13 +166,15 @@ class ImpressionWriteBufferTest {
         }
 
         @Test
-        void 큐가_차면_100ms_기다린_뒤_버리고_센다() {
-            IntStream.range(0, AdservingTuningDefaults.writeBuffer().capacity()).forEach(i -> buffer.offer(invalid(i)));
+        void 큐가_차면_100ms_기다린_뒤_넣지_못했다고_돌려주고_센다() {
+            IntStream.range(0, AdservingTuningDefaults.writeBuffer().capacity())
+                    .forEach(i -> assertThat(buffer.offer(invalid(i))).isTrue());
 
             long started = System.nanoTime();
-            buffer.offer(invalid(AdservingTuningDefaults.writeBuffer().capacity()));
+            boolean accepted = buffer.offer(invalid(AdservingTuningDefaults.writeBuffer().capacity()));
             long waitedMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
 
+            assertThat(accepted).isFalse();
             assertThat(waitedMs).isGreaterThanOrEqualTo(90);
             assertThat(meterRegistry.counter(ImpressionWriteBuffer.DROPPED_METRIC).count()).isEqualTo(1);
             assertThat(meterRegistry.get(ImpressionWriteBuffer.QUEUE_METRIC).gauge().value())

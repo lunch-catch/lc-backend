@@ -8,6 +8,7 @@ import com.lunchcatch.adserving.impression.dto.ImpressionResponse;
 import com.lunchcatch.adserving.impression.entity.ImpressionLog;
 import com.lunchcatch.adserving.impression.entity.ImpressionLog.Placement;
 import com.lunchcatch.adserving.impression.entity.ImpressionLog.Sighting;
+import com.lunchcatch.adserving.impression.exception.ImpressionQueueFullException;
 import com.lunchcatch.global.config.ClockConfig;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -49,7 +50,9 @@ public class ImpressionService {
         Optional<ServeRecord> found = serveRecordRepository.findById(serveId);
         ImpressionLog log = judge(memberId, serveId, receivedAt.toLocalDate(), request, found);
         boolean campaignMismatch = log.isValid() && !found.orElseThrow().campaignId().equals(request.campaignId());
-        writeBuffer.offer(new QueuedImpression(log, receivedAt, campaignMismatch));
+        if (!writeBuffer.offer(new QueuedImpression(log, receivedAt, campaignMismatch))) {
+            throw new ImpressionQueueFullException();
+        }
         return ImpressionResponse.of(log);
     }
 

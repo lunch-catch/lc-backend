@@ -1,6 +1,7 @@
 package com.lunchcatch.adserving.impression.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -18,6 +19,7 @@ import com.lunchcatch.adserving.impression.entity.ImpressionLog;
 import com.lunchcatch.adserving.impression.entity.ImpressionLogId;
 import com.lunchcatch.adserving.impression.entity.ImpressionValidity;
 import com.lunchcatch.adserving.impression.entity.InvalidReason;
+import com.lunchcatch.adserving.impression.exception.ImpressionQueueFullException;
 import com.lunchcatch.global.config.ClockConfig;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -28,6 +30,7 @@ import java.time.ZoneId;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,6 +59,11 @@ class ImpressionServiceTest {
 
     private final ImpressionService afterMidnight = new ImpressionService(serveRecordRepository,
             candidateCache, writeBuffer, Clock.fixed(AFTER_MIDNIGHT, ClockConfig.ZONE));
+
+    @BeforeEach
+    void acceptByDefault() {
+        when(writeBuffer.offer(any())).thenReturn(true);
+    }
 
     private void givenLateRecord() {
         when(serveRecordRepository.findById(SERVE_ID)).thenReturn(Optional.of(
@@ -250,6 +258,20 @@ class ImpressionServiceTest {
 
             assertThat(again).isEqualTo(new ImpressionResponse(ImpressionValidity.VALID, null));
             verify(writeBuffer, times(2)).offer(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("큐가 찼을 때")
+    class QueueFull {
+        // 넣지 못한 노출은 버리지 않고 클라이언트가 다시 보내게 한다(#1573). 같은 serveId 를 다시 보내도 한 번만 저장된다
+        @Test
+        void 큐에_넣지_못하면_다시_보내라는_예외를_던진다() {
+            when(serveRecordRepository.findById(SERVE_ID)).thenReturn(Optional.of(RECORD));
+            when(writeBuffer.offer(any())).thenReturn(false);
+
+            assertThatThrownBy(() -> service.record(MEMBER_ID, request(101L)))
+                    .isInstanceOf(ImpressionQueueFullException.class);
         }
     }
 }

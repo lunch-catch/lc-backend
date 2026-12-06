@@ -2,17 +2,23 @@ package com.lunchcatch.adserving.impression.controller;
 
 import com.lunchcatch.adserving.impression.dto.ImpressionRequest;
 import com.lunchcatch.adserving.impression.dto.ImpressionResponse;
+import com.lunchcatch.adserving.impression.exception.ImpressionQueueFullException;
 import com.lunchcatch.adserving.impression.service.ImpressionService;
 import com.lunchcatch.auth.CustomUserDetails;
+import com.lunchcatch.global.logging.AccessLogSignal;
 import com.lunchcatch.global.response.ResponseEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,5 +45,17 @@ public class ImpressionController {
             @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails user,
             @Valid @RequestBody ImpressionRequest request) {
         return ResponseEnvelope.success(impressionService.record(user.getId(), request));
+    }
+
+    /*
+     * GlobalExceptionHandler 는 503 에 Retry-After 1초를 붙이므로 이 예외만 여기서 받아 5초를 준다.
+     * 대기열이 찬 동안에는 노출 요청마다 이 답이 나가 접근 로그를 낮춘다. 센 수는 adserving_impression_dropped_total 이 갖는다.
+     */
+    @ExceptionHandler(ImpressionQueueFullException.class)
+    public ResponseEntity<ResponseEnvelope<Void>> handleQueueFull(ImpressionQueueFullException e, HttpServletRequest request) {
+        AccessLogSignal.markExpected(request);
+        return ResponseEntity.status(e.getErrorCode().getHttpStatus())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ImpressionQueueFullException.RETRY_AFTER_SECONDS))
+                .body(ResponseEnvelope.fail(e.getErrorCode()));
     }
 }

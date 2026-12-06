@@ -114,16 +114,17 @@ public class ImpressionWriteBuffer implements SmartLifecycle {
         return head == null ? null : head.receivedAt();
     }
 
-    // 큐가 차면 100ms 까지 기다리고 그래도 넣지 못하면 버리고 센다.
-    public void offer(QueuedImpression impression) {
+    // 큐가 차면 100ms 까지 기다리고 그래도 넣지 못하면 세고 false 를 돌려준다. 받은 쪽이 클라이언트에게 다시 보내게 한다(#1573)
+    public boolean offer(QueuedImpression impression) {
         try {
             if (queue.offer(impression, properties.offerTimeout().toMillis(), TimeUnit.MILLISECONDS)) {
-                return;
+                return true;
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
         meterRegistry.counter(DROPPED_METRIC).increment();
+        return false;
     }
 
     /*
