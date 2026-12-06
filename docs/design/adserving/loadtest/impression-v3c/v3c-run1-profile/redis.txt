@@ -1,35 +1,35 @@
-구간    2026-12-06 06:30:19 ~ 2026-12-06 06:40:19 (KST)
+구간    2026-12-06 20:21:40 ~ 2026-12-06 20:31:40 (KST)
 서버 처리 시간은 Redis 가 명령을 실행한 시간이다. 앱이 보내고 받기까지 기다린 시간은 들지 않는다
 
 명령                         호출 수   서버 평균(ms)    서버 p99(ms)
-get                           708579           0.001               -
-hincrby                       637129           0.002               -
-evalsha                       457497           0.021               -
-set                           434786           0.003               -
-pexpire                       292829           0.002               -
-sadd                          226831           0.001               -
-hmget                         210924           0.024               -
-exists                        186124           0.000               -
-smembers                       45366           0.003               -
-zadd                           22684           0.010               -
-zcard                          22684           0.001               -
-zremrangebyscore               22684           0.005               -
-hgetall                        22683           0.008               -
-ping                            1010           0.001               -
-info                             822           0.410               -
-replconf                         597           0.002               -
-script|load                      499           0.010               -
-del                              447           0.005               -
-auth                              41           0.014               -
-client|setname                    40           0.006               -
-latency|histogram                 40           0.055               -
+get                           716827           0.001               -
+hincrby                       634774           0.002               -
+evalsha                       451234           0.021               -
+set                           438575           0.003               -
+pexpire                       286626           0.002               -
+sadd                          230092           0.001               -
+hmget                         212182           0.024               -
+exists                        187121           0.000               -
+client|setinfo                 92353           0.001               -
+hello                          46176           0.013               -
+smembers                       46018           0.003               -
+hgetall                        23009           0.008               -
+zadd                           23009           0.009               -
+zcard                          23009           0.001               -
+zremrangebyscore               23009           0.005               -
+ping                            1042           0.002               -
+info                             828           0.504               -
+replconf                         598           0.002               -
+script|load                      533           0.010               -
+del                              496           0.005               -
+config|get                        70           0.006               -
+auth                              43           0.010               -
+client|setname                    40           0.002               -
+latency|histogram                 40           0.051               -
 latency|latest                    40           0.003               -
 slowlog|get                       40           0.001               -
 slowlog|len                       40           0.001               -
-config|get                        37           0.007               -
-client|setinfo                    29           0.001               -
 client|list                       21           0.016               -
-hello                             14           0.017               -
-eval                               4           0.260               -
+publish                            2           0.010               -
 
 느린 명령(slowlog-log-slower-than 을 넘은 명령)  0 건

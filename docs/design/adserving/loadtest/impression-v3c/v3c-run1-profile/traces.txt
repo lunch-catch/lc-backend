@@ -1,3 +1,13 @@
 번호	폴더	패널	대상	판정 값(구간 최댓값)	걸린 시간(ms)	트레이스 ID
-
-기준을 넘은 것은 있지만 그 트레이스가 없다. 트레이싱을 켰는지 본다
+1	traces/01-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	2.84	3870.2	b86c69b6ade33611fbbc65c506be3f06
+2	traces/02-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	2.84	3618.6	d519bef8670d5a370cb0053aafffa79d
+3	traces/03-api-v1-feed-0.3	API별 응답 시간 p99 (기준 초과 구간 클릭: 트레이스)	uri=/v1/feed, target=0.3	2.84	3052.1	c166a0953ce5e8e7034353cc88ae47d6
+4	traces/04-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	57.2	1872.1	1afe39d249de3af5f733b377c0b07bbf
+5	traces/05-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	57.2	1568.1	787cbe93064b777aff98d1dec0ea492c
+6	traces/06-background-ImpressionDispatchJob.dispatchPending	릴레이별 발행 지연 p99 (기준 초과 구간 클릭: 트레이스)	job_name=ImpressionDispatchJob.dispatchPending	57.2	1359.6	cecc65f2077f06f0f3a90da10cc83775
+7	traces/07-background-impression-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=impression-writer	25.1	2847.2	fdfc999156e8ebccf9f9712439dba08d
+8	traces/08-background-impression-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=impression-writer	25.1	2591.6	930ff603c25b745ff5e4fe7930864e67
+9	traces/09-background-impression-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=impression-writer	25.1	2576.4	6149b8fd6b62b9e6f83583af5ae1fca0
+10	traces/10-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	6.16	866.6	172ed86ac235bd6a093548ccef966f9b
+11	traces/11-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	6.16	562.4	187317d4980f1242fb396168878552b9
+12	traces/12-background-serve-log-writer	워커별 작업 대기 시간 (기준 초과 구간 클릭: 트레이스)	thread_name=serve-log-writer	6.16	503.4	1f4232705178132f05a009a6ad8ae4cb
