@@ -303,6 +303,8 @@ recharge_reservation_outbox { payment_id, business_date, status, attempt_count, 
 6. 늘어난 만큼만 `RESERVE(-delta, payment_id, campaign_id)`를 기록하고 `budget_daily_plan.daily_budget`과 당일 소진 해시의 예약액(`billing_day_reserve_increase.lua`, 해시가 있고 지금 값보다 큰 값일 때만 올린다)을 새 값으로 갱신한다. **멱등은 결제×캠페인 생성 컬럼 UNIQUE(`uk_point_ledger_recharge_reserve_dedup`, `payment_id|campaign_id`)로, 한 결제로 캠페인 여럿을 재예약할 수 있다.** 결제당 한 줄만 허용하는 `uk_point_ledger_payment_entry`는 `entry_type <> 'RESERVE'`로 좁혀 CHARGE 전용으로 남겼다(`V6__billing_recharge_reserve_dedup.sql`).
 7. **재개 판정은 정산이 한다**(새 예약액 ≥ 단가). `CampaignFundingUpdater`에 `cause=RECHARGE`로 통보하면 캠페인이 상태만 `ACTIVE`로 바꾼다. 관리자가 중단한 캠페인(`PAUSED(ADMIN)`)과 집행 기간이 끝난 캠페인은 재개하지 않는다(51행 예외).
 
+6 과 7 사이에 공개 이벤트 `RechargeReservedEvent`(캠페인, 영업일, 새 예약액, 단가)를 같은 트랜잭션으로 발행한다. 광고 서빙이 그 캠페인의 당일 광고 후보에 새 예약액을 바로 두어, 7 에서 재개된 후보가 옛 예약액의 노출 상한에 걸리지 않는다(#1540). 소진 해시의 예약액은 커밋 뒤에야 바뀌어 받는 쪽이 정산을 다시 읽지 않도록 값을 싣는다.
+
 재개된 캠페인의 진행률은 광고서빙이 늘어난 예약액으로 계산한다(I-06, #828).
 
 자리는 `billing.reservation.job.RechargeReservationWorker`이고 `RechargeReservationRetryService.reserveDue`가 행마다 `RechargeReservationService` 하나만 부른다. 결제 재조회 워커(I-04)와 같은 모양이다.

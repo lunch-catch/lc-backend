@@ -351,7 +351,8 @@ class ArchitectureTest {
             Map.entry("CouponIssueOpenedEvent", "coupon"),
             Map.entry("CouponRedeemedEvent", "coupon"),
             Map.entry("CouponExpiredEvent", "coupon"),
-            Map.entry("NotificationSentEvent", "notification"));
+            Map.entry("NotificationSentEvent", "notification"),
+            Map.entry("RechargeReservedEvent", "billing"));
 
     // Event로 끝나는 엔티티와 그 Querydsl 타입은 도메인 메시지 이벤트가 아니다.
     @ArchTest

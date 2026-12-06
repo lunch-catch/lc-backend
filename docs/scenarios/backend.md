@@ -290,7 +290,7 @@
 | B-134 | 계획 없는 대상 건너뜀 | 60 단계 | FundingJudgementService | - | 대상인데 D 계획 없음(예약 뒤 대상 됨) | BILLING_FUNDING_JUDGE_SKIPPED reason=NO_PLAN, 판정 없음 | D |
 | B-135 | PAUSED(OWNER) 판정 제외 | 60 단계 isJudged | FundingJudgementService | - | PAUSED(OWNER) | 판정 대상 아님, 점주 재개 때 별도 판단 | D |
 | B-136 | 판정 재실행 멱등 | 60 단계 재실행 | CampaignStatusService(*FromFunding) | - | 이미 판정 반영됨 | 같은 판정 재전송해도 결과 동일, 캠페인별 트랜잭션이라 앞 판정 유지 | 같은 D |
-| B-137 | 충전 직후 재개 | fixedDelay PT1M, 재예약 대기 행 선점 | RechargeReservationWorker -> RechargeReservationService.reserve | - | PAUSED(NO_POINTS), 기간 내, D 계획 있음, 충전 후 잔액, 재예약 대기 행 PENDING | RECHARGE_RESERVE 원장(delta), 계획 daily_budget 증가, newReserved >= unit_price 면 RESUME(cause=RECHARGE) -> ACTIVE, store_campaign_summary(D) ACTIVE, 대기 행 DONE. 가게가 요약을 거부하면 B-131 처럼 그 캠페인만 건너뛰고(예약은 남음) 같은 점주의 다른 캠페인은 켜며 대기 행 DONE | D 중 아무 때나(시각 제한 없음), 충전 뒤 1분 주기 |
+| B-137 | 충전 직후 재개 | fixedDelay PT1M, 재예약 대기 행 선점 | RechargeReservationWorker -> RechargeReservationService.reserve | - | PAUSED(NO_POINTS), 기간 내, D 계획 있음, 충전 후 잔액, 재예약 대기 행 PENDING | RECHARGE_RESERVE 원장(delta), 계획 daily_budget 증가, RechargeReservedEvent 로 그날 ad_candidate 의 reserved_amount, unit_price 를 바로 고치고 그 후보만 알림, newReserved >= unit_price 면 RESUME(cause=RECHARGE) -> ACTIVE, store_campaign_summary(D) ACTIVE, 대기 행 DONE. 가게가 요약을 거부하면 B-131 처럼 그 캠페인만 건너뛰고(예약은 남음) 같은 점주의 다른 캠페인은 켜며 대기 행 DONE | D 중 아무 때나(시각 제한 없음), 충전 뒤 1분 주기 |
 | B-138 | 충전했으나 여전히 부족 | 충전 커밋 후 | RechargeReservationService | - | newReserved < unit_price | 예약액만 늘리고 PAUSED(NO_POINTS) 유지 | D |
 | B-139 | 충전 시 계획 없음 | 충전 커밋 후 | RechargeReservationService | - | 00:00 예약 전 또는 계획 없는 캠페인 | 건너뜀, 다음 00:00 예약이 충전 잔액으로 배분 | D |
 | B-140 | 같은 대기 행 재처리 | 선점 만료 뒤 같은 행 재선점 | insertRechargeReserveIfAbsent | - | 같은 paymentId RECHARGE_RESERVE 존재 | 0건 삽입, 잔액 다시 빼지 않음 | D |
@@ -486,15 +486,15 @@
 
 ### 후보 예산 갱신
 
-10분마다 도는 작업이고 batch_execution_log 를 쓰지 않는다.
+1시간마다 도는 작업이고 batch_execution_log 를 쓰지 않는다. 충전 재예약은 이벤트로 바로 반영되고(B-137) 이 작업은 이벤트 없이 바뀐 값을 메운다.
 
 | ID | 시나리오 | 단계/트리거 | API 또는 작업 | 오류 코드 | 필요한 데이터 상태 | 기대 결과 | 시각 조건 |
 |---|---|---|---|---|---|---|---|
-| B-427 | 후보 예산 10분 갱신 | cron 0 */10 * * * * (Asia/Seoul), 배치 서버만 | CandidateBudgetRefreshJob.refresh -> CandidateBudgetService.refresh(오늘) | - | ad_candidate(D), D 계획 있음, 장중 충전 재예약(B-137)으로 예약액 증가 | 후보 campaign_id 를 5,000건씩 BudgetQueryService.getProgress 로 읽어 reserved_amount, unit_price 를 500건씩 덮어씀, 늘어난 예약액이 피드 예산 규칙에 반영. batch_execution_log 미사용 | 10분마다 |
-| B-428 | 갱신할 후보 없음 | 같은 cron | CandidateBudgetService.refresh | - | ad_candidate(D) 0건(00:00 적재 전, 또는 묶음 실패) | 0 반환, 정산 호출 없음 | 10분마다 |
-| B-429 | 계획 없는 후보 | 같은 cron | CandidateBudgetService.refresh | - | 후보는 있으나 D budget_daily_plan 없음 | reserved_amount=0, unit_price=0 으로 덮어씀, 노출 상한에 걸려 피드에서 빠짐 | 10분마다 |
-| B-430 | 정산 조회 실패 | 같은 cron | CandidateBudgetService.refresh | ADSERVING_BUDGET_REFRESH_FAILED 로그 | getProgress 예외 | WARN(fallback=KEEP_PREVIOUS, campaignCount), adserving_budget_unavailable_total 증가, 기존 값 유지, 예외 안 올림, 다음 10분에 다시 시도 | 10분마다 |
-| B-431 | 두 서버 동시 갱신 | 두 배치 서버 같은 cron | CandidateBudgetRefreshJob | - | 스케줄러 켜진 서버 2대 | 점유 없이 둘 다 실행, 같은 값 덮어써 결과 같음 | 10분마다 |
+| B-427 | 후보 예산 1시간 갱신 | cron 0 0 * * * * (Asia/Seoul), 배치 서버만 | CandidateBudgetRefreshJob.refresh -> CandidateBudgetService.refresh(오늘) | - | ad_candidate(D), D 계획 있음, DB 를 직접 고쳐 예약액이 늘어남 | 후보 campaign_id 를 5,000건씩 BudgetQueryService.getProgress 로 읽어 reserved_amount, unit_price 를 500건씩 덮어씀, 늘어난 예약액이 피드 예산 규칙에 반영. 후보의 예약액보다 작은 값은 쓰지 않음(재예약보다 먼저 읽은 낡은 값). batch_execution_log 미사용 | 1시간마다 |
+| B-428 | 갱신할 후보 없음 | 같은 cron | CandidateBudgetService.refresh | - | ad_candidate(D) 0건(00:00 적재 전, 또는 묶음 실패) | 0 반환, 정산 호출 없음 | 1시간마다 |
+| B-429 | 계획 없는 후보 | 같은 cron | CandidateBudgetService.refresh | - | 후보는 있으나 D budget_daily_plan 없음 | reserved_amount=0, unit_price=0 으로 덮어씀, 노출 상한에 걸려 피드에서 빠짐 | 1시간마다 |
+| B-430 | 정산 조회 실패 | 같은 cron | CandidateBudgetService.refresh | ADSERVING_BUDGET_REFRESH_FAILED 로그 | getProgress 예외 | WARN(fallback=KEEP_PREVIOUS, campaignCount), adserving_budget_unavailable_total 증가, 기존 값 유지, 예외 안 올림, 다음 1시간 갱신에 다시 시도 | 1시간마다 |
+| B-431 | 두 서버 동시 갱신 | 두 배치 서버 같은 cron | CandidateBudgetRefreshJob | - | 스케줄러 켜진 서버 2대 | 점유 없이 둘 다 실행, 같은 값 덮어써 결과 같음 | 1시간마다 |
 
 ### 배치 공통(멱등/인계/재시도)
 
