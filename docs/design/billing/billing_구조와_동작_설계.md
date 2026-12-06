@@ -498,7 +498,6 @@ sequenceDiagram
 |---|---|---|---|
 | 그날 계획의 상태 미러 | `BudgetPlanStatusMirrorListener`의 `@TransactionalEventListener(AFTER_COMMIT)`을 쓴다. `@Async` 없이 트랜잭션을 끝내는 스레드에서 실행한다 | DB 커밋 뒤에만 실행한다. 내부 이벤트 등록은 메모리에 있으며 별도 작업 테이블은 없다 | 여러 트랜잭션의 미러 도착 순서를 보장하지 않는다. `changedAt`으로 낡은 변경을 거른다. 실패 후 처리는 [장애 설계 3장](./billing_장애_처리_설계.md#3-해시-재구성과-상태-미러)이 소유한다 |
 | 새 판정의 롤백 보상 | `TransactionSynchronizationManager.registerSynchronization`으로 등록한 `afterCompletion`을 쓴다. 별도 실행기 없이 트랜잭션을 끝내는 스레드에서 `undo`를 호출한다 | `STATUS_ROLLED_BACK`일 때만 실행한다. 메모리 콜백이므로 프로세스 종료 뒤 다시 집어 올릴 기록이 없다 | DB 롤백 뒤 보상 호출의 순서는 지킨다. 다른 요청의 재호출·커밋과 전역 순서는 지키지 않는다. 실패와 경합은 [장애 설계 2장](./billing_장애_처리_설계.md#2-lua-판정-뒤-db가-롤백된-경우)이 소유한다 |
-| 분석의 `ImpressionServedEvent` 기록 | 아키텍처는 `@TransactionalEventListener(AFTER_COMMIT)`과 `@Async`를 함께 쓰도록 정했다. 분석 기록은 실행기 스레드에서 처리한다 | DB 커밋 뒤 실행기에 넘긴다. 발행·대기 작업을 내구성 있게 보존하지 않는다 | 이벤트 처리 완료 순서는 보장하지 않는다. 유실 허용과 일별 원본 집계 복구는 [아키텍처 2.4](../../architecture/런치캐치_도메인_구조와_의존성_설계.md#24-도메인-간-상태-변경과-이벤트)가 소유한다. 누락 과금 복구로 사용하지 않는다 |
 
 광고 서빙의 진단 로그는 트랜잭션 커밋 뒤 이벤트와 다른 경로다. #230의 [광고 서빙 장애 설계](https://github.com/lunch-catch/lc-backend/blob/8241485a23bff71cc36df390cd47788f8018d789/docs/design/adserving/adserving_%EC%9E%A5%EC%95%A0_%EC%B2%98%EB%A6%AC_%EC%84%A4%EA%B3%84.md)는 별도 서빙 로그 스레드 풀의 대기열로 쓰기를 넘긴다. 피드 조회에는 DB 트랜잭션이 없으며 진단 로그 저장은 과금 원장과 묶이지 않는다. 대기열이 찼을 때의 폐기와 종료 시 대기는 광고 서빙 문서가 소유한다.
 
