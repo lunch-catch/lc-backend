@@ -2802,8 +2802,11 @@ after_run() {
   [ "$we" -ge "$he" ] || invalid="$invalid
 k6 가 목표 부하 구간 끝 전에 멈췄다: window 끝 $we < hold 끝 $he"
   invalid="$invalid$(loadgen_busy "$hs" "$he")$(cache_exhausted "$metrics_out")$(client_errors "$hs" "$he")$(restarted "$ws" "$we")"
-  # 유효한 회차만 결과 문서에 적는다. 무효 회차와 캡처가 실패한 회차는 다시 잴 회차다
-  [ -n "$invalid" ] || [ "$snap_rc" -ne 0 ] || record_result "$name" "$hs" "$he" "$metrics_out" "$out"
+  #
+  # 유효한 회차만 결과 문서에 적는다. 무효 회차와 캡처가 실패한 회차는 다시 잴 회차다.
+  # RECORD_INVALID 를 주면(장애 주입 회차) 무효여도 회차 폴더의 수치(loss.txt 등)를 남긴다. 서버 재시작이 장애 그 자체라 늘 무효가 되기 때문이다
+  #
+  [ -n "$invalid" ] && [ -z "${RECORD_INVALID:-}" ] || [ "$snap_rc" -ne 0 ] || record_result "$name" "$hs" "$he" "$metrics_out" "$out"
   rm -f "$metrics_out"
   # 캡처 실패는 무효 회차여도 알린다. 무효 회차도 원인을 보려면 그림이 있어야 한다
   [ "$snap_rc" -eq 0 ] || echo "SNAPSHOT-FAILED $name: 캡처가 $snap_rc 로 끝났다. 환경을 내리기 전에 같은 구간(--from $ws --to $he)으로 다시 찍는다"
