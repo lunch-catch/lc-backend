@@ -23,7 +23,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/../lib/common.sh"
 
 scenario="${1:?시나리오(F1 ~ F5)를 준다}"; shift
-rate=50; hold=10m; at=180; down=120
+rate=50; hold=""; at=180; down=120
 while [ $# -gt 0 ]; do
   case "$1" in
     --rate) rate="$2"; shift 2 ;;
@@ -33,6 +33,8 @@ while [ $# -gt 0 ]; do
     *) die "모르는 인자다: $1" ;;
   esac
 done
+# F1 은 RDS 가 요청을 받고 페일오버를 시작하기까지 12분이 걸린 적이 있다. 그래도 페일오버가 유지 구간 안에 들게 유지를 길게 둔다
+[ -n "$hold" ] || { [ "$scenario" = F1 ] && hold=25m || hold=10m; }
 
 case "$scenario" in
   F1) doc="DB_페일오버" ;;
@@ -128,8 +130,16 @@ case "$scenario" in
   F1)
     db=$(aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier, \`$PROJECT\`)].DBInstanceIdentifier | [0]" --output text)
     note "F1 페일오버 시작 $db"
+    asked=$(date -u +%Y-%m-%dT%H:%M:%S)
     aws rds reboot-db-instance --db-instance-identifier "$db" --force-failover > /dev/null
-    sleep 10
+    # 요청한 때가 아니라 RDS 이벤트의 시작 시각이 장애의 시작이다. 결과 문서는 이 줄로 구간을 자른다
+    for _ in $(seq 1 120); do
+      started=$(aws rds describe-events --source-identifier "$db" --source-type db-instance --start-time "$asked" \
+        --query "Events[?contains(Message, 'failover started')].Date | [0]" --output text 2>/dev/null)
+      [ -n "$started" ] && [ "$started" != None ] && break
+      sleep 10
+    done
+    note "F1 RDS 가 페일오버를 시작했다: ${started:-찾지 못함} (UTC)"
     aws rds wait db-instance-available --db-instance-identifier "$db"
     note "F1 RDS 가 다시 available"
     ;;
