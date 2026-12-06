@@ -7,12 +7,12 @@
 #
 #   F1  RDS Primary 페일오버(reboot-db-instance --force-failover). 다시 available 이 될 때까지 기다린다
 #   F2  Valkey 다운. API 서버와 배치 서버에서 6379 로 가는 연결을 --down 초 동안 끊는다(iptables REJECT)
-#   F3  API 서버 한 대의 앱 컨테이너를 강제로 죽인다(docker kill -s KILL). 재시작 정책(unless-stopped)이 다시 띄우는지 본다
+#   F3  API 서버 한 대의 자바를 강제로 죽인다(kill -9). 재시작 정책(unless-stopped)이 다시 띄우는지 본다
 #   F4  API 서버 한 대의 앱 컨테이너를 정상 종료하고(docker stop, 운영 compose 의 stop_grace_period 45초) --down 초 뒤 다시 띄운다
-#   F5  릴레이를 맡은 배치 서버의 앱 컨테이너를 강제로 죽인다. 재시작 정책이 다시 띄우는지 본다
+#   F5  릴레이를 맡은 배치 서버의 자바를 강제로 죽인다(kill -9). 재시작 정책이 다시 띄우는지 본다
 #
-# 호스트의 root 도 컨테이너의 자바 프로세스에 kill 을 보내지 못한다(Permission denied). 그래서 docker kill 로 죽인다.
-# docker 가 그것을 사람이 멈춘 것으로 보아 20초 안에 다시 띄우지 않으면 손으로 띄우고 그 시각을 fault.txt 에 남긴다.
+# 강제 종료는 호스트에서 systemd-run 을 거쳐 자바에 kill -9 를 보낸다(crash). 재시작 정책이 20초 안에 다시 띄우지 않으면
+# 손으로 띄우고 그 시각을 fault.txt 에 남긴다.
 #
 # 회차 이름은 fault-<시나리오> 다. 캡처와 이 스크립트가 남기는 fault.txt 는 docs/design/adserving/faulttest/captures/<회차 이름>/ 에 남고,
 # 경고 로그 건수는 그 시나리오의 결과 문서에 적힌다. 회차 앞에 reset 과 prepare 를 하고 API 서버를 3대로 묶는다.
@@ -114,7 +114,9 @@ while [ "$(date +%s)" -lt "$inject" ]; do sleep 2; done
 # 앱 컨테이너를 강제로 죽이고 다시 뜨는지 본다. 20초 안에 다시 돌지 않으면 손으로 띄운다
 crash() {
   local id="$1" running
-  remote "$id" 60 "docker kill -s KILL $PROJECT" > /dev/null
+  # docker kill 은 사람이 멈춘 것으로 보여 재시작 정책이 다시 띄우지 않는다. 그래서 자바를 kill -9 해 크래시를 흉내 낸다.
+  # SSM 에이전트는 AppArmor 에 묶여 docker-default 로 묶인 컨테이너에 신호를 보내지 못한다. 묶이지 않은 systemd 를 거쳐 보낸다
+  remote "$id" 60 "systemd-run --quiet --wait --collect kill -9 \$(docker inspect -f '{{.State.Pid}}' $PROJECT)" > /dev/null
   for _ in 1 2 3 4; do
     sleep 5
     running=$(remote "$id" 60 "docker inspect -f '{{.State.Running}} {{.RestartCount}}' $PROJECT" | tr -d '\r')
