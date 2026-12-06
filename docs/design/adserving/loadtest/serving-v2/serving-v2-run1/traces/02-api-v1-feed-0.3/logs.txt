@@ -1,0 +1,3 @@
+트레이스 42f02cc973f4782d07f1143b1c36c3d0 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "42f02cc973f4782d07f1143b1c36c3d0"
+
+{"@timestamp":"2026-12-07T06:00:04.514610351+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=3039","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-20","level":"INFO","level_value":20000,"trace_id":"42f02cc973f4782d07f1143b1c36c3d0","method":"GET","uri":"/v1/feed","clientIp":"3.35.55.46","service":"lunchcatch","version":"e0f365854ab3d9d15469283a5207a80f8456f54d"}
