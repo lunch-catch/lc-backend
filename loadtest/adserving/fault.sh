@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 # F1 은 RDS 가 요청을 받고 페일오버를 시작하기까지 12분이 걸린 적이 있다. 그래도 페일오버가 유지 구간 안에 들게 유지를 길게 둔다
-[ -n "$hold" ] || { [ "$scenario" = F1 ] && hold=25m || hold=10m; }
+[ -n "$hold" ] || { [ "$scenario" = F1 ] && hold=24m || hold=10m; }
 
 case "$scenario" in
   F0) doc="" ;;
