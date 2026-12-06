@@ -3,7 +3,6 @@ package com.lunchcatch.analytics.event.listener;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 
-import com.lunchcatch.adserving.contract.ImpressionServedEvent;
 import com.lunchcatch.adserving.contract.SwipeAction;
 import com.lunchcatch.adserving.contract.SwipedEvent;
 import com.lunchcatch.analytics.event.EventRecord;
@@ -48,23 +47,6 @@ class FunnelEventListenerTest {
     }
 
     @Test
-    void 노출은_impression으로_기록하고_발생_시각을_KST에서_Instant로_바꾼다() {
-        listener.onImpressionServed(new ImpressionServedEvent("impression:" + SERVE_ID, OCCURRED_AT, 7L, 11L, 13L, SERVE_ID));
-
-        EventRecord record = recorded();
-
-        assertThat(record.eventType()).isEqualTo(EventType.IMPRESSION);
-        assertThat(record.occurredAt()).isEqualTo(OCCURRED_INSTANT);
-        assertThat(record.memberId()).isEqualTo(7L);
-        assertThat(record.campaignId()).isEqualTo(11L);
-        assertThat(record.storeId()).isEqualTo(13L);
-        assertThat(record.serveId()).isEqualTo(SERVE_ID);
-        assertThat(record.wishId()).isNull();
-        assertThat(record.couponEventId()).isNull();
-        assertThat(record.memberCouponId()).isNull();
-    }
-
-    @Test
     void 스와이프_찜은_wish로_찜_id와_함께_기록한다() {
         listener.onSwiped(new SwipedEvent("swipe:" + SERVE_ID + ":7", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID, SwipeAction.WISH, 99L));
 
@@ -76,13 +58,20 @@ class FunnelEventListenerTest {
     }
 
     @Test
-    void 스와이프_패스는_pass로_찜_id_없이_기록한다() {
+    void 스와이프_패스는_pass로_찜_id_없이_기록하고_발생_시각을_KST에서_Instant로_바꾼다() {
         listener.onSwiped(new SwipedEvent("swipe:" + SERVE_ID + ":7", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID, SwipeAction.PASS, null));
 
         EventRecord record = recorded();
 
         assertThat(record.eventType()).isEqualTo(EventType.PASS);
+        assertThat(record.occurredAt()).isEqualTo(OCCURRED_INSTANT);
+        assertThat(record.memberId()).isEqualTo(7L);
+        assertThat(record.campaignId()).isEqualTo(11L);
+        assertThat(record.storeId()).isEqualTo(13L);
+        assertThat(record.serveId()).isEqualTo(SERVE_ID);
         assertThat(record.wishId()).isNull();
+        assertThat(record.couponEventId()).isNull();
+        assertThat(record.memberCouponId()).isNull();
     }
 
     @Test
@@ -117,9 +106,9 @@ class FunnelEventListenerTest {
 
     @Test
     void 같은_이벤트_id는_같은_멱등키가_되고_다른_이벤트_id는_다른_멱등키가_된다() {
-        listener.onImpressionServed(new ImpressionServedEvent("impression:a", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID));
-        listener.onImpressionServed(new ImpressionServedEvent("impression:a", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID));
-        listener.onImpressionServed(new ImpressionServedEvent("impression:b", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID));
+        listener.onSwiped(new SwipedEvent("swipe:a", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID, SwipeAction.PASS, null));
+        listener.onSwiped(new SwipedEvent("swipe:a", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID, SwipeAction.PASS, null));
+        listener.onSwiped(new SwipedEvent("swipe:b", OCCURRED_AT, 7L, 11L, 13L, SERVE_ID, SwipeAction.PASS, null));
 
         ArgumentCaptor<EventRecord> captor = ArgumentCaptor.forClass(EventRecord.class);
         verify(recorder, org.mockito.Mockito.times(3)).record(captor.capture());
@@ -134,12 +123,12 @@ class FunnelEventListenerTest {
      * 없이 이 속성만 지키려고 애너테이션을 직접 읽는다.
      */
     @Test
-    void 수신_메서드_여섯은_모두_커밋_뒤에_받고_트랜잭션_밖_발행도_받는다() {
+    void 수신_메서드_다섯은_모두_커밋_뒤에_받고_트랜잭션_밖_발행도_받는다() {
         List<Method> handlers = Arrays.stream(FunnelEventListener.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(TransactionalEventListener.class))
                 .toList();
 
-        assertThat(handlers).hasSize(6);
+        assertThat(handlers).hasSize(5);
         for (Method handler : handlers) {
             TransactionalEventListener annotation = handler.getAnnotation(TransactionalEventListener.class);
             assertThat(annotation.phase()).as(handler.getName()).isEqualTo(TransactionPhase.AFTER_COMMIT);
