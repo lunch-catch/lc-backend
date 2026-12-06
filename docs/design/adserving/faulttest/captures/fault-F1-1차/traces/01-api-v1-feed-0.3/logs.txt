@@ -1,0 +1,3 @@
+트레이스 dce52bbb6cf1a998001cbeeddf7eacb6 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "dce52bbb6cf1a998001cbeeddf7eacb6"
+
+{"@timestamp":"2026-12-06T11:30:02.248769621+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=1883","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-7","level":"INFO","level_value":20000,"trace_id":"dce52bbb6cf1a998001cbeeddf7eacb6","method":"GET","uri":"/v1/feed","clientIp":"13.125.51.183","service":"lunchcatch","version":"939bf3e35e0e6c3c53d1cc4433b44e0ef8ba2837"}
