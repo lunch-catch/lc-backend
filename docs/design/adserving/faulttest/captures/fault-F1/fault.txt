@@ -1,0 +1,17 @@
+2026-12-06T14:57:37+09:00 API 서버 3대: i-0bc4542f24187b0e9	i-0162f04cb3c6bb7b2	i-0d3b45b66e0d95d66
+2026-12-06T15:03:59+09:00 k6 시작. 장애는 15:11:59 에 일으킨다
+2026-12-06T15:12:01+09:00 F1 페일오버 시작 lunchcatch-lt-db
+2026-12-06T15:33:47+09:00 F1 RDS 가 페일오버를 시작했다: None (UTC)
+2026-12-06T15:33:48+09:00 F1 RDS 가 다시 available
+2026-12-06T15:40:02+09:00 run 이 0 로 끝났다(3 무효는 장애 회차에서 흔하다. 판정은 결과 문서가 한다)
+2026-12-06T15:40:17+09:00 회차 뒤 노출과 판정
+valid	427126
+pending	0
+abandoned	0
+judged	427126
+serve_log	599890
+impression	VALID	427126
+deduction	BILLED	427126
+ledger	CHARGE	1000
+ledger	RESERVE	1000
+

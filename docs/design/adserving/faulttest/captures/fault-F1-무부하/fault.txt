@@ -1,0 +1,6 @@
+[12-06 16:13:37] 무부하 F1: lunchcatch-lt-db 의 오류 로그를 CloudWatch Logs 로 내보낸다
+[12-06 16:15:12] 무부하 F1: 페일오버를 요청했다(주 DB ap-northeast-2c)
+[12-06 16:15:24] 무부하 F1: failover started
+[12-06 16:16:07] 무부하 F1: 페일오버 또는 activation 이 끝났다
+[12-06 16:16:39] 무부하 F1: 다시 available(주 DB ap-northeast-2c -> ap-northeast-2c)
+[12-06 16:18:41] 무부하 F1 끝: 이벤트 5줄, 오류 로그 28줄

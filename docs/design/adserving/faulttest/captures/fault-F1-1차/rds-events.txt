@@ -1,0 +1,16 @@
+2026-12-06T02:36:16.511000+00:00	Multi-AZ instance failover started. 
+2026-12-06T02:36:33.718000+00:00	DB instance restarted
+2026-12-06T02:36:44.623000+00:00	DB instance restarted
+2026-12-06T02:36:56.579000+00:00	Multi-AZ instance failover completed
+2026-12-06T02:36:56.579000+00:00	The user requested a failover of the DB instance.
+2026-12-06T02:41:00.993000+00:00	Multi-AZ instance recovery started.
+2026-12-06T02:45:01.543000+00:00	Multi-AZ instance activation started
+2026-12-06T02:45:18.235000+00:00	DB instance restarted
+2026-12-06T02:45:23.708000+00:00	DB instance restarted
+2026-12-06T02:45:26.515000+00:00	Multi-AZ instance activation completed
+2026-12-06T02:45:26.515000+00:00	The user requested a failover of the DB instance.
+2026-12-06T02:45:58.186000+00:00	Multi-AZ instance recovery completed. Pending failover or activation.
+2026-12-06T02:47:11.612000+00:00	Multi-AZ instance failover started. 
+2026-12-06T02:47:25.768000+00:00	DB instance restarted
+2026-12-06T02:47:56.529000+00:00	The user requested a failover of the DB instance.
+2026-12-06T02:47:56.529000+00:00	Multi-AZ instance failover completed
