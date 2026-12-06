@@ -1,0 +1,41 @@
+트레이스 패널이 60초 안에 뜨지 않았다
+
+Skip to main content
+Explore
+Tempo
+Search...
+ctrl+k
+Explore
+Outline
+Go queryless
+Split
+Add
+2026-12-07 02:26:51 to 2026-12-07 02:36:51
+KST
+Run query
+Share
+A
+(Tempo)
+Query type
+Search
+TraceQL
+Service Graph
+Import trace
+Build complex queries using TraceQL to select a list of traces.
+Documentation
+036e330d8cd0579e085d8171d177f078
+Search Options
+Limit: 20
+Spans Limit: 3
+Table Format: Traces
+|
+Streaming: Disabled
+Metrics Options
+Step: auto
+Type: Range
+|
+Streaming: Disabled
+Get "http://tempo:3200/api/v2/traces/036e330d8cd0579e085d8171d177f078": net/http: request canceled (Client.Timeout exceeded while awaiting headers)
+Add query
+Query history
+Query inspector
