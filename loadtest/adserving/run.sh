@@ -442,7 +442,7 @@ echo \"window \$start \$(ms)\"
 $(hold_line_cmd "\$OUT/k6-$name.log" "$warmup" "$hold_ms")
 # 유지 구간의 실패를 결과 문서에 적으려고 k6 요약을 한 줄로 남긴다(#1329). 화면에는 내지 않는다
 echo \"k6-summary \$(tr -d '\\n' < \$OUT/summary-$name.json 2> /dev/null || true)\"
-grep -E '✓|✗|↳|impression_results|http_reqs|http_req_duration|http_req_failed|iterations|vus_max' \$OUT/k6-$name.log | head -40 || true
+grep -E '✓|✗|↳|impression_results|impression_retries|impression_gave_up|http_reqs|http_req_duration|http_req_failed|iterations|vus_max' \$OUT/k6-$name.log | head -40 || true
 # 원격 쓰기 같은 k6 의 오류가 묻히지 않게 따로 보인다. 요약을 밀어내지 않게 마지막 몇 줄만 본다(lc-infra#60)
 echo \"errors\"
 grep 'level=error' \$OUT/k6-$name.log | tail -5 || true" ) > "$out" || rc=$?

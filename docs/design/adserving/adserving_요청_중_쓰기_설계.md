@@ -14,7 +14,7 @@
 
 | 요청 | 쓰기 | 유실 허용 | 버전과 방식 |
 |---|---|---|---|
-| 노출 | 노출 수집(`impression_log` 와 정산의 판정 기록, 원장) | 1% 미만. 빠진 노출은 과금되지 않는다 | [v1](./impression/adserving-impression-v1-design.md) 단건 동기. 노출 저장과 차감이 한 트랜잭션이다<br>[v2](./impression/adserving-impression-v2-design.md) 차감을 아웃박스로 옮긴다<br>[v3](./impression/adserving-impression-v3-design.md) 판정한 뒤 응답하고 `impression_log` 저장은 인메모리 큐에서 묶어 한다 |
+| 노출 | 노출 수집(`impression_log` 와 정산의 판정 기록, 원장) | 1% 미만. 빠진 노출은 과금되지 않는다 | [v1](./impression/adserving-impression-v1-design.md) 단건 동기. 노출 저장과 차감이 한 트랜잭션이다<br>[v2](./impression/adserving-impression-v2-design.md) 차감을 아웃박스로 옮긴다<br>[v3](./impression/adserving-impression-v3-design.md) 판정한 뒤 응답하고 `impression_log` 저장은 인메모리 큐에서 묶어 한다<br>[v6](./impression/adserving-impression-v6-design.md) 큐가 차면 버리지 않고 `503` 과 `Retry-After` 로 클라이언트가 다시 보내게 한다 |
 | 서빙 | 서빙 로그(`serve_log`) | 1% 미만 | [서빙 v1](./serving/adserving-serving-v1-design.md#쓰기) 인메모리 비동기. 서빙 v3 까지 같다. 3.1 의 조건이 맞으면 Redis Stream 으로 옮긴다 |
 | 서빙 | 접속 위치(`feed_visit_daily`) | 목표 없음 | 서빙 로그와 같다 |
 | 노출 | 유효 노출 수 카운터(Valkey) | 빠지면 `impression_log` 로 다시 센다 | v1 커밋 뒤 실행 |
