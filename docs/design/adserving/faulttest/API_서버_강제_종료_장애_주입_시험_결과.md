@@ -20,3 +20,14 @@
 ## 5. 경고 로그
 
 `run` 이 회차 구간의 `ADSERVING_` 경고와 오류를 이벤트별로 세어 이 절의 표에 적는다(#1094).
+
+| 회차 | 수준 | 이벤트 | 건수 |
+|---|---|---|---|
+| fault-F3 | ERROR | ADSERVING_IMPRESSION_WRITE_FAILED | 130 |
+| fault-F3 | ERROR | ADSERVING_FEED_SERVE_LOG_WRITE_FAILED | 47 |
+| fault-F3 | ERROR | ADSERVING_FEED_VISIT_WRITE_FAILED | 44 |
+| fault-F3 | WARN | ADSERVING_CANDIDATE_CACHE_RELOAD_FAILED | 9 |
+| fault-F3 | WARN | ADSERVING_IMPRESSION_BACKLOG_COUNT_FAILED | 8 |
+| fault-F3 | WARN | ADSERVING_IMPRESSION_DISPATCH_FAILED | 8 |
+| fault-F3 | 수집 | APP_SCRAPE_MISSED | 74 |
+| fault-F3 | 수집 | BATCH_SCRAPE_MISSED | 0 |
