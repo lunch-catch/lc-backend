@@ -36,7 +36,7 @@
 ### lt1503-i150
 
 `run` 이 회차마다 적는다(#1326). 유지 구간만 센다. 지연은 k6 가 본 성공한 요청의 p99 로, 오류는 k6 가 본 실패율로 판정한다(#1449). 분위수는 같은 uri 의 메서드를 합쳐 센다.
-3회 묶음은 핵심 수치와 상세의 평균, 시간, 초당 값은 평균이고, 이름이 `_max`, `_inc`(건수)로 끝나거나 CPU 최대, 허용량 초과인 값은 가장 큰 값, 크레딧과 `_min` 은 가장 작은 값이다.
+4회 묶음은 핵심 수치와 상세의 평균, 시간, 초당 값은 평균이고, 이름이 `_max`, `_inc`(건수)로 끝나거나 CPU 최대, 허용량 초과인 값은 가장 큰 값, 크레딧과 `_min` 은 가장 작은 값이다.
 
 #### 핵심 수치(k6, 유지 구간)
 
@@ -47,20 +47,22 @@
 | feed | lt1503-i150 | 4,500 | 15 | 33.8ms / 76.8ms / 289.7ms | 0 | 0.00% | 0.0ms |
 | feed | lt1503-i300 | 9,000 | 30 | 29.5ms / 79.8ms / 411.0ms | 0 | 0.00% | 0.0ms |
 | feed | lt1503-i500 | 15,000 | 50 | 32.5ms / 133.8ms / 331.3ms | 0 | 0.00% | 0.0ms |
-| feed | **3회 평균** | 9,500 | 31.7 | 31.9ms / 96.8ms / 344.0ms | 0 | 0.00% | 0.0ms |
+| feed | lt1503-i750 | 22,499 | 75 | 41.2ms / 214.9ms / 498.7ms | 0 | 0.00% | 0.0ms |
+| feed | **4회 평균** | 12,749.8 | 42.5 | 34.3ms / 126.3ms / 382.7ms | 0 | 0.00% | 0.0ms |
 | impression | lt1503-i150 | 45,000 | 150 | 5.5ms / 7.7ms / 21.4ms | 0 | 0.00% | 0.0ms |
 | impression | lt1503-i300 | 90,000 | 300 | 5.3ms / 8.2ms / 28.6ms | 0 | 0.00% | 0.0ms |
 | impression | lt1503-i500 | 150,000 | 500 | 5.3ms / 10.8ms / 27.0ms | 0 | 0.00% | 0.0ms |
-| impression | **3회 평균** | 95,000 | 316.7 | 5.4ms / 8.9ms / 25.7ms | 0 | 0.00% | 0.0ms |
+| impression | lt1503-i750 | 224,990 | 750 | 5.9ms / 108.3ms / 132.5ms | 0 | 0.00% | 0.0ms |
+| impression | **4회 평균** | 127,497.5 | 425 | 5.5ms / 33.7ms / 52.4ms | 0 | 0.00% | 0.0ms |
 
 #### 응답 상태 코드(k6, 유지 구간)
 
 0 은 응답을 받지 못한 요청(시간 초과, 연결 실패)이다. 5xx 를 ALB 가 냈는지 API 서버가 냈는지는 k6 가 가를 수 없어 API 대시보드의 ALB 가 직접 낸 5xx 패널에서 본다.
 
-| 요청 | 상태 | lt1503-i150 | lt1503-i300 | lt1503-i500 |
-|---|---|---|---|---|
-| GET /v1/feed | 200 | 4,500 | 9,000 | 15,000 |
-| POST /v1/impressions | 202 | 45,000 | 90,000 | 150,000 |
+| 요청 | 상태 | lt1503-i150 | lt1503-i300 | lt1503-i500 | lt1503-i750 |
+|---|---|---|---|---|---|
+| GET /v1/feed | 200 | 4,500 | 9,000 | 15,000 | 22,499 |
+| POST /v1/impressions | 202 | 45,000 | 90,000 | 150,000 | 224,990 |
 
 #### 유실(유지 구간)
 
@@ -71,9 +73,11 @@
 | 노출 | lt1503-i150 | 45,000 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
 | 노출 | lt1503-i300 | 90,003 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
 | 노출 | lt1503-i500 | 150,376 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
+| 노출 | lt1503-i750 | 224,940 | 47,317 | 21.04% | 1.00% 미만 | **넘음** |
 | 서빙 로그 | lt1503-i150 | 44,989 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
 | 서빙 로그 | lt1503-i300 | 90,000 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
 | 서빙 로그 | lt1503-i500 | 150,451 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
+| 서빙 로그 | lt1503-i750 | 224,989 | 0 | 0.00% | 1.00% 미만 | 안 넘음 |
 
 #### 데우기 확인(유지 구간의 첫 1분과 나머지, k6 성공 요청 p99)
 
@@ -84,45 +88,47 @@
 | feed | lt1503-i150 | 160.0ms | 337.0ms | 0.47 |
 | feed | lt1503-i300 | 425.0ms | 423.0ms | 1.00 |
 | feed | lt1503-i500 | 322.0ms | 277.0ms | 1.16 |
+| feed | lt1503-i750 | 438.0ms | 550.0ms | 0.80 |
 | impression | lt1503-i150 | 18.0ms | 23.0ms | 0.78 |
 | impression | lt1503-i300 | 21.0ms | 31.0ms | 0.68 |
 | impression | lt1503-i500 | 26.0ms | 24.0ms | 1.08 |
+| impression | lt1503-i750 | 109.0ms | 146.0ms | 0.75 |
 
 #### 상세
 
-| 뜻 | 지표 | lt1503-i150 | lt1503-i300 | lt1503-i500 | 3회 묶음 |
-|---|---|---|---|---|---|
-| DB 연결을 기다린 요청 수의 최대(API 서버 합) | `hikari_pending_max` | 0 | 0 | 0 | 0 |
-| 쓰고 있는 DB 연결 수의 최대(API 서버 합) | `hikari_active_max` | 4 | 5 | 7 | 7 |
-| DB 연결을 얻지 못하고 시간이 초과된 수 | `hikari_timeout_inc` | 0 | 0 | 0 | 0 |
-| DB 연결을 얻는 데 걸린 평균 시간(ms) | `hikari_acquire_avg_ms` | 0.075 | 0.297 | 0.703 | 0.358 |
-| DB 연결을 빌려 쓴 평균 시간(ms) | `hikari_usage_avg_ms` | 11.142 | 12.669 | 54.565 | 26.125 |
-| MySQL 의 초당 커밋 수 | `mysql_commit_per_s` | 40.414 | 56.663 | 57.751 | 51.609 |
-| MySQL 의 초당 INSERT 수 | `mysql_insert_per_s` | 38.744 | 65.523 | 30.832 | 45.033 |
-| MySQL 에서 동시에 실행 중인 스레드 수의 최대 | `mysql_threads_running_max` | 5 | 5 | 11 | 11 |
-| API 서버 JVM 의 CPU 사용률 평균(1 이 한도 전부, API 서버 평균) | `app_cpu_avg` | 0.128 | 0.277 | 0.346 | 0.25 |
-| 앱 JVM 의 CPU 사용률 최대(1 이 한도 전부) | `app_cpu_max` | 0.266 | 0.414 | 0.595 | 0.595 |
-| 부하 생성기 CPU 사용률(1분 평균)의 최대(%). 회차의 무효 판정에 쓴다 | `loadgen_cpu_max_pct` | 3.251 | 5.046 | 7.558 | 7.558 |
-| 피드로 내보낸 카드 수 | `served_cards_inc` | 44,989.474 | 90,000 | 150,450.876 | 150,450.876 |
-| 서빙 로그를 쓰다 실패해 버린 행 수 | `serve_log_failed_inc` | 0 | 0 | 0 | 0 |
-| 서빙 로그 대기열이 차 버린 카드 수 | `serve_log_dropped_inc` | 0 | 0 | 0 | 0 |
-| 정산에 넘기지 않은 노출 수의 최대 | `impression_dispatch_backlog_max` | 39 | 184 | 46,879 | 46,879 |
-| 노출 저장 대기열 길이의 최대(API 서버 합) | `impression_queue_max` | 9 | 158 | 4,277 | 4,277 |
-| 노출 저장 대기열이 차 버린 노출 수 | `impression_dropped_inc` | 0 | 0 | 0 | 0 |
-| 노출 묶음 쓰기가 실패한 횟수(다시 쓴다) | `impression_write_failed_inc` | 0 | 0 | 0 | 0 |
-| 다시 써도 실패해 버린 노출 수 | `impression_write_lost_inc` | 0 | 0 | 0 | 0 |
-| 릴레이가 정산 차감 한 번에 걸린 평균 시간(초) | `relay_deduct_avg_s` | 0.058 | 0.089 | 1.241 | 0.463 |
-| 릴레이가 초당 정산에 넘긴 노출 수 | `relay_deduct_rows_per_s` | 150.06 | 299.73 | 319.695 | 256.495 |
-| - | `rds_CPUUtilization` | 26.113 | 33.084 | 43.625 | 43.625 |
-| - | `rds_CPUCreditBalance` | 0 | 0 | 0 | 0 |
-| - | `valkey_lunchcatch-lt-cache-001_EngineCPUUtilization` | 5.596 | 8.836 | 11.5 | 11.5 |
-| - | `valkey_lunchcatch-lt-cache-001_CPUCreditBalance` | 4.664 | 2.672 | 6.042 | 2.672 |
-| - | `valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded` | 0 | 0 | 0 | 0 |
-| - | `valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded` | 0 | 0 | 0 | 0 |
-| - | `valkey_lunchcatch-lt-cache-002_EngineCPUUtilization` | 2.552 | 3.858 | 4.661 | 4.661 |
-| - | `valkey_lunchcatch-lt-cache-002_CPUCreditBalance` | 5.901 | 3.071 | 8.269 | 3.071 |
-| - | `valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded` | 0 | 0 | 0 | 0 |
-| - | `valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded` | 0 | 0 | 0 | 0 |
+| 뜻 | 지표 | lt1503-i150 | lt1503-i300 | lt1503-i500 | lt1503-i750 | 4회 묶음 |
+|---|---|---|---|---|---|---|
+| DB 연결을 기다린 요청 수의 최대(API 서버 합) | `hikari_pending_max` | 0 | 0 | 0 | 0 | 0 |
+| 쓰고 있는 DB 연결 수의 최대(API 서버 합) | `hikari_active_max` | 4 | 5 | 7 | 13 | 13 |
+| DB 연결을 얻지 못하고 시간이 초과된 수 | `hikari_timeout_inc` | 0 | 0 | 0 | 0 | 0 |
+| DB 연결을 얻는 데 걸린 평균 시간(ms) | `hikari_acquire_avg_ms` | 0.075 | 0.297 | 0.703 | 2.252 | 0.832 |
+| DB 연결을 빌려 쓴 평균 시간(ms) | `hikari_usage_avg_ms` | 11.142 | 12.669 | 54.565 | 118.962 | 49.334 |
+| MySQL 의 초당 커밋 수 | `mysql_commit_per_s` | 40.414 | 56.663 | 57.751 | 76.365 | 57.798 |
+| MySQL 의 초당 INSERT 수 | `mysql_insert_per_s` | 38.744 | 65.523 | 30.832 | 3.726 | 34.706 |
+| MySQL 에서 동시에 실행 중인 스레드 수의 최대 | `mysql_threads_running_max` | 5 | 5 | 11 | 17 | 17 |
+| API 서버 JVM 의 CPU 사용률 평균(1 이 한도 전부, API 서버 평균) | `app_cpu_avg` | 0.128 | 0.277 | 0.346 | 0.459 | 0.302 |
+| 앱 JVM 의 CPU 사용률 최대(1 이 한도 전부) | `app_cpu_max` | 0.266 | 0.414 | 0.595 | 0.616 | 0.616 |
+| 부하 생성기 CPU 사용률(1분 평균)의 최대(%). 회차의 무효 판정에 쓴다 | `loadgen_cpu_max_pct` | 3.251 | 5.046 | 7.558 | 10.401 | 10.401 |
+| 피드로 내보낸 카드 수 | `served_cards_inc` | 44,989.474 | 90,000 | 150,450.876 | 224,989.474 | 224,989.474 |
+| 서빙 로그를 쓰다 실패해 버린 행 수 | `serve_log_failed_inc` | 0 | 0 | 0 | 0 | 0 |
+| 서빙 로그 대기열이 차 버린 카드 수 | `serve_log_dropped_inc` | 0 | 0 | 0 | 0 | 0 |
+| 정산에 넘기지 않은 노출 수의 최대 | `impression_dispatch_backlog_max` | 39 | 184 | 46,879 | 237,264 | 237,264 |
+| 노출 저장 대기열 길이의 최대(API 서버 합) | `impression_queue_max` | 9 | 158 | 4,277 | 30,000 | 30,000 |
+| 노출 저장 대기열이 차 버린 노출 수 | `impression_dropped_inc` | 0 | 0 | 0 | 47,317.112 | 47,317.112 |
+| 노출 묶음 쓰기가 실패한 횟수(다시 쓴다) | `impression_write_failed_inc` | 0 | 0 | 0 | 0 | 0 |
+| 다시 써도 실패해 버린 노출 수 | `impression_write_lost_inc` | 0 | 0 | 0 | 0 | 0 |
+| 릴레이가 정산 차감 한 번에 걸린 평균 시간(초) | `relay_deduct_avg_s` | 0.058 | 0.089 | 1.241 | 4.855 | 1.561 |
+| 릴레이가 초당 정산에 넘긴 노출 수 | `relay_deduct_rows_per_s` | 150.06 | 299.73 | 319.695 | 63.158 | 208.161 |
+| - | `rds_CPUUtilization` | 26.113 | 33.084 | 43.625 | 13.905 | 43.625 |
+| - | `rds_CPUCreditBalance` | 0 | 0 | 0 | - | 0 |
+| - | `valkey_lunchcatch-lt-cache-001_EngineCPUUtilization` | 5.596 | 8.836 | 11.5 | - | 11.5 |
+| - | `valkey_lunchcatch-lt-cache-001_CPUCreditBalance` | 4.664 | 2.672 | 6.042 | 6.995 | 2.672 |
+| - | `valkey_lunchcatch-lt-cache-001_NetworkBandwidthInAllowanceExceeded` | 0 | 0 | 0 | 0 | 0 |
+| - | `valkey_lunchcatch-lt-cache-001_NetworkBandwidthOutAllowanceExceeded` | 0 | 0 | 0 | 0 | 0 |
+| - | `valkey_lunchcatch-lt-cache-002_EngineCPUUtilization` | 2.552 | 3.858 | 4.661 | 4.759 | 4.759 |
+| - | `valkey_lunchcatch-lt-cache-002_CPUCreditBalance` | 5.901 | 3.071 | 8.269 | 10.581 | 3.071 |
+| - | `valkey_lunchcatch-lt-cache-002_NetworkBandwidthInAllowanceExceeded` | 0 | 0 | 0 | 0 | 0 |
+| - | `valkey_lunchcatch-lt-cache-002_NetworkBandwidthOutAllowanceExceeded` | 0 | 0 | 0 | 0 | 0 |
 
 <details><summary><b>lt1503-i150</b>: 대시보드, 트레이스, 기준 초과</summary>
 
@@ -321,6 +327,77 @@ p99 는 k6 가 본 유지 구간의 성공한 요청 p99 다(위 핵심 수치�
 | `CouponExpirationJob.expireCoupons()` | 5분(설정) | 있음 | 852.1ms | 안 넘음 |
 | `DailyJobScheduler.sendHeartbeat()` | 판정하지 않음(상태 확인) | 있음 | 645.9ms | - |
 | `DailyJobScheduler.takeOverStale()` | 판정하지 않음(상태 확인) | 있음 | 696.4ms | - |
+| `CandidateBudgetRefreshJob.refresh()` | 10분(기본값) | 없음 | - | - |
+| `CouponConsistencyJob.verifyCoupons()` | 10분(기본값) | 없음 | - | - |
+| `CouponIssueCloseJob.closeCoupons()` | 10분(기본값) | 없음 | - | - |
+| `CouponIssueOpenJob.openCoupons()` | 10분(기본값) | 없음 | - | - |
+| `CouponPreparationJob.prepareCoupons()` | 1시간 55분(설정) | 없음 | - | - |
+| `CouponQueuePreparationJob.prepareQueues()` | 5분(설정) | 없음 | - | - |
+| `DailyAggregationJob.run()` | 10분(기본값) | 없음 | - | - |
+| `DailyJobScheduler.runDailyBundle()` | 10분(기본값) | 없음 | - | - |
+| `EventLogRetentionJob.purgeExpiredEvents()` | 10분(기본값) | 없음 | - | - |
+| `KakaoUnlinkRetryScheduler.retryPendingUnlinks()` | 10분(기본값) | 없음 | - | - |
+| `LogRetentionJob.purgeExpired()` | 10분(기본값) | 없음 | - | - |
+| `PgChargeReconciliationScheduler.reconcile()` | 10분(기본값) | 없음 | - | - |
+| `TemplateVersionPurgeScheduler.purgeSoftDeletedVersions()` | 10분(기본값) | 없음 | - | - |
+
+</details>
+
+<details><summary><b>lt1503-i750</b>: 대시보드, 트레이스, 기준 초과</summary>
+
+### 대시보드
+
+![lt1503-i750 2. API](inflow-1503/lt1503-i750/dashboards/2._서비스/2._API.png)
+![lt1503-i750 1. 광고 서빙](inflow-1503/lt1503-i750/dashboards/3._도메인/1._광고_서빙.png)
+
+#### 나머지 대시보드
+
+| 분류 | 대시보드 |
+|---|---|
+| 개요 | [시스템 개요](inflow-1503/lt1503-i750/dashboards/1._개요/시스템_개요.png) |
+| 서비스 | [SLI](inflow-1503/lt1503-i750/dashboards/2._서비스/1._SLI.png), [백그라운드 작업](inflow-1503/lt1503-i750/dashboards/2._서비스/3._백그라운드_작업.png) |
+| 런타임 | [애플리케이션 서버 자원](inflow-1503/lt1503-i750/dashboards/4._런타임/애플리케이션_서버_자원.png) |
+| 의존 시스템 | [RDB](inflow-1503/lt1503-i750/dashboards/5._의존_시스템/1._RDB.png), [인메모리 DB](inflow-1503/lt1503-i750/dashboards/5._의존_시스템/2._인메모리_DB.png), [외부 연동](inflow-1503/lt1503-i750/dashboards/5._의존_시스템/3._외부_연동.png) |
+| 인프라 | [호스트](inflow-1503/lt1503-i750/dashboards/6._인프라/1._호스트.png), [모니터링 상태](inflow-1503/lt1503-i750/dashboards/6._인프라/2._모니터링_상태.png) |
+| 테스트 | [부하 시험](inflow-1503/lt1503-i750/dashboards/7._테스트/부하_시험.png) |
+
+### 트레이스
+
+트레이스: 기준을 넘은 것은 있지만 그 트레이스가 없다. 트레이싱을 켰는지 본다
+
+### 기준 초과(유지 구간)
+
+#### API
+
+p99 는 k6 가 본 유지 구간의 성공한 요청 p99 다(위 핵심 수치와 같은 값). 판정은 API 대시보드의 기준을 넘은 그래프와 같은 기준이다. 곧 ALB 가 잰 API(대상 그룹)별 p99 가 목표를 넘었는지로 정하고, 대상 그룹이 따로 없는 API 는 대상 그룹 app 의 값을 기본 기준과 견준다. 로컬은 ALB 가 없어 k6 의 p99 로 정한다. k6 가 부르지 않은 API 는 판정하지 않는다.
+
+| API | 기준 | p99(k6) | 판정 | 가장 오래 걸린 트레이스 |
+|---|---|---|---|---|
+| GET /v1/feed | 300.0ms(설정) | 498.7ms | **넘음** | - |
+| POST /v1/impressions | 500.0ms(설정) | 132.5ms | 안 넘음 | - |
+
+#### 요청 경로의 메서드
+
+메서드: Tempo 에 이 구간의 남은 트레이스가 없다. 앱에 추적을 붙이지 않았거나 샘플링에서 모두 빠졌다
+
+#### 릴레이와 워커
+
+| 작업 | 종류 | 기준 | 값 | 판정 | 참고 |
+|---|---|---|---|---|---|
+| `adserving.impression` | 아웃박스 릴레이 | 5.00초(기본값) | 발행 지연 p99 5분 49초 | **넘음** | 미발행 최대 124382, 가장 오래 기다린 미발행 308.2초 |
+| `adserving.impression-write` | 비동기 워커 | 5.00초(기본값) | 가장 오래 기다린 일 1분 7초 | **넘음** | 대기열 최대 30000 |
+| `adserving.serve-log-write` | 비동기 워커 | 5.00초(기본값) | 가장 오래 기다린 일 47.63초 | **넘음** | 대기열 최대 3431 |
+| `coupon.issue` | 비동기 워커 | 1.00초(설정) | 가장 오래 기다린 일 0.0ms | 안 넘음 | 대기열 최대 0 |
+| `coupon.issue-recovery` | 비동기 워커 | 1.00초(설정) | 가장 오래 기다린 일 0.0ms | 안 넘음 | 대기열 최대 0 |
+| `coupon.sold-out-notification` | 비동기 워커 | 6.00초(설정) | 가장 오래 기다린 일 0.0ms | 안 넘음 | 대기열 최대 0 |
+
+#### 기준을 넘은 cron
+
+| 작업 | 기준 | 구간에 실행 | 실행 한 번 | 판정 |
+|---|---|---|---|---|
+| `CouponExpirationJob.expireCoupons()` | 5분(설정) | 있음 | 2.15초 | 안 넘음 |
+| `DailyJobScheduler.sendHeartbeat()` | 판정하지 않음(상태 확인) | 있음 | 1.27초 | - |
+| `DailyJobScheduler.takeOverStale()` | 판정하지 않음(상태 확인) | 있음 | 671.4ms | - |
 | `CandidateBudgetRefreshJob.refresh()` | 10분(기본값) | 없음 | - | - |
 | `CouponConsistencyJob.verifyCoupons()` | 10분(기본값) | 없음 | - | - |
 | `CouponIssueCloseJob.closeCoupons()` | 10분(기본값) | 없음 | - | - |
