@@ -1,0 +1,3 @@
+트레이스 52cb8f712a0cc014010068766bc1c23b 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "52cb8f712a0cc014010068766bc1c23b"
+
+{"@timestamp":"2026-12-06T02:27:41.952238209+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=8720","logger_name":"com.launchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-29","level":"INFO","level_value":20000,"trace_id":"52cb8f712a0cc014010068766bc1c23b","method":"GET","uri":"/v1/feed","clientIp":"3.35.214.235","service":"launchcatch","version":"d2d12a8484f71b34a7a3918c8817ae1f37007a5d"}
