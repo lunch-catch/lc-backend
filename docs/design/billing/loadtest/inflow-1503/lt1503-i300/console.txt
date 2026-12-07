@@ -112,3 +112,6 @@ traces.txt  0 개  기준을 넘은 것은 있지만 그 트레이스가 없다.
 [18:48:34] 3. /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/inflow-1503/lt1503-i300
 [18:48:34]    성공 13 / 실패 0
 result lt1503-i300 -> /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/event_log_쓰기_감소_뒤_노출_유입_한계_시험_결과.md
+committed e85c34d5 docs/design/billing/loadtest/event_log_쓰기_감소_뒤_노출_유입_한계_시험_결과.md /mnt/d/URECA/LG-lc/lc-backend/docs/design/billing/loadtest/inflow-1503/lt1503-i300
+valid lt1503-i300
+== 18:50:45 run rc=0
