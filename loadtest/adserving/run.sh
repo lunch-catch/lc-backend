@@ -110,13 +110,15 @@ relay_deduct_rows_per_s 릴레이가 초당 정산에 넘긴 노출 수
 # --env 는 앱과 배치에 같게, --app-env 와 --batch-env 는 그 역할에만 넣는다(#1244). API 서버와 배치 서버의 DB 시간 제한처럼 값이 다를 때 쓴다.
 #
 switch_options() {
-  label=""; nopool=""; extra=""; app_extra=""; batch_extra=""
+  label=""; nopool=""; extra=""; app_extra=""; batch_extra=""; fresh_db=""
   local opt pair key
   while [ $# -gt 0 ]; do
     opt="$1"
     case "$opt" in
       --tracing) label="${2:?--tracing 뒤에 이름을 준다}"; shift 2; continue ;;
       --no-pool) nopool=1; shift; continue ;;
+      # 다시 띄우기 전에 데이터베이스를 다시 만든다(#1578). 측정의 첫 회차가 reset 에서 서버를 또 다시 띄우지 않게 version 이 준다
+      --fresh-db) fresh_db=1; shift; continue ;;
       --env|--app-env|--batch-env) ;;
       *) die "모르는 선택지다: $opt" ;;
     esac
@@ -144,6 +146,7 @@ switch_options() {
 }
 
 seed() {
+  step seed
   # 로컬은 지금 작업 트리의 생성기로 로컬 MySQL 에 넣는다
   if [ -n "$LOCAL" ]; then
     python3 "$ROOT/loadtest/adserving/gen_data.py" --date "$(TZ=Asia/Seoul date +%F)" --members "$members" --stores 1000 | local_mysql
@@ -263,7 +266,7 @@ case "${LOCAL:+local-}${1:-}" in
   local-switch)
     shift
     switch_options "$@"
-    local_switch "$label" "$nopool" "$extra" "$app_extra" "$batch_extra"
+    local_switch "$label" "$nopool" "$extra" "$app_extra" "$batch_extra" "$fresh_db"
     ;;
   seed|local-seed)
     members="${2:-120000}"
@@ -319,6 +322,18 @@ OVERRIDE"
     pids=""; rc=0
     # 여러 대면 aws 가 탭으로 잇는다. echo 로 공백 하나씩으로 펴서 아래 case 가 id 를 찾게 한다
     batches=" $(echo $(instances batch)) "
+    #
+    # 교체를 멈춘 뒤에 지운다. 지운 동안 헬스체크가 실패해도 서버가 바뀌지 않는다.
+    # 배치 서버를 못 찾았으면 지우지 않는다. 지운 뒤 다시 띄울 서버가 모자라면 표 없이 남는다
+    #
+    if [ -n "$fresh_db" ]; then
+      # shellcheck disable=SC2086
+      [ -n "${batches// /}" ] || { aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE; die "떠 있는 배치 서버가 없다"; }
+      # 지우다 실패해도 remote 의 die 가 스크립트를 끝내 교체를 멈춘 채 남기지 않게 서브셸에서 지운다
+      # shellcheck disable=SC2086
+      ( recreate_database ) || { aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE; die "데이터베이스를 다시 만들지 못했다. 교체는 다시 켰다"; }
+    fi
+    step restart
     for id in $apps $batches; do
       tracing="$app_tracing"
       case "$batches" in *" $id "*) tracing="$batch_tracing" ;; esac
@@ -405,6 +420,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
     esac
     # 유지 시간은 k6 의 DURATION 그대로 넘기고, 유지 구간의 경계를 출력하려고 밀리초로도 바꾼다(#1092)
     hold_ms=$(( $(k6_seconds "$hold") * 1000 ))
+    step precheck "$name"
     # 실행 상한, 회원 범위, DB 의 EBS 대역폭 잔고가 맞을 때만 띄운다(#1413)
     run_precheck $(( warmup + RAMP_SECONDS + hold_ms / 1000 )) "$base" "$RUN_MEMBERS"
     #
@@ -426,6 +442,7 @@ JWT_SECRET=\"\$JWT\" python3 /tmp/lt-prepare.py http://localhost:8080 \$(TZ=Asia
       prof_pid=$!
     fi
     require_snapshot "$name"
+    step load "$name"
     # 경고 로그를 셀 구간이다. k6 가 중간에 멈추거나 원격 명령이 실패해도 그때까지를 센다
     start=$(now_ms); rc=0; out=$(mktemp)
     ( loadgen "$LOADGEN_TIMEOUT" "ulimit -n 250000 2> /dev/null || true
