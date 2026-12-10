@@ -327,8 +327,11 @@ OVERRIDE"
     # 배치 서버를 못 찾았으면 지우지 않는다. 지운 뒤 다시 띄울 서버가 모자라면 표 없이 남는다
     #
     if [ -n "$fresh_db" ]; then
+      # shellcheck disable=SC2086
       [ -n "${batches// /}" ] || { aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE; die "떠 있는 배치 서버가 없다"; }
-      recreate_database
+      # 지우다 실패해도 remote 의 die 가 스크립트를 끝내 교체를 멈춘 채 남기지 않게 서브셸에서 지운다
+      # shellcheck disable=SC2086
+      ( recreate_database ) || { aws autoscaling resume-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE; die "데이터베이스를 다시 만들지 못했다. 교체는 다시 켰다"; }
     fi
     step restart
     for id in $apps $batches; do
