@@ -1,0 +1,3 @@
+트레이스 dc8c54050de7105004151b51d603a227 의 로그 1 줄. 쿼리 {container=~"lunchcatch.*"} |= "dc8c54050de7105004151b51d603a227"
+
+{"@timestamp":"2026-12-10T21:24:02.606909045+09:00","@version":"1","message":"event=HTTP_ACCESS status=200 durationMs=642","logger_name":"com.lunchcatch.global.logging.HttpBodyLoggingFilter","thread_name":"http-nio-8080-exec-6","level":"INFO","level_value":20000,"trace_id":"dc8c54050de7105004151b51d603a227","method":"GET","uri":"/v1/feed","clientIp":"3.38.108.188","service":"lunchcatch","version":"ba3db25e3396a44ae900e91605afb5eb53e584c5"}
