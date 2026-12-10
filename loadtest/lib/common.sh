@@ -264,15 +264,28 @@ SH
 #
 reset_state() {
   local svc i id pids rc apps batches
+  #
+  # switch --fresh-db 가 방금 데이터베이스를 다시 만들고 모든 서버를 다시 띄웠으면 다시 띄우지 않고 Valkey 만 비운다(#1578).
+  # 측정의 첫 회차가 그렇다. 다시 띄우기를 두 번 하면 회차마다 몇 분이 더 든다
+  #
+  if [ -n "${RESET_KEEP_SERVERS:-}" ]; then
+    echo "reset 은 switch 가 데이터베이스를 다시 만들고 다시 띄워 Valkey 만 비운다"
+    if [ -z "$LOCAL" ]; then
+      apps=$(instances app) || die "API 서버를 찾지 못했다. member-env.sh status 로 환경을 확인한다"
+      # 도메인의 reset 이 reset_state 앞에 교체를 멈췄을 수 있어 다시 켠다. 다시 띄웠을 때와 같다
+      resume_replace_when_healthy "$apps"
+    fi
+    flush_valkey
+    return
+  fi
   if [ -n "$LOCAL" ]; then
-    docker stop "$LOCAL_PROJECT-app-1" "$LOCAL_PROJECT-batch-1" > /dev/null
-    printf '%s\n' "$RECREATE_DATABASE" | local_mysql -N
+    recreate_database
+    step restart
     docker start "$LOCAL_PROJECT-app-1" "$LOCAL_PROJECT-batch-1" > /dev/null
     for svc in app batch; do
       local_ready "$svc"
     done
-    docker exec "$LOCAL_PROJECT-valkey-1" valkey-cli FLUSHALL > /dev/null
-    echo "valkey $(docker exec "$LOCAL_PROJECT-valkey-1" valkey-cli DBSIZE)"
+    flush_valkey
     return
   fi
   # 데이터베이스를 지운 뒤에 서버를 찾지 못하면 다시 띄우지 못해 표 없이 남는다. 지우기 전에 API 서버와 배치 서버를 찾아 둔다
@@ -280,13 +293,10 @@ reset_state() {
   batches=$(instances batch) || die "배치 서버를 찾지 못했다. member-env.sh status 로 환경을 확인한다"
   [ -n "$apps" ] || die "떠 있는 API 서버가 없다"
   [ -n "$batches" ] || die "떠 있는 배치 서버가 없다"
-  remote "$(instance app)" 300 "set -euo pipefail
-$DB_ENV
-mysql -N <<'SQL'
-$RECREATE_DATABASE
-SQL"
+  recreate_database
   # shellcheck disable=SC2086
   aws autoscaling suspend-processes --auto-scaling-group-name "$PROJECT-app" --scaling-processes $SCALING_PAUSE
+  step restart
   pids=""; rc=0
   for id in $apps $batches; do
     echo "restart $id"
@@ -309,6 +319,38 @@ curl -fs localhost:8081/actuator/health/readiness" &
     die "다시 띄우지 못한 서버가 있다. 위 출력에서 그 서버를 확인한다"
   fi
   resume_replace_when_healthy "$apps"
+  flush_valkey
+}
+
+# 회차 준비의 단계마다 한국 시각을 찍는다(#1578). 다음 step 줄까지가 그 단계에 걸린 시간이다
+step() { echo "step $(TZ=Asia/Seoul date +%T) $*"; }
+
+#
+# 앱의 데이터베이스를 지우고 다시 만든다. 표는 그 뒤 앱과 배치를 다시 띄울 때 Flyway 가 만든다.
+# 로컬은 앱과 배치를 내린 뒤 지운다. 다시 띄우는 쪽(reset_state, local_switch)이 그 컨테이너를 띄운다.
+# 부하 시험 환경은 접속 정보를 앱 컨테이너에서 읽어야 해(DB_ENV) 앱이 떠 있는 채로 지운다.
+#
+recreate_database() {
+  step database
+  if [ -n "${LOCAL:-}" ]; then
+    docker stop "$LOCAL_PROJECT-app-1" "$LOCAL_PROJECT-batch-1" > /dev/null
+    printf '%s\n' "$RECREATE_DATABASE" | local_mysql -N
+    return
+  fi
+  remote "$(instance app)" 300 "set -euo pipefail
+$DB_ENV
+mysql -N <<'SQL'
+$RECREATE_DATABASE
+SQL"
+}
+
+flush_valkey() {
+  step valkey
+  if [ -n "${LOCAL:-}" ]; then
+    docker exec "$LOCAL_PROJECT-valkey-1" valkey-cli FLUSHALL > /dev/null
+    echo "valkey $(docker exec "$LOCAL_PROJECT-valkey-1" valkey-cli DBSIZE)"
+    return
+  fi
   remote "$(instance app)" 300 "set -euo pipefail
 CACHE=\$(docker inspect $PROJECT --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^VALKEY_HOST=' | cut -d= -f2-)
 docker run --rm valkey/valkey:9.0-alpine valkey-cli -h \"\$CACHE\" FLUSHALL
@@ -791,11 +833,14 @@ record_scaling() {
 }
 
 # 회차 하나를 같은 조건에서 시작한다(#1361). 데이터를 처음 상태로 되돌리고, 도메인이 PREPARE_STEP 을 1 로 두면 prepare 도 부른다
+# 셋째 인자가 keep 이면 switch --fresh-db 가 방금 데이터베이스를 다시 만들고 다시 띄운 것이라 reset 이 다시 띄우지 않는다(#1578)
 fresh_run() {
-  local self="$1" name="$2"
+  local self="$1" name="$2" keep="${3:-}"
+  step app-count "$name"
   start_app_count
-  "$self" ${LOCAL:+--local} reset || die "$name 앞의 reset 이 실패했다"
-  [ "${PREPARE_STEP:-}" != 1 ] || "$self" ${LOCAL:+--local} prepare || die "$name 앞의 prepare 가 실패했다"
+  step reset "$name"
+  RESET_KEEP_SERVERS="$keep" "$self" ${LOCAL:+--local} reset || die "$name 앞의 reset 이 실패했다"
+  [ "${PREPARE_STEP:-}" != 1 ] || { step prepare "$name"; "$self" ${LOCAL:+--local} prepare; } || die "$name 앞의 prepare 가 실패했다"
 }
 
 run_version() {
@@ -873,15 +918,17 @@ run_version() {
   case "$from" in
     measure)
       # 측정 회차부터 트레이싱을 붙인다(#1177). 이름이 트레이스의 run 라벨이 된다
+      # 데이터베이스도 이때 다시 만들어 첫 회차의 reset 이 서버를 또 다시 띄우지 않게 한다(#1578)
+      step switch "$name"
       if [ -n "${LOCAL:-}" ]; then
-        "$self" --local switch --tracing "$name" ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
+        "$self" --local switch --tracing "$name" --fresh-db ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
       else
-        "$self" switch "$sha" --tracing "$name" ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
+        "$self" switch "$sha" --tracing "$name" --fresh-db ${switch_args[@]+"${switch_args[@]}"} || die "$name 의 switch 가 실패했다"
       fi
       i=0
       for base in "${RUN_BASES[@]:0:$runs}"; do
         i=$((i + 1)); rc=0
-        fresh_run "$self" "$name-run$i"
+        fresh_run "$self" "$name-run$i" "$([ "$i" -ne 1 ] || echo keep)"
         "$self" ${LOCAL:+--local} run "$name-run$i" "$base" ${rate:-100} ${hold:-5m} ${scen_args[@]+"${scen_args[@]}"} || rc=$?
         if [ "$rc" -ne 0 ]; then
           echo "STOP $name-run$i 가 $rc 로 끝났다(3 무효, 4 캡처 실패, 5 프로파일링 실패). 위 출력의 INVALID, SNAPSHOT-FAILED, PROFILE-FAILED 를 본다"
@@ -2729,9 +2776,11 @@ after_run() {
   read -r _ hs he < <(grep -m1 '^hold ' "$out" || echo "hold 0 0")
   [ "$ws" -gt 0 ] && [ "$hs" -gt 0 ] || { echo "INVALID $name: run 의 출력에 window 나 hold 줄이 없다"; return 3; }
   # 결과는 유지 구간만 센다(README "데우기와 램프업"). 상세 표와 무효 판정의 크레딧도 유지 구간의 값이다(#1557)
+  step metrics "$name"
   echo "metrics $name hold $hs $he"
   metrics_out=$(mktemp)
   metrics "$hs" "$he" | tee "$metrics_out" || echo "WARN: $name 의 서버 지표를 다 모으지 못했다" >&2
+  step snapshot "$name"
   echo "snapshot $name $ws ~ $he"
   [ -z "${LOCAL:-}" ] || target=--local
   #
@@ -2792,8 +2841,10 @@ after_run() {
         echo "WARN: $name 의 프로파일링이 실패해 진단 절에 적지 않고 커밋하지 않았다.${SNAPSHOT_OUT:+ 캡처는 $SNAPSHOT_OUT/$name 에 있다}" >&2
         return 0
       fi
+      step result "$name"
       record_diag "$name"
       commit_diag "$name"
+      step end "$name"
       return 0 ;;
   esac
   "$LC_INFRA_DIR/scripts/loadtest-snapshot.sh" "$target" --label "$name" --from "$ws" --to "$he" \
@@ -2803,6 +2854,7 @@ after_run() {
 k6 가 목표 부하 구간 끝 전에 멈췄다: window 끝 $we < hold 끝 $he"
   invalid="$invalid$(loadgen_busy "$hs" "$he")$(cache_exhausted "$metrics_out")$(client_errors "$hs" "$he")$(restarted "$ws" "$we")"
   # 유효한 회차만 결과 문서에 적는다. 무효 회차와 캡처가 실패한 회차는 다시 잴 회차다
+  step result "$name"
   [ -n "$invalid" ] || [ "$snap_rc" -ne 0 ] || record_result "$name" "$hs" "$he" "$metrics_out" "$out"
   rm -f "$metrics_out"
   # 캡처 실패는 무효 회차여도 알린다. 무효 회차도 원인을 보려면 그림이 있어야 한다
@@ -2812,6 +2864,7 @@ k6 가 목표 부하 구간 끝 전에 멈췄다: window 끝 $we < hold 끝 $he"
     return 3
   fi
   [ "$snap_rc" -eq 0 ] || return 4
+  step end "$name"
   echo "valid $name"
 }
 
@@ -3264,7 +3317,7 @@ local_override() {
 }
 
 local_switch() {
-  local label="${1:-}" nopool="${2:-}" extra="${3:-}" app_extra="${4:-}" batch_extra="${5:-}" dir="$ROOT/build/otel" over="" i svc ready
+  local label="${1:-}" nopool="${2:-}" extra="${3:-}" app_extra="${4:-}" batch_extra="${5:-}" fresh_db="${6:-}" dir="$ROOT/build/otel" over="" i svc ready
   if [ -n "$label" ]; then
     mkdir -p "$dir"
     # 받다 끊긴 jar 가 남아 다음에 그대로 쓰이지 않게 다 받은 뒤에만 제 이름으로 옮긴다
@@ -3283,6 +3336,9 @@ local_switch() {
   # 앱과 메모리를 나눠 써, 설정을 바꿀 때마다 둘을 다시 띄워 비운다(#1267). 부하 시험 환경은 모니터링 서버가 따로라 하지 않는다.
   #
   docker restart "$LOCAL_PROJECT-alloy-1" "$LOCAL_PROJECT-tempo-1" > /dev/null
+  # --fresh-db 면 앱과 배치를 내리고 데이터베이스를 다시 만든다. 아래 up 이 내린 컨테이너를 띄워 Flyway 가 표를 만든다(#1578)
+  [ -z "$fresh_db" ] || recreate_database
+  step restart
   # 부하 시험 환경처럼 배치를 따로 띄운다(#1244). 앱은 스케줄러를 끄고 배치가 batch 프로필로 작업을 돈다
   LC_BACKEND_DIR="$ROOT" docker compose -f "$LC_INFRA_DIR/observability/local/compose.yaml" \
     -f "$LC_INFRA_DIR/observability/local/compose.lt-like.yaml" ${over:+-f "$over"} \
