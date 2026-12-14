@@ -131,6 +131,11 @@ for job, (check, low, high) in expect.items():
         problems.append(f'{job} 가 이어받기나 재실행을 거쳤다(세대 {attempt}, 재실행 {retry})')
     if not low <= count <= high:
         problems.append(f'{job} 확인 건수 {count} 가 기대 {low} ~ {high} 밖이다')
+# 오류 캠페인 하나는 시작이나 가게 요약 한쪽에서만 빠지므로 두 부족분의 합이 오류 수와 같아야 한다
+if 'CHECK_START' in checks and 'CHECK_SUMMARY' in checks:
+    lost = (200 * k - checks['CHECK_START']) + (450 * k - checks['CHECK_SUMMARY'])
+    if lost != errors:
+        problems.append(f'시작과 가게 요약의 부족분 합 {lost} 이 오류 캠페인 {errors} 와 다르다')
 print('합계 %d ms (%.1f초)' % (total, total / 1000))
 if problems:
     print('INVALID 이 회차는 무효다:')
@@ -164,7 +169,7 @@ ebs_precheck() {
     --dimensions "Name=DBInstanceIdentifier,Value=$PROJECT-db" --start-time "$since" --end-time "$(date -u +%FT%TZ)" \
     --period 300 --statistics Minimum --query 'sort_by(Datapoints,&Timestamp)[-1].Minimum' --output text 2> /dev/null || echo None)
   case "$balance" in
-    None|"") echo "WARN: DB 의 EBS 대역폭 잔고를 읽지 못했다. 막 띄운 DB 면 잔고가 차 있다" >&2; return 0 ;;
+    None|"") die "DB 의 EBS 대역폭 잔고를 읽지 못했다. 잠시 뒤 다시 돌린다" ;;
   esac
   awk -v b="$balance" -v m="$LT_EBS_MIN" 'BEGIN { exit !(b >= m) }' \
     || die "DB 의 EBS 대역폭 잔고가 ${balance}% 로 ${LT_EBS_MIN}% 보다 낮다. 환경을 다시 띄우거나 기다린다"
