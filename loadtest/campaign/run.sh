@@ -91,38 +91,46 @@ print(f'prepare-failed {wait}초 안에 네 단계가 끝나지 않았다: {seen
 sys.exit(1)
 PY
 
-# 단계 행(표준 입력)을 읽어 보이고 유효 회차인지 가른다. 인자는 규모와 오류 비율이다
+# 단계 행과 확인 건수(표준 입력)를 읽어 보이고 유효 회차인지 가른다. 인자는 규모와 오류 비율이다
+# 묶음 단계는 처리 건수를 processed_count 에 남기지 않아(DailyJob.run 이 void 다) 단계가 바꾼 행을 DB 에서 센 값(CHECK_ 줄)으로 견준다
 IFS= read -r -d '' STEPS_PY <<'PY' || true
 import sys
 scale, ratio = int(sys.argv[1]), float(sys.argv[2])
 rows = [l.split('	') for l in sys.stdin.read().splitlines() if l.strip()]
-# 단계 순서대로 기대하는 처리 건수다(결과 문서 4절). 규모 1,000 이면 200, 200, 550, 100 이고 10,000 이면 10배다
 k = scale // 1000
-expect = {'CAMPAIGN_END_EXPIRED': 200 * k, 'CAMPAIGN_START_SCHEDULED': 200 * k,
-          'CAMPAIGN_STORE_SUMMARY': 550 * k, 'CAMPAIGN_APPLY_PENDING_BUDGET': 100 * k}
 errors = int(scale * ratio + 0.5)
-# 오류 캠페인은 RUNNING, START_PLAIN, START_REPLACE 에서만 나와 종료와 하루 예산 변경에는 닿지 않는다.
-# 시작과 가게 요약은 오류만큼 덜 처리할 수 있어 기대에서 errors 까지 덜어 낸 범위를 받는다
-low = {'CAMPAIGN_START_SCHEDULED': errors, 'CAMPAIGN_STORE_SUMMARY': errors}
+# 단계, 확인 이름, 기대하는 확인 건수의 범위다(결과 문서 4절)
+# 종료는 END_ACTIVE 150 + END_SCHEDULED 50, 시작은 START_PLAIN 100 + START_REPLACE 100 이고 1,000건 규모 기준이다
+# 가게 요약은 시작일이 오늘이 아닌 ACTIVE(RUNNING 350 + PENDING_BUDGET 100)만 센다. 시작 단계가 켠 캠페인은 시작 단계가 이미 요약을 만든다
+# 하루 예산 변경은 예약 100건이 모두 적용되면 남은 예약이 0 이라 적용 건수를 100 - 남은 수로 낸다
+# 오류 캠페인은 RUNNING, START_PLAIN, START_REPLACE 에서만 나와 시작과 가게 요약은 오류만큼 덜 처리할 수 있다
+expect = {'CAMPAIGN_END_EXPIRED': ('CHECK_END', 200 * k, 200 * k),
+          'CAMPAIGN_START_SCHEDULED': ('CHECK_START', 200 * k - errors, 200 * k),
+          'CAMPAIGN_STORE_SUMMARY': ('CHECK_SUMMARY', 450 * k - errors, 450 * k),
+          'CAMPAIGN_APPLY_PENDING_BUDGET': ('CHECK_BUDGET_LEFT', 100 * k, 100 * k)}
 problems = []
-got = {r[0]: r for r in rows}
-print('%-32s %-8s %4s %6s %8s %10s' % ('단계', '상태', '세대', '재실행', '처리', '걸린 ms'))
+got = {r[0]: r for r in rows if r[0].startswith('CAMPAIGN_')}
+checks = {r[0]: int(r[1]) for r in rows if r[0].startswith('CHECK_')}
+print('%-32s %-8s %4s %6s %8s %10s' % ('단계', '상태', '세대', '재실행', '확인', '걸린 ms'))
 total = 0
-for job in expect:
+for job, (check, low, high) in expect.items():
     r = got.get(job)
     if r is None:
         problems.append(f'{job} 행이 없다')
         continue
-    status, attempt, retry, count, ms = r[1], int(r[2]), int(r[3]), int(r[4]), int(r[5])
+    if check not in checks:
+        problems.append(f'{job} 의 확인 건수 {check} 를 읽지 못했다')
+        continue
+    status, attempt, retry, ms = r[1], int(r[2]), int(r[3]), int(r[5])
+    count = 100 * k - checks[check] if check == 'CHECK_BUDGET_LEFT' else checks[check]
     print('%-32s %-8s %4d %6d %8d %10d' % (job, status, attempt, retry, count, ms))
     total += max(ms, 0)
     if status != 'SUCCESS':
         problems.append(f'{job} 상태가 {status} 다. 사유: {r[8]}')
     if attempt != 1 or retry != 0:
         problems.append(f'{job} 가 이어받기나 재실행을 거쳤다(세대 {attempt}, 재실행 {retry})')
-    want = expect[job]
-    if not want - low.get(job, 0) <= count <= want:
-        problems.append(f'{job} 처리 건수 {count} 가 기대 {want - low.get(job, 0)} ~ {want} 밖이다')
+    if not low <= count <= high:
+        problems.append(f'{job} 확인 건수 {count} 가 기대 {low} ~ {high} 밖이다')
 print('합계 %d ms (%.1f초)' % (total, total / 1000))
 if problems:
     print('INVALID 이 회차는 무효다:')
@@ -188,7 +196,7 @@ $DB_ENV
 $(ship loadtest/campaign/collect_steps.sql)
 { echo \"SET @d = '\$D';\"; cat loadtest/campaign/collect_steps.sql; } | mysql -N") || die "단계 행을 읽지 못했다"
   # 탭으로 나뉜 줄만 남긴다. 그 서버에 mysql 이미지가 없으면 받는 출력이 섞인다
-  rows=$(grep -E '^CAMPAIGN_' <<< "$rows" || true)
+  rows=$(grep -E '^(CAMPAIGN_|CHECK_)' <<< "$rows" || true)
   python3 -c "$STEPS_PY" "$scale" "$ratio" <<< "$rows"
 }
 
