@@ -25,9 +25,10 @@ import com.lunchcatch.store.contract.StoreDiscountTargetType;
 import com.lunchcatch.store.contract.StoreDiscountType;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,17 +69,22 @@ class CampaignStoreSummaryServiceTest {
     }
 
     /*
-     * 인자에 따라 실패하는 스텁을 하나로 만든다. 조건별로 doThrow 스텁을 여러 개 두면 엄격 모드가 "다른 인자로 불렸다"며
-     * PotentialStubbingProblem 을 던지므로, 어떤 인자에도 맞는 스텁 안에서 조건을 판단한다.
+     * 오류 난 캠페인이 하나라도 든 묶음은 IllegalArgumentException 으로 실패하는 스텁을 만든다. store 의 updateAll 이 묶음
+     * 전체를 한 번에 검증하는 것과 같다. 조건별로 doThrow 스텁을 여러 개 두면 엄격 모드가 "다른 인자로 불렸다"며
+     * PotentialStubbingProblem 을 던지므로, 어떤 인자에도 맞는 스텁 안에서 조건을 판단한다. 저장에 성공한 캠페인 id 를
+     * 부른 순서대로 돌려주는 목록에 쌓는다.
      */
-    private void failWhen(Predicate<List<StoreCampaignSummaryUpdate>> condition) {
+    private List<Long> failWhenContains(Set<Long> badCampaignIds) {
+        List<Long> saved = new ArrayList<>();
         doAnswer(invocation -> {
             List<StoreCampaignSummaryUpdate> updates = invocation.getArgument(0);
-            if (condition.test(updates)) {
+            if (updates.stream().anyMatch(update -> badCampaignIds.contains(update.campaignId()))) {
                 throw new IllegalArgumentException("할인 대상 메뉴가 해당 가게에 속하지 않습니다.");
             }
+            updates.forEach(update -> saved.add(update.campaignId()));
             return null;
         }).when(storeCampaignSummaryUpdater).updateAll(anyList());
+        return saved;
     }
 
     private CampaignSummaryRow row(long campaignId, long storeId) {
@@ -153,39 +159,90 @@ class CampaignStoreSummaryServiceTest {
     }
 
     @Test
-    @DisplayName("청크가 데이터 오류로 실패하면 그 청크만 한 건씩 다시 저장하고 오류 난 캠페인만 건너뛴다(#903)")
+    @DisplayName("청크가 데이터 오류로 실패하면 반으로 나눠 다시 저장하고 오류 난 캠페인만 건너뛴다(#903, #1595)")
     void 데이터_오류_캠페인만_건너뛰고_나머지를_저장한다() {
         when(campaignRepository.findActiveSummaryRowsAfter(eq(0L), eq(BUSINESS_DATE), any(Pageable.class)))
                 .thenReturn(List.of(row(1L, 10L), row(2L, 20L), row(3L, 30L)));
         when(campaignRepository.findActiveSummaryRowsAfter(eq(3L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(List.of());
-        // 세 건을 한 번에 저장하면 실패하고, 한 건씩 저장하면 2번 캠페인만 실패한다.
-        failWhen(updates -> updates.size() == 3 || (updates.size() == 1 && updates.get(0).campaignId() == 2L));
+        // 오류 난 캠페인이 하나라도 든 묶음은 실패한다.
+        List<Long> saved = failWhenContains(Set.of(2L));
 
         int prepared = service.prepare(BUSINESS_DATE);
 
         assertThat(prepared).isEqualTo(2);
-        verify(storeCampaignSummaryUpdater, times(4)).updateAll(updatesCaptor.capture());
-        List<List<StoreCampaignSummaryUpdate>> calls = updatesCaptor.getAllValues();
-        assertThat(calls.get(0)).hasSize(3);
-        assertThat(calls.subList(1, 4)).allSatisfy(call -> assertThat(call).hasSize(1));
-        assertThat(calls.subList(1, 4)).extracting(call -> call.get(0).campaignId()).containsExactly(1L, 2L, 3L);
+        assertThat(saved).containsExactly(1L, 3L);
+        // [1,2,3] 실패, [1] 저장, [2,3] 실패, [2] 실패, [3] 저장 순으로 다섯 번 부른다.
+        verify(storeCampaignSummaryUpdater, times(5)).updateAll(updatesCaptor.capture());
+        assertThat(updatesCaptor.getAllValues()).extracting(List::size).containsExactly(3, 1, 2, 1, 1);
     }
 
     @Test
-    @DisplayName("한 청크가 실패해도 다른 청크는 청크 단위로 그대로 저장한다(#903)")
-    void 실패한_청크만_한_건씩_다시_저장한다() {
+    @DisplayName("오류 캠페인이 하나 섞인 500건 청크는 반으로 나눠 좁혀 한 건씩 저장하는 횟수보다 훨씬 적게 부른다(#1595)")
+    void 오류_하나가_섞인_청크는_좁혀서_적게_부른다() {
         List<CampaignSummaryRow> first = IntStream.rangeClosed(1, 500).mapToObj(id -> row(id, id)).toList();
         when(campaignRepository.findActiveSummaryRowsAfter(eq(0L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(first);
         when(campaignRepository.findActiveSummaryRowsAfter(eq(500L), eq(BUSINESS_DATE), any(Pageable.class)))
                 .thenReturn(List.of(row(501L, 501L)));
         when(campaignRepository.findActiveSummaryRowsAfter(eq(501L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(List.of());
-        failWhen(updates -> updates.size() == 500 || (updates.size() == 1 && updates.get(0).campaignId() == 7L));
+        List<Long> saved = failWhenContains(Set.of(7L));
 
         int prepared = service.prepare(BUSINESS_DATE);
 
         // 첫 청크 500건 중 7번만 빠지고 둘째 청크 1건은 그대로 한 번에 저장된다.
         assertThat(prepared).isEqualTo(500);
-        verify(storeCampaignSummaryUpdater, times(1 + 500 + 1)).updateAll(anyList());
+        assertThat(saved).hasSize(500).doesNotContain(7L).doesNotHaveDuplicates();
+        // 청크 1회, 깊이 9 의 좁히기 18회, 둘째 청크 1회다. 한 건씩 저장하면 502회다.
+        verify(storeCampaignSummaryUpdater, times(20)).updateAll(anyList());
+    }
+
+    @Test
+    @DisplayName("오류 캠페인이 청크에 흩어져 있어도 정상 캠페인은 한 번씩만 저장하고 오류 캠페인은 모두 건너뛴다(#1595)")
+    void 오류가_흩어져도_정상_캠페인은_한_번씩만_저장한다() {
+        List<CampaignSummaryRow> first = IntStream.rangeClosed(1, 500).mapToObj(id -> row(id, id)).toList();
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(0L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(first);
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(500L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(List.of());
+        Set<Long> bad = Set.of(1L, 250L, 251L, 499L, 500L);
+        List<Long> saved = failWhenContains(bad);
+
+        int prepared = service.prepare(BUSINESS_DATE);
+
+        assertThat(prepared).isEqualTo(495);
+        assertThat(saved).hasSize(495).doesNotContainAnyElementsOf(bad).doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("청크의 모든 캠페인이 오류여도 모두 건너뛰고 단계는 끝난다(#1595)")
+    void 청크_전체가_오류여도_모두_건너뛴다() {
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(0L), eq(BUSINESS_DATE), any(Pageable.class)))
+                .thenReturn(List.of(row(1L, 10L), row(2L, 20L), row(3L, 30L)));
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(3L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(List.of());
+        List<Long> saved = failWhenContains(Set.of(1L, 2L, 3L));
+
+        assertThat(service.prepare(BUSINESS_DATE)).isZero();
+        assertThat(saved).isEmpty();
+    }
+
+    @Test
+    @DisplayName("한 건짜리 청크가 데이터 오류면 건너뛰고 다시 부르지 않는다(#1595)")
+    void 한_건짜리_청크가_오류면_건너뛴다() {
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(0L), eq(BUSINESS_DATE), any(Pageable.class)))
+                .thenReturn(List.of(row(1L, 10L)));
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(1L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(List.of());
+        failWhenContains(Set.of(1L));
+
+        assertThat(service.prepare(BUSINESS_DATE)).isZero();
+        verify(storeCampaignSummaryUpdater, times(1)).updateAll(anyList());
+    }
+
+    @Test
+    @DisplayName("오류 캠페인이 없으면 청크마다 한 번만 저장한다(#1595)")
+    void 오류가_없으면_청크마다_한_번만_저장한다() {
+        List<CampaignSummaryRow> first = IntStream.rangeClosed(1, 500).mapToObj(id -> row(id, id)).toList();
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(0L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(first);
+        when(campaignRepository.findActiveSummaryRowsAfter(eq(500L), eq(BUSINESS_DATE), any(Pageable.class))).thenReturn(List.of());
+
+        assertThat(service.prepare(BUSINESS_DATE)).isEqualTo(500);
+        verify(storeCampaignSummaryUpdater, times(1)).updateAll(anyList());
     }
 
     @Test
