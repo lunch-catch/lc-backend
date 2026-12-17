@@ -23,8 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 멈추지 않게 한다(#903). 종료(10)와 시작(20)이 데이터 오류 캠페인만 건너뛰는 것과 같다. 정산(50 이후)이 그 단계 뒤에
  * 있어, 단계가 실패하면 그날 모든 점주의 광고가 나가지 않는다. store 의 updateAll 은 MANDATORY 트랜잭션에 참여하고 한
  * 청크를 한 번에 검증하므로, 오류가 나면 그 청크의 트랜잭션이 되돌아가고 어느 캠페인 때문인지 알 수 없다. 그래서 청크가
- * 데이터 오류로 실패하면 그 청크만 캠페인 한 건씩 각자 트랜잭션에서 다시 저장한다. 오류 난 캠페인은 ERROR 로그를
- * 남기고 건너뛰며 그날 요약이 없다. 정상일 때는 지금처럼 청크 단위로 저장해 쿼리 수가 늘지 않는다.
+ * 데이터 오류로 실패하면 그 청크만 반으로 나눠 각자 트랜잭션에서 다시 저장하고, 또 실패한 쪽은 다시 반으로 나눠 오류 난
+ * 캠페인 한 건까지 좁힌다(#1595). 오류 난 캠페인은 ERROR 로그를 남기고 건너뛰며 그날 요약이 없다. 정상일 때는 지금처럼 청크 단위로 저장해 쿼리 수가 늘지 않는다.
  *
  * 데이터 오류가 아닌 실패(DB 오류 등)는 그대로 올려 단계를 실패시킨다. 청크마다 커밋하므로 그때까지 저장한 청크는
  * 남지만, 요약은 (영업일, 캠페인) 기준 upsert 라 같은 영업일에 다시 돌아도 결과가 같다(멱등).
@@ -55,32 +55,47 @@ public class CampaignStoreSummaryService {
         return prepared;
     }
 
-    // 청크를 한 번에 저장한다. 데이터 오류로 실패하면 그 청크만 캠페인 한 건씩 다시 저장한다.
+    // 청크를 한 번에 저장한다. 데이터 오류로 실패하면 반으로 나눠 다시 저장해 오류 난 캠페인만 찾아낸다.
     private int saveChunk(List<CampaignSummaryRow> rows, LocalDate businessDate) {
         List<StoreCampaignSummaryUpdate> updates = toUpdates(rows, businessDate);
         try {
-            transactionTemplate.executeWithoutResult(status -> storeCampaignSummaryUpdater.updateAll(updates));
+            save(updates);
             return updates.size();
         } catch (IllegalArgumentException e) {
             log.warn("event=CAMPAIGN_DAILY_SUMMARY_CHUNK_RETRY reason=DATA_ERROR businessDate={} chunkSize={} detail={}",
                     businessDate, updates.size(), e.getMessage());
-            return saveOneByOne(updates, businessDate);
+            return isolate(updates, e, businessDate);
         }
     }
 
-    private int saveOneByOne(List<StoreCampaignSummaryUpdate> updates, LocalDate businessDate) {
-        int saved = 0;
-        for (StoreCampaignSummaryUpdate update : updates) {
-            try {
-                transactionTemplate.executeWithoutResult(
-                        status -> storeCampaignSummaryUpdater.updateAll(List.of(update)));
-                saved++;
-            } catch (IllegalArgumentException e) {
-                log.error("event=CAMPAIGN_DAILY_SUMMARY_SKIPPED reason=DATA_ERROR campaignId={} storeId={} businessDate={} detail={}",
-                        update.campaignId(), update.storeId(), businessDate, e.getMessage());
-            }
+    /*
+     * 실패한 묶음을 반으로 나눠 각자 트랜잭션에서 저장한다. 반쪽이 또 실패하면 그 반쪽만 다시 반으로 나눠, 오류 캠페인이
+     * 한 건만 남을 때까지 좁힌다. 오류가 없는 쪽은 한 번에 저장하므로 오류 캠페인 하나가 청크의 나머지를 느린 경로로 끌고
+     * 가지 않는다(#1595). store 의 updateAll 은 저장하기 전에 묶음 전체를 검증해 실패한 시도는 되돌릴 것이 없고 쿼리도
+     * 적다. 오류가 묶음의 절반 이상이면 한 건씩 저장할 때보다 호출이 최대 두 배까지 늘 수 있다.
+     */
+    private int isolate(List<StoreCampaignSummaryUpdate> updates, IllegalArgumentException e, LocalDate businessDate) {
+        if (updates.size() == 1) {
+            StoreCampaignSummaryUpdate update = updates.get(0);
+            log.error("event=CAMPAIGN_DAILY_SUMMARY_SKIPPED reason=DATA_ERROR campaignId={} storeId={} businessDate={} detail={}",
+                    update.campaignId(), update.storeId(), businessDate, e.getMessage());
+            return 0;
         }
-        return saved;
+        int middle = updates.size() / 2;
+        return saveRange(updates.subList(0, middle), businessDate) + saveRange(updates.subList(middle, updates.size()), businessDate);
+    }
+
+    private int saveRange(List<StoreCampaignSummaryUpdate> updates, LocalDate businessDate) {
+        try {
+            save(updates);
+            return updates.size();
+        } catch (IllegalArgumentException e) {
+            return isolate(updates, e, businessDate);
+        }
+    }
+
+    private void save(List<StoreCampaignSummaryUpdate> updates) {
+        transactionTemplate.executeWithoutResult(status -> storeCampaignSummaryUpdater.updateAll(updates));
     }
 
     private List<StoreCampaignSummaryUpdate> toUpdates(List<CampaignSummaryRow> rows, LocalDate businessDate) {
