@@ -1,0 +1,22 @@
+{
+  "idBase": 60000000,
+  "groups": [
+    { "name": "create", "count": 300, "status": null },
+    { "name": "patch", "count": 200, "status": "DRAFT" },
+    { "name": "activate", "count": 300, "status": "DRAFT", "poster": true },
+    { "name": "pause", "count": 300, "status": "ACTIVE" },
+    { "name": "resume", "count": 300, "status": "PAUSED" },
+    { "name": "end", "count": 300, "status": "PAUSED" },
+    { "name": "cancel", "count": 300, "status": "SCHEDULED" },
+    { "name": "conflict_create_2", "count": 100, "status": null },
+    { "name": "conflict_create_5", "count": 100, "status": null },
+    { "name": "conflict_pause", "count": 100, "status": "ACTIVE" },
+    { "name": "conflict_resume", "count": 100, "status": "PAUSED" },
+    { "name": "conflict_end", "count": 100, "status": "PAUSED" },
+    { "name": "conflict_cancel", "count": 100, "status": "SCHEDULED" },
+    { "name": "conflict_activate", "count": 100, "status": "DRAFT", "poster": true },
+    { "name": "conflict_resume_end", "count": 100, "status": "PAUSED" },
+    { "name": "conflict_pause_resume", "count": 100, "status": "ACTIVE" },
+    { "name": "conflict_patch_activate", "count": 100, "status": "DRAFT", "poster": true }
+  ]
+}
