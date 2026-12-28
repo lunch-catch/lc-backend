@@ -245,13 +245,49 @@ aws s3 cp --only-show-errors --region $REGION poster.png \"s3://\$BUCKET/$OWNER_
 echo poster uploaded"
 }
 
+# DB 가 서버를 띄운 뒤로 센 교착과 락 대기 시간 초과의 누적 수다. 앞뒤를 빼 회차의 수를 낸다
+owner_lock_counters() {
+  remote "$(instance app)" 300 "set -euo pipefail
+$DB_ENV
+mysql -N -e \"select name, count from information_schema.innodb_metrics where name in ('lock_deadlocks', 'lock_timeouts') order by name;\"" \
+    | grep -E '^lock_' || die "DB 의 교착 카운터를 읽지 못했다"
+}
+
+# API 서버와 배치 서버의 로그에서 구간마다 교착과 락 대기 시간 초과를 요청별로 센다. 인자는 시작, 정상 부하의 끝, 끝 ms 다
+owner_lock_logs() {
+  local id apps batches
+  apps=$(instances app) || die "API 서버를 찾지 못했다"
+  batches=$(instances batch) || die "배치 서버를 찾지 못했다"
+  for id in $apps $batches; do
+    echo "logs $id"
+    remote "$id" 600 "set -euo pipefail
+rm -rf /tmp/lt-logs && mkdir -p /tmp/lt-logs && cd /tmp/lt-logs
+$(ship loadtest/campaign/owner_deadlocks.py)
+docker logs --since $(($1 / 1000)) --until $(($2 / 1000)) $PROJECT 2>&1 | python3 loadtest/campaign/owner_deadlocks.py normal
+docker logs --since $(($2 / 1000)) --until $(($3 / 1000 + 1)) $PROJECT 2>&1 | python3 loadtest/campaign/owner_deadlocks.py conflict"
+  done
+}
+
+# 시험 뒤의 캠페인 상태와 상태 이력을 확인한다. 기대는 owner_verify.py 가 갖는다
+owner_verify() {
+  remote "$(instance app)" 600 "set -euo pipefail
+$DB_ENV
+rm -rf /tmp/lt && mkdir -p /tmp/lt && cd /tmp/lt
+$(ship loadtest/campaign/owner_verify.py loadtest/campaign/owner_groups.json)
+docker run --rm -v /tmp/lt:/w python:3.12-slim python /w/loadtest/campaign/owner_verify.py > verify.sql
+mysql -N < verify.sql"
+}
+
 owner_run() {
-  local name="$1" out ws we
+  local name="$1" out ws we ne before after
   ebs_precheck
   require_snapshot "$name"
   owner_seed
+  before=$(owner_lock_counters)
   step load "$name"
-  out=$(mktemp)
+  # 화면에 낸 회차 결과를 파일에도 남긴다
+  mkdir -p "$ROOT/build/loadtest-results"
+  out="$ROOT/build/loadtest-results/campaign-owner-$name.txt"
   # 저장소에 올리지 않은 채로 재도록 이 작업 트리의 시나리오를 받은 저장소 위에 덮어쓴다(위의 도구 설명)
   # shellcheck disable=SC2086
   loadgen "$LOADGEN_TIMEOUT" "$(ship $OWNER_FILES)
@@ -261,6 +297,7 @@ start=\$(ms)
 k6 run -q -o experimental-prometheus-rw -o json=\$OUT/$name-normal.json --tag testid=campaign-$name \\
   -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e WARMUP_SECONDS=$OWNER_WARMUP_SECONDS -e RAMP_UP_SECONDS=$RAMP_SECONDS -e DURATION=$OWNER_HOLD \\
   loadtest/campaign/owner_normal.js > \$OUT/$name-normal.log 2>&1 || true
+echo \"normal-end \$(ms)\"
 # 데워진 서버에서 지연을 재려고 다시 띄우지 않고 잇는다
 k6 run -q -o experimental-prometheus-rw -o json=\$OUT/$name-conflict.json --tag testid=campaign-$name-conflict \\
   -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" loadtest/campaign/owner_conflict.js > \$OUT/$name-conflict.log 2>&1 || true
@@ -274,8 +311,18 @@ for round in normal conflict; do
   grep -E 'unexpected api=|mismatch combo=' \$OUT/$name-\$round.log | head -10 || true
 done" | tee "$out"
   read -r _ ws we < <(grep -m1 '^window ' "$out" || echo "window 0 0")
-  rm -f "$out"
-  [ "$ws" -gt 0 ] || die "k6 구간(window 줄)을 읽지 못했다"
+  read -r _ ne < <(grep -m1 '^normal-end ' "$out" || echo "normal-end 0")
+  [ "$ws" -gt 0 ] && [ "$ne" -gt 0 ] || die "k6 구간(window, normal-end 줄)을 읽지 못했다"
+  step verify "$name"
+  after=$(owner_lock_counters)
+  {
+    echo "== 교착과 락 대기 시간 초과(DB 카운터, 회차 앞과 뒤)"
+    paste <(echo "$before") <(echo "$after") | awk '{ print $1, $4 - $2 }'
+    echo "== 교착과 락 대기 시간 초과(로그, 구간 종류 메서드 경로 건수)"
+    owner_lock_logs "$ws" "$ne" "$we"
+    echo "== 최종 상태 검증(종류 묶음 확인 위반 바뀜)"
+    owner_verify
+  } | tee -a "$out"
   step metrics "$name"
   metrics "$ws" "$we" || echo "WARN: 서버 지표를 다 모으지 못했다" >&2
   step snapshot "$name"
