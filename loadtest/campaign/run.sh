@@ -278,7 +278,7 @@ mysql -N < verify.sql"
 }
 
 owner_run() {
-  local name="$1" out ws we ne before after
+  local name="$1" out ws we ne before after failed
   ebs_precheck
   require_snapshot "$name"
   owner_seed
@@ -293,13 +293,17 @@ owner_run() {
 ulimit -n 250000 2> /dev/null || true
 rm -f \$OUT/$name-normal.* \$OUT/$name-conflict.*
 start=\$(ms)
+normal_rc=0
+conflict_rc=0
 k6 run -q -o experimental-prometheus-rw -o json=\$OUT/$name-normal.json --tag testid=campaign-$name \\
   -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e WARMUP_SECONDS=$OWNER_WARMUP_SECONDS -e RAMP_UP_SECONDS=$RAMP_SECONDS -e DURATION=$OWNER_HOLD \\
-  loadtest/campaign/owner_normal.js > \$OUT/$name-normal.log 2>&1 || true
+  loadtest/campaign/owner_normal.js > \$OUT/$name-normal.log 2>&1 || normal_rc=\$?
+echo \"k6-exit normal \$normal_rc\"
 echo \"normal-end \$(ms)\"
 # 데워진 서버에서 지연을 재려고 다시 띄우지 않고 잇는다
 k6 run -q -o experimental-prometheus-rw -o json=\$OUT/$name-conflict.json --tag testid=campaign-$name-conflict \\
-  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" loadtest/campaign/owner_conflict.js > \$OUT/$name-conflict.log 2>&1 || true
+  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" loadtest/campaign/owner_conflict.js > \$OUT/$name-conflict.log 2>&1 || conflict_rc=\$?
+echo \"k6-exit conflict \$conflict_rc\"
 echo \"window \$start \$(ms)\"
 $(hold_line_cmd "\$OUT/$name-normal.log" "$OWNER_WARMUP_SECONDS" "$(( $(k6_seconds "$OWNER_HOLD") * 1000 ))")
 for round in normal conflict; do
@@ -322,10 +326,14 @@ done" | tee "$out"
     echo "== 최종 상태 검증(종류 묶음 확인 위반 바뀜)"
     owner_verify
   } | tee -a "$out"
+  # k6 는 판정 기준을 넘으면 99 로 끝난다. 그 밖의 코드는 요청을 다 보내지 못한 것이라 상태 검증이 통과해도 미완료다
+  failed=$(grep '^k6-exit ' "$out" | awk '$3 != 0 && $3 != 99 { print $2 "=" $3 }' | tr '\n' ' ')
+  [ -z "$failed" ] || echo "INCOMPLETE k6 가 끝까지 돌지 못했다: $failed" | tee -a "$out"
   step metrics "$name"
   metrics "$ws" "$we" || echo "WARN: 서버 지표를 다 모으지 못했다" >&2
   step snapshot "$name"
   "$LC_INFRA_DIR/scripts/loadtest-snapshot.sh" --lt --label "$name" --from "$ws" --to "$we"
+  [ -z "$failed" ] || die "이 회차는 미완료다. $out 의 INCOMPLETE 줄과 k6 로그를 본다"
 }
 
 case "${1:-}" in

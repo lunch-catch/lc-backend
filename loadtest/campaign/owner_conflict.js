@@ -19,15 +19,15 @@ const CASES = {
   conflict_create_5: { requests: creates(5), expect: (r) => sorted(r) === '200,200,200,200,201' },
   conflict_pause: { requests: transitions('pause', 2), expect: (r) => sorted(r) === '200,200' },
   conflict_resume: { requests: transitions('resume', 2), expect: (r) => sorted(r) === '200,200' },
-  conflict_end: { requests: transitions('end', 2), expect: (r) => sorted(r) === '200,409' },
+  conflict_end: { requests: transitions('end', 2), expect: (r) => sorted(r) === '200,409' && rejectedByState(r) },
   conflict_cancel: { requests: transitions('cancel', 2), expect: (r) => sorted(r) === '200,200' },
   conflict_activate: {
     requests: transitions('activate', 2),
-    expect: (r) => sorted(r) === '200,409' && r.filter((x) => x.status === 200).every(scheduled),
+    expect: (r) => sorted(r) === '200,409' && rejectedByState(r) && r.filter((x) => x.status === 200).every(scheduled),
   },
   conflict_resume_end: {
     requests: (owner) => [...transitions('resume', 1)(owner), ...transitions('end', 1)(owner)],
-    expect: (r) => sorted(r) === '200,409',
+    expect: (r) => sorted(r) === '200,409' && rejectedByState(r),
   },
   conflict_pause_resume: {
     requests: (owner) => [...transitions('pause', 1)(owner), ...transitions('resume', 1)(owner)],
@@ -38,7 +38,7 @@ const CASES = {
       ['PATCH', `/v1/owner/campaigns/${owner}`, 'patch', patchBody(i)],
       ...transitions('activate', 1)(owner),
     ],
-    expect: ([patch, activate]) => activate.status === 200 && scheduled(activate) && [200, 409].includes(patch.status),
+    expect: ([patch, activate]) => activate.status === 200 && scheduled(activate) && [200, 409].includes(patch.status) && rejectedByState([patch]),
   },
 };
 

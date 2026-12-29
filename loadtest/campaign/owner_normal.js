@@ -70,7 +70,8 @@ export function detail() {
 
 export function patch() {
   const owner = pooled();
-  call('patch', owner, 'PATCH', `/v1/owner/campaigns/${owner}`, patchBody(index()), ok);
+  // 점주를 돌려 쓰므로 순번이 아니라 점주를 몇 바퀴 돌았는지로 값을 고른다. 순번으로 고르면 같은 점주가 늘 같은 값을 받는다
+  call('patch', owner, 'PATCH', `/v1/owner/campaigns/${owner}`, patchBody(Math.floor(index() / groupSize('patch'))), ok);
 }
 
 export function create() {
