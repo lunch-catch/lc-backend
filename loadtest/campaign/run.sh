@@ -10,6 +10,11 @@
 #   AWS_PROFILE=<프로필> loadtest/campaign/run.sh steps <규모> <오류 비율>            네 단계 행을 읽어 걸린 시간과 처리 건수를 보이고 유효 회차인지 가른다
 #   AWS_PROFILE=<프로필> loadtest/campaign/run.sh run <규모> <오류 비율>              prepare 와 steps 를 잇는다. 앞에 EBS 대역폭 잔고를 점검한다
 #
+# 점주 캠페인 API 시험(#1593)은 k6 로 요청을 보낸다. 조건과 통과 기준은 점주_캠페인_API_부하_시험_결과.md 가 갖는다. 순서는 reset, owner-run 이다.
+#
+#   AWS_PROFILE=<프로필> loadtest/campaign/run.sh owner-seed                        점주 시험 데이터를 넣고 포스터 이미지를 S3 에 올린다
+#   AWS_PROFILE=<프로필> loadtest/campaign/run.sh owner-run <이름>                  owner-seed 뒤 정상 부하와 동시 요청을 이어서 돌고 캡처한다
+#
 # 한 회차의 순서는 reset, run 이다. 환경 한 벌에서 돌 회차 수와 캡처 시점은 결과 문서 7장이 갖는다.
 # 규모는 1000 또는 10000, 오류 비율은 0, 0.001, 0.01 이다.
 # 시드 생성기와 읽기 쿼리는 이 작업 트리의 파일을 원격 명령에 실어 보낸다. 저장소에 올리지 않은 채로 잰다.
@@ -21,7 +26,6 @@ LOCAL=""
 [ "${1:-}" = --local ] && { LOCAL=1; shift; }
 [ -z "$LOCAL" ] || { echo "ERROR: 캠페인 시험은 부하 시험 환경에서만 돈다" >&2; exit 1; }
 DOMAIN_EVENT_PREFIX=CAMPAIGN_
-DOMAIN_SNAPSHOT=campaign
 . "$(dirname "$0")/../lib/common.sh"
 
 # gen_data.py 의 B + 1 이다. 재실행 API 를 부르는 관리자 번호다
@@ -205,7 +209,140 @@ $(ship loadtest/campaign/collect_steps.sql)
   python3 -c "$STEPS_PY" "$scale" "$ratio" <<< "$rows"
 }
 
+# 점주 시험의 데우기 초다. 광고 서빙의 값을 빌린 잠정 값이다
+OWNER_WARMUP_SECONDS=240
+OWNER_HOLD=5m
+OWNER_IMAGE_KEY=loadtest/campaign/poster.png
+OWNER_FILES='loadtest/campaign/owner_groups.json loadtest/campaign/owner_common.js loadtest/campaign/owner_normal.js
+loadtest/campaign/owner_conflict.js loadtest/campaign/owner_summary.py loadtest/lib/token.js loadtest/lib/phases.js'
+
+# 포스터 검수가 통과할 글자 없는 400 x 400 흰 PNG 를 만든다
+IFS= read -r -d '' PNG_PY <<'PY' || true
+import struct, sys, zlib
+def chunk(kind, data):
+    return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+size = 400
+rows = (b'\x00' + b'\xff' * size * 3) * size
+sys.stdout.buffer.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0))
+                        + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+PY
+
+owner_seed() {
+  step seed
+  remote "$(instance app)" 900 "set -euo pipefail
+$DB_ENV
+rm -rf /tmp/lt && mkdir -p /tmp/lt && cd /tmp/lt
+$(ship loadtest/campaign/gen_owner_data.py loadtest/campaign/owner_groups.json)
+docker run --rm -v /tmp/lt:/w python:3.12-slim python /w/loadtest/campaign/gen_owner_data.py --date \"\$D\" --image-key $OWNER_IMAGE_KEY > seed.sql
+mysql --default-character-set=utf8mb4 < seed.sql
+mysql -N -e \"select 'campaign', status, count(*) from campaign where owner_id between 60000001 and 60999999 group by status;\"
+BUCKET=\$(echo \"\$ENVS\" | grep '^S3_MEDIA_BUCKET=' | cut -d= -f2-)
+python3 - > poster.png <<'PY'
+$PNG_PY
+PY
+aws s3 cp --only-show-errors --region $REGION poster.png \"s3://\$BUCKET/$OWNER_IMAGE_KEY\"
+echo poster uploaded"
+}
+
+# DB 가 서버를 띄운 뒤로 센 교착과 락 대기 시간 초과의 누적 수다. 앞뒤를 빼 회차의 수를 낸다
+owner_lock_counters() {
+  remote "$(instance app)" 300 "set -euo pipefail
+$DB_ENV
+mysql -N -e \"select name, count from information_schema.innodb_metrics where name in ('lock_deadlocks', 'lock_timeouts') order by name;\"" \
+    | grep -E '^lock_' || die "DB 의 교착 카운터를 읽지 못했다"
+}
+
+# API 서버와 배치 서버의 로그에서 구간마다 교착과 락 대기 시간 초과를 요청별로 센다. 인자는 시작, 정상 부하의 끝, 끝 ms 다
+owner_lock_logs() {
+  local id apps batches
+  apps=$(instances app) || die "API 서버를 찾지 못했다"
+  batches=$(instances batch) || die "배치 서버를 찾지 못했다"
+  for id in $apps $batches; do
+    echo "logs $id"
+    remote "$id" 600 "set -euo pipefail
+rm -rf /tmp/lt-logs && mkdir -p /tmp/lt-logs && cd /tmp/lt-logs
+$(ship loadtest/campaign/owner_deadlocks.py)
+docker logs --since $(($1 / 1000)) --until $(($2 / 1000)) $PROJECT 2>&1 | python3 loadtest/campaign/owner_deadlocks.py normal
+docker logs --since $(($2 / 1000)) --until $(($3 / 1000 + 1)) $PROJECT 2>&1 | python3 loadtest/campaign/owner_deadlocks.py conflict"
+  done
+}
+
+# 시험 뒤의 캠페인 상태와 상태 이력을 확인한다. 기대는 owner_verify.py 가 갖는다
+owner_verify() {
+  remote "$(instance app)" 600 "set -euo pipefail
+$DB_ENV
+rm -rf /tmp/lt && mkdir -p /tmp/lt && cd /tmp/lt
+$(ship loadtest/campaign/owner_verify.py loadtest/campaign/owner_groups.json)
+docker run --rm -v /tmp/lt:/w python:3.12-slim python /w/loadtest/campaign/owner_verify.py > verify.sql
+mysql -N < verify.sql"
+}
+
+owner_run() {
+  local name="$1" out ws we ne before after failed
+  ebs_precheck
+  require_snapshot "$name"
+  owner_seed
+  before=$(owner_lock_counters)
+  step load "$name"
+  # 화면에 낸 회차 결과를 파일에도 남긴다
+  mkdir -p "$ROOT/build/loadtest-results"
+  out="$ROOT/build/loadtest-results/campaign-owner-$name.txt"
+  # 저장소에 올리지 않은 채로 재도록 이 작업 트리의 시나리오를 받은 저장소 위에 덮어쓴다(위의 도구 설명)
+  # shellcheck disable=SC2086
+  loadgen "$LOADGEN_TIMEOUT" "$(ship $OWNER_FILES)
+ulimit -n 250000 2> /dev/null || true
+rm -f \$OUT/$name-normal.* \$OUT/$name-conflict.*
+start=\$(ms)
+normal_rc=0
+conflict_rc=0
+k6 run -q -o experimental-prometheus-rw -o json=\$OUT/$name-normal.json --tag testid=campaign-$name \\
+  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" -e WARMUP_SECONDS=$OWNER_WARMUP_SECONDS -e RAMP_UP_SECONDS=$RAMP_SECONDS -e DURATION=$OWNER_HOLD \\
+  loadtest/campaign/owner_normal.js > \$OUT/$name-normal.log 2>&1 || normal_rc=\$?
+echo \"k6-exit normal \$normal_rc\"
+echo \"normal-end \$(ms)\"
+# 데워진 서버에서 지연을 재려고 다시 띄우지 않고 잇는다
+k6 run -q -o experimental-prometheus-rw -o json=\$OUT/$name-conflict.json --tag testid=campaign-$name-conflict \\
+  -e BASE_URL=\"\$BASE_URL\" -e JWT_SECRET=\"\$JWT\" loadtest/campaign/owner_conflict.js > \$OUT/$name-conflict.log 2>&1 || conflict_rc=\$?
+echo \"k6-exit conflict \$conflict_rc\"
+echo \"window \$start \$(ms)\"
+$(hold_line_cmd "\$OUT/$name-normal.log" "$OWNER_WARMUP_SECONDS" "$(( $(k6_seconds "$OWNER_HOLD") * 1000 ))")
+for round in normal conflict; do
+  echo \"== \$round\"
+  python3 loadtest/campaign/owner_summary.py \$OUT/$name-\$round.json
+  grep -E '✗|level=error|crossed' \$OUT/$name-\$round.log | head -10 || true
+  echo \"\$round unexpected \$(grep -cE 'unexpected api=|mismatch combo=' \$OUT/$name-\$round.log || true)\"
+  grep -E 'unexpected api=|mismatch combo=' \$OUT/$name-\$round.log | head -10 || true
+done" | tee "$out"
+  read -r _ ws we < <(grep -m1 '^window ' "$out" || echo "window 0 0")
+  read -r _ ne < <(grep -m1 '^normal-end ' "$out" || echo "normal-end 0")
+  [ "$ws" -gt 0 ] && [ "$ne" -gt 0 ] || die "k6 구간(window, normal-end 줄)을 읽지 못했다"
+  step verify "$name"
+  after=$(owner_lock_counters)
+  {
+    echo "== 교착과 락 대기 시간 초과(DB 카운터, 회차 앞과 뒤)"
+    paste <(echo "$before") <(echo "$after") | awk '{ print $1, $4 - $2 }'
+    echo "== 교착과 락 대기 시간 초과(로그, 구간 종류 메서드 경로 건수)"
+    owner_lock_logs "$ws" "$ne" "$we"
+    echo "== 최종 상태 검증(종류 묶음 확인 위반 바뀜)"
+    owner_verify
+  } | tee -a "$out"
+  # k6 는 판정 기준을 넘으면 99 로 끝난다. 그 밖의 코드는 요청을 다 보내지 못한 것이라 상태 검증이 통과해도 미완료다
+  failed=$(grep '^k6-exit ' "$out" | awk '$3 != 0 && $3 != 99 { print $2 "=" $3 }' | tr '\n' ' ')
+  [ -z "$failed" ] || echo "INCOMPLETE k6 가 끝까지 돌지 못했다: $failed" | tee -a "$out"
+  step metrics "$name"
+  metrics "$ws" "$we" || echo "WARN: 서버 지표를 다 모으지 못했다" >&2
+  step snapshot "$name"
+  "$LC_INFRA_DIR/scripts/loadtest-snapshot.sh" --lt --label "$name" --from "$ws" --to "$we"
+  [ -z "$failed" ] || die "이 회차는 미완료다. $out 의 INCOMPLETE 줄과 k6 로그를 본다"
+}
+
 case "${1:-}" in
+  owner-seed)
+    owner_seed
+    ;;
+  owner-run)
+    owner_run "${2:?회차 이름을 준다}"
+    ;;
   switch)
     # 앱과 배치를 다시 띄우는 일은 도메인과 상관없어 광고 서빙의 switch 를 그대로 쓴다
     shift
@@ -230,7 +367,7 @@ case "${1:-}" in
     steps "$2" "$3"
     ;;
   *)
-    sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,26p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
