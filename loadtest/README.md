@@ -8,7 +8,6 @@
 |---|---|
 | 광고 서빙 | [`docs/design/adserving/loadtest/`](../docs/design/adserving/loadtest/adserving_부하_시험.md) |
 | 쿠폰 발급 | [`docs/design/coupon/loadtest/`](../docs/design/coupon/loadtest/coupon-load-test-summary.md) |
-| 점주 캠페인 API | [`docs/design/campaign/loadtest/`](../docs/design/campaign/loadtest/점주_캠페인_API_부하_시험_결과.md) |
 
 부하 시험 환경을 띄우고 내리는 일은 lc-infra 가 갖는다(`docs/wiki/팀원-부하시험-환경.md`, `scripts/member-env.sh`).
 
