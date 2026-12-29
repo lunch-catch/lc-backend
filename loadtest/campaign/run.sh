@@ -26,7 +26,6 @@ LOCAL=""
 [ "${1:-}" = --local ] && { LOCAL=1; shift; }
 [ -z "$LOCAL" ] || { echo "ERROR: 캠페인 시험은 부하 시험 환경에서만 돈다" >&2; exit 1; }
 DOMAIN_EVENT_PREFIX=CAMPAIGN_
-DOMAIN_SNAPSHOT=campaign
 . "$(dirname "$0")/../lib/common.sh"
 
 # gen_data.py 의 B + 1 이다. 재실행 API 를 부르는 관리자 번호다
@@ -326,7 +325,7 @@ done" | tee "$out"
   step metrics "$name"
   metrics "$ws" "$we" || echo "WARN: 서버 지표를 다 모으지 못했다" >&2
   step snapshot "$name"
-  "$LC_INFRA_DIR/scripts/loadtest-snapshot.sh" --lt --label "$name" --from "$ws" --to "$we" --domain "$DOMAIN_SNAPSHOT"
+  "$LC_INFRA_DIR/scripts/loadtest-snapshot.sh" --lt --label "$name" --from "$ws" --to "$we"
 }
 
 case "${1:-}" in
