@@ -11,7 +11,7 @@
 | 외부 API | Bedrock LLM(템플릿 생성·수정, `template/client/BedrockTemplateHtmlGenerator`) |
 | 외부 API | S3(`S3Presigner`, `S3Client`. presigned URL 발급과 `headObject` 확인, 포스터 이미지 업로드, `#376`. 포스터 자동 검수의 `GetObject`, `#535`) |
 | 외부 API | Rekognition(`DetectText`, 포스터 자동 검수, `poster/client/PosterImageInspector`, `#535`) |
-| 캐시 | 해당 없음(이 도메인은 캐시에 기대지 않는다. `owner.contract.OwnerStatusQuery`가 캐시를 쓰지만 그건 owner 도메인이 소유한다) |
+| 캐시 | Redis(활성화 처리 중 표시 `CampaignActivationGuard`, `#1599`. 활성화와 템플릿 생성의 요청 빈도 제한). 모두 기본 처리(통과)를 따른다. `owner.contract.OwnerStatusQuery`의 캐시는 owner 도메인이 소유한다 |
 | 애플리케이션 | 대용량 조회만 훑음(`#341`). 나머지(요청 폭주, graceful shutdown, 다중 서버)는 아직 훑지 않음 |
 | 롤백 안 되는 효과 | 해당 없음(아직 훑지 않음) |
 
