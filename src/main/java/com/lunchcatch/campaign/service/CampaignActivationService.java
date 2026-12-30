@@ -41,7 +41,8 @@ import org.springframework.stereotype.Service;
  * 같은 캠페인의 겹친 요청은 표시에서 ACTIVATION_IN_PROGRESS로 거부해 검수를 한 번만
  * 부른다(#1599). Redis 장애나 표시의 TTL 만료로 두 요청이 모두 검수까지 가면, 3번에서 먼저
  * 도착한 쪽만 SCHEDULED가 되고 나머지는 IllegalStateException을 통해
- * CAMPAIGN_STATE_NOT_ALLOWED로 거부된다.
+ * CAMPAIGN_STATE_NOT_ALLOWED로 거부된다. 검수가 FAIL인 쪽도 응답하기 전에 상태를 다시 읽어,
+ * 이미 DRAFT가 아니면 같은 코드로 거부한다.
  *
  * 검수(2번)가 트랜잭션 밖에 있어서, 검수가 끝나고 schedule()이 캠페인 잠금을 잡기 전까지
  * 포스터가 바뀔 수 있다(점주가 새 포스터를 올리는 요청은 PosterUploadService가 같은 캠페인
@@ -84,6 +85,8 @@ public class CampaignActivationService {
                 .orElse(null);
         PosterModerationOutcome outcome = posterModerationService.moderate(campaignId);
         if (outcome.result() != ModerationResult.PASS) {
+            // 검수하는 사이 다른 요청이 전이를 끝냈으면 DRAFT 로 응답하지 않는다(#1599)
+            checkDraftOwnedCampaign(ownerId, campaignId);
             return new CampaignActivateResponse(campaignId, CampaignStatus.DRAFT, outcome.reasons());
         }
 

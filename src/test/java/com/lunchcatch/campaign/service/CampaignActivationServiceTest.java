@@ -399,6 +399,22 @@ class CampaignActivationServiceTest {
         verify(posterModerationService, never()).moderate(CAMPAIGN_ID);
     }
 
+    @Test
+    @DisplayName("검수에 실패한 사이 캠페인이 DRAFT가 아니게 되면 DRAFT로 응답하지 않고 CAMPAIGN-006으로 거부한다(#1599)")
+    void 검수에_실패했어도_이미_전이됐으면_DRAFT로_응답하지_않는다() {
+        active();
+        Campaign draft = draftCampaign(OWNER_ID);
+        Campaign scheduled = scheduledCampaign(OWNER_ID);
+        when(campaignRepository.findById(CAMPAIGN_ID))
+                .thenReturn(Optional.of(draft), Optional.of(draft), Optional.of(scheduled));
+        when(posterModerationService.moderate(CAMPAIGN_ID)).thenReturn(new PosterModerationOutcome(
+                ModerationResult.FAIL, List.of(ModerationFailReason.MODERATION_TOOL_FAILURE)));
+
+        assertThatThrownBy(() -> service.activate(OWNER_ID, CAMPAIGN_ID))
+                .isInstanceOfSatisfying(CampaignException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CampaignErrorCode.CAMPAIGN_STATE_NOT_ALLOWED));
+    }
+
     // SETNX 와 점유 해제 스크립트를 메모리로 흉내낸다
     @SuppressWarnings("unchecked")
     private void inMemoryMarks() {
