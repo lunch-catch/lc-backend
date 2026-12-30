@@ -38,7 +38,7 @@ public class CampaignActivationGuard {
 
     private static RedisScript<Long> loadReleaseScript() {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setLocation(new ClassPathResource("scripts/campaign_activation_release.lua"));
+        script.setLocation(new ClassPathResource("scripts/campaign/activation_release.lua"));
         script.setResultType(Long.class);
         return script;
     }
