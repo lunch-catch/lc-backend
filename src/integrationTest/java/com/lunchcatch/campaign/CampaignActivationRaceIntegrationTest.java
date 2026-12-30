@@ -120,7 +120,7 @@ class CampaignActivationRaceIntegrationTest extends AbstractCampaignIntegrationT
         ScenarioMeasure measure = new ScenarioMeasure("activation-concurrent");
         Random random = new Random(MeasureSettings.SEED);
         for (long delay : settings.delaysMillis()) {
-            Condition condition = measure.condition("검수 스텁 지연 " + delay + "ms", "A2-1", "A2-2", "A2-3", "A2-4");
+            Condition condition = measure.condition("검수 스텁 지연 " + delay + "ms", "A2-1", "A2-2", "A2-3", "A2-4", "A2-5");
             for (int i = 0; i < settings.rounds(); i++) {
                 concurrentActivationRound(condition.startRound(), delay, random);
             }
@@ -198,13 +198,11 @@ class CampaignActivationRaceIntegrationTest extends AbstractCampaignIntegrationT
         round.check("A2-1", status == CampaignStatus.SCHEDULED, "status=" + status);
         round.check("A2-2", logged == 1, "DRAFT->SCHEDULED 로그 " + logged + "건");
         round.check("A2-3", scheduledResponses == 1, "SCHEDULED 응답 " + scheduledResponses + "건");
-        round.check("A2-4", othersRejectedAsStateNotAllowed(outcomes),
+        round.check("A2-4", othersRejected(outcomes),
                 "failures=" + outcomes.stream().map(Outcome::failure).toList());
         int moderationCalls = stub.calls.get();
         round.sample("moderationCalls", moderationCalls);
-        if (moderationCalls > 1) {
-            round.count("duplicateModeration");
-        }
+        round.check("A2-5", moderationCalls == 1, "검수 호출 " + moderationCalls + "건");
         round.sample("activeConnectionsMax", sampler.max());
         round.sample("activeConnectionsMean", sampler.mean());
     }
@@ -244,11 +242,13 @@ class CampaignActivationRaceIntegrationTest extends AbstractCampaignIntegrationT
                 || outcome.failure() instanceof CampaignException);
     }
 
-    private static boolean othersRejectedAsStateNotAllowed(List<Outcome<Object>> outcomes) {
+    // 진 쪽은 앞 요청이 처리 중이면 CAMPAIGN-017, 이미 끝났으면 CAMPAIGN-006 을 받는다(#1599).
+    private static boolean othersRejected(List<Outcome<Object>> outcomes) {
         return outcomes.stream()
                 .filter(outcome -> !respondedScheduled(outcome))
                 .allMatch(outcome -> outcome.failure() instanceof CampaignException e
-                        && e.getErrorCode() == CampaignErrorCode.CAMPAIGN_STATE_NOT_ALLOWED);
+                        && (e.getErrorCode() == CampaignErrorCode.ACTIVATION_IN_PROGRESS
+                                || e.getErrorCode() == CampaignErrorCode.CAMPAIGN_STATE_NOT_ALLOWED));
     }
 
     private static String objectKey(Long campaignId, String name) {

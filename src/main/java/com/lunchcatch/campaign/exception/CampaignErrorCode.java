@@ -31,7 +31,8 @@ public enum CampaignErrorCode implements ErrorCode {
     ACTIVATION_REQUIREMENTS_MISSING(HttpStatus.UNPROCESSABLE_ENTITY, "CAMPAIGN-015",
             "하루 예산과 집행 기간을 모두 설정해야 활성화할 수 있습니다."),
     PERIOD_ENDED_BEFORE_START(HttpStatus.UNPROCESSABLE_ENTITY, "CAMPAIGN-016",
-            "집행 종료일이 오늘이거나 이미 지나 활성화할 수 없습니다. 집행 기간을 다시 설정해 주세요.");
+            "집행 종료일이 오늘이거나 이미 지나 활성화할 수 없습니다. 집행 기간을 다시 설정해 주세요."),
+    ACTIVATION_IN_PROGRESS(HttpStatus.CONFLICT, "CAMPAIGN-017", "이 캠페인의 활성화를 처리하는 중입니다. 잠시 후 확인해 주세요.");
 
     private final HttpStatus httpStatus;
     private final String code;

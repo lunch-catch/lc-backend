@@ -2,7 +2,11 @@ package com.lunchcatch.campaign.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,11 +36,14 @@ import com.lunchcatch.owner.contract.OwnerStatusQuery;
 import com.lunchcatch.store.contract.StoreCampaignSummaryUpdater;
 import java.lang.reflect.Field;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +52,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 /*
  * campaignStatusService는 스텁하지 않고 실제 구현을 쓴다. schedule()의 상태 전이와 로그는
@@ -82,16 +92,21 @@ class CampaignActivationServiceTest {
     private CampaignActivationRateLimiter rateLimiter;
     @Mock
     private OwnerStatusQuery ownerStatusQuery;
+    @Mock
+    private StringRedisTemplate redisTemplate;
+    @Mock
+    private ValueOperations<String, String> valueOperations;
 
     private CampaignActivationService service;
 
     @BeforeEach
     void setUp() {
+        inMemoryMarks();
         CampaignStatusService campaignStatusService = new CampaignStatusService(
                 campaignRepository, campaignStatusLogRepository, storeCampaignSummaryUpdater, events, FIXED_CLOCK);
         service = new CampaignActivationService(
                 campaignRepository, campaignStatusService, posterModerationService, posterRepository,
-                rateLimiter, ownerStatusQuery, FIXED_CLOCK);
+                rateLimiter, new CampaignActivationGuard(redisTemplate), ownerStatusQuery, FIXED_CLOCK);
     }
 
     private Poster posterUpdatedAt(LocalDateTime updatedAt) {
@@ -344,6 +359,57 @@ class CampaignActivationServiceTest {
                 .isInstanceOfSatisfying(CampaignException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(PosterErrorCode.POSTER_NOT_SAVED));
         assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    @Test
+    @DisplayName("같은 캠페인의 활성화가 처리 중이면 겹친 요청은 CAMPAIGN-017로 거부하고 검수를 부르지 않는다(#1599)")
+    void 겹친_활성화_요청은_검수를_부르지_않고_거부한다() {
+        active();
+        when(campaignRepository.findById(CAMPAIGN_ID)).thenReturn(Optional.of(draftCampaign(OWNER_ID)));
+        when(campaignRepository.findByIdForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(draftCampaign(OWNER_ID)));
+        Poster poster = posterUpdatedAt(LocalDateTime.now(FIXED_CLOCK));
+        when(posterRepository.findByCampaignId(CAMPAIGN_ID)).thenReturn(Optional.of(poster));
+        when(posterModerationService.moderate(CAMPAIGN_ID)).thenAnswer(invocation -> {
+            // 첫 요청이 검수하는 동안 두 번째 요청이 들어온다
+            assertThatThrownBy(() -> service.activate(OWNER_ID, CAMPAIGN_ID))
+                    .isInstanceOfSatisfying(CampaignException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(CampaignErrorCode.ACTIVATION_IN_PROGRESS));
+            return new PosterModerationOutcome(ModerationResult.PASS, List.of());
+        });
+
+        CampaignActivateResponse response = service.activate(OWNER_ID, CAMPAIGN_ID);
+
+        assertThat(response.status()).isEqualTo(CampaignStatus.SCHEDULED);
+        verify(posterModerationService).moderate(CAMPAIGN_ID);
+        verify(rateLimiter).checkLimit(OWNER_ID);
+    }
+
+    @Test
+    @DisplayName("표시를 남긴 뒤 다시 읽은 캠페인이 DRAFT가 아니면 CAMPAIGN-006으로 거부하고 검수를 부르지 않는다(#1599)")
+    void 표시를_남긴_뒤_DRAFT가_아니면_검수를_부르지_않는다() {
+        active();
+        Campaign draft = draftCampaign(OWNER_ID);
+        Campaign scheduled = scheduledCampaign(OWNER_ID);
+        when(campaignRepository.findById(CAMPAIGN_ID)).thenReturn(Optional.of(draft), Optional.of(scheduled));
+
+        assertThatThrownBy(() -> service.activate(OWNER_ID, CAMPAIGN_ID))
+                .isInstanceOfSatisfying(CampaignException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CampaignErrorCode.CAMPAIGN_STATE_NOT_ALLOWED));
+        verify(rateLimiter, never()).checkLimit(OWNER_ID);
+        verify(posterModerationService, never()).moderate(CAMPAIGN_ID);
+    }
+
+    // SETNX 와 점유 해제 스크립트를 메모리로 흉내낸다
+    @SuppressWarnings("unchecked")
+    private void inMemoryMarks() {
+        Map<String, String> marks = new HashMap<>();
+        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenAnswer(
+                invocation -> marks.putIfAbsent(invocation.getArgument(0), invocation.getArgument(1)) == null);
+        lenient().when(redisTemplate.execute(any(RedisScript.class), anyList(), any())).thenAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(1);
+            return marks.remove(keys.get(0), invocation.<String>getArgument(2)) ? 1L : 0L;
+        });
     }
 
     private void active() {
